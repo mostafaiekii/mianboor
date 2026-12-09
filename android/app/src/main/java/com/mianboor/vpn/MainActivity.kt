@@ -1300,6 +1300,14 @@ private fun MbAppInner(
         }
     }
 
+    // ── v2.9.8: نشست رایگان — قبل از اولین استفاده (حساب مصرف) باید اعلان شده باشد ──
+    var freeSession by remember { mutableStateOf(false) }
+    var pendingFree by remember { mutableStateOf(false) }
+    /** کانفیگ رایگانِ فعلی — فقط برای نمایش کارت سرور در صفحهٔ اصلی. */
+    var freeActiveConfig by remember { mutableStateOf<ConfigItem?>(null) }
+    /** کانفیگ رایگان فقط با fragment زنده شد؟ برای همان سشن حالت سخت‌گیر تحمیل می‌شود. */
+    var pendingFreeFrag by remember { mutableStateOf(false) }
+
     // ── connection timer ──
     LaunchedEffect(phase) {
         if (phase == Phase.CONNECTED) {
@@ -1436,14 +1444,6 @@ private fun MbAppInner(
     var pendingTgSocks by remember { mutableStateOf<com.mianboor.vpn.TgProxy?>(null) }
     /** v2.1: تونل فعلی در حالت پروکسی تلگرام (socks فقط-تلگرام) است — failover عادی نباید آن را بشکند. */
     var tgActive by remember { mutableStateOf(false) }
-    /** v2.9.8: تونل فعلی «کانفیگ رایگان» است — خارج از سیستم سرورهای اپ؛
-     *  مصرفش در سهمیهٔ اپ حساب نمی‌شود و failover عادی نباید آن را بشکند. */
-    var freeSession by remember { mutableStateOf(false) }
-    var pendingFree by remember { mutableStateOf(false) }
-    /** v2.9.8: کانفیگ رایگانِ فعلی — فقط برای نمایش کارت سرور در صفحهٔ اصلی. */
-    var freeActiveConfig by remember { mutableStateOf<ConfigItem?>(null) }
-    /** v2.9.8: کانفیگ رایگان فقط با fragment زنده شد؟ برای همان سشن حالت سخت‌گیر تحمیل می‌شود. */
-    var pendingFreeFrag by remember { mutableStateOf(false) }
 
     fun launchVpn(server: ConfigItem, stealthOverride: String? = null) {
         tgActive = false // اتصال عادی — حالت پروکسی تلگرام پایان می‌یابد (سرویس هم tgSocks را پاک می‌کند)
@@ -1489,6 +1489,27 @@ private fun MbAppInner(
             intent.putExtra(MianboorVpnService.EXTRA_TG_SOCKS_ADDR, proxy.server)
                 .putExtra(MianboorVpnService.EXTRA_TG_SOCKS_PORT, proxy.port)
         }
+        VpnState.reset()
+        VpnState.phase.value = Phase.CONNECTING
+        ContextCompat.startForegroundService(context, intent)
+    }
+
+    /**
+     * راه‌اندازی واقعی تونل رایگان — کپی همین مسیر launchVpn بدون نوشتن selectedKey.
+     * fragRequired: کانفیگ فقط با fragment زنده شد — برای همان سشن حالت سخت‌گیر
+     * (EXTRA_STEALTH، همان سازوکار مسیر اضطراری) بدون دست‌زدن به تنظیم کاربر.
+     * قبل از vpnPermission اعلان می‌شود چون callback آن آن را صدا می‌زند.
+     */
+    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false) {
+        tgActive = false
+        freeSession = true
+        freeActiveConfig = server
+        val intent = Intent(context, MianboorVpnService::class.java)
+            .setAction(MianboorVpnService.ACTION_CONNECT)
+            .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
+            .putExtra(MianboorVpnService.EXTRA_NAME, server.name)
+            .putExtra(MianboorVpnService.EXTRA_COUNTRY, server.country)
+        if (fragRequired) intent.putExtra(MianboorVpnService.EXTRA_STEALTH, "strict")
         VpnState.reset()
         VpnState.phase.value = Phase.CONNECTING
         ContextCompat.startForegroundService(context, intent)
@@ -1646,26 +1667,6 @@ private fun MbAppInner(
         } else {
             launchVpnFree(server, fragRequired)
         }
-    }
-
-    /**
-     * راه‌اندازی واقعی تونل رایگان — کپی همین مسیر launchVpn بدون نوشتن selectedKey.
-     * fragRequired: کانفیگ فقط با fragment زنده شد — برای همان سشن حالت سخت‌گیر
-     * (EXTRA_STEALTH، همان سازوکار مسیر اضطراری) بدون دست‌زدن به تنظیم کاربر.
-     */
-    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false) {
-        tgActive = false
-        freeSession = true
-        freeActiveConfig = server
-        val intent = Intent(context, MianboorVpnService::class.java)
-            .setAction(MianboorVpnService.ACTION_CONNECT)
-            .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
-            .putExtra(MianboorVpnService.EXTRA_NAME, server.name)
-            .putExtra(MianboorVpnService.EXTRA_COUNTRY, server.country)
-        if (fragRequired) intent.putExtra(MianboorVpnService.EXTRA_STEALTH, "strict")
-        VpnState.reset()
-        VpnState.phase.value = Phase.CONNECTING
-        ContextCompat.startForegroundService(context, intent)
     }
 
     /**
