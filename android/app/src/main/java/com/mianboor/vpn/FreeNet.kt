@@ -7,56 +7,58 @@ import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
 
 /**
- * ── اینترنت رایگان (v2.9.8) — همان مکانیزم «SHARD» در MSN-GUARD ──
+ * ── اینترنت رایگان (v2.9.9) ──
  *
- * MSN-GUARD شبکه‌های رایگانش را این‌طور می‌سازد (تحلیل مخزن mbm110/MSN-GUARD):
- *   ۱) یک ساب از سورس‌های عمومی گیتهاب می‌گیرد — سورس اصلی همان
- *      patterniha/Free-Configs است: استخری که خودشان با ۳ درخواست واقعیِ
- *      مستقل (cp.cloudflare / gstatic / captive.apple) از ۳۴ سورس عمومی
- *      ساخته و مدام تازه می‌کنند. بدون هیچ سرور شخصی.
- *   ۲) دریافت در زمان اجرا با سقف ۶ ساعت بین fetch + کش در filesDir +
- *      افتادن روی کش در صورت خرابی سورس.
- *   ۳) واریانت‌های محلی (127.0.0.1) که به «پل محلی خودشان» نیاز دارند دور
- *      ریخته می‌شوند و کانفیگ‌ها با تستِ واقعی عبور ترافیک سنجیده می‌شوند.
+ * دو خانوادهٔ شبکه — هر دو فقط با هستهٔ Xray خود اپ، بدون هیچ سرور شخصی:
  *
- * اینجا دقیقاً همین الگو با همان سورس‌ها پیاده شده — با دو تفاوت صادقانه:
- *   • موتور اپ همان Xray موجود است (MSN-GUARD هم برای SHARD از libxray.so
- *     استفاده می‌کند) — پس فقط پروتکل‌های خانوادهٔ Xray (vless/vmess/trojan/ss)
- *     پشتیبانی می‌شوند. مسیرهای WARP/MASQUE/Psiphon/Tor آن پروژه موتورهای
- *     جدا (Rust core + psiphon.aar + libtor) می‌خواهند و در میان‌بوُر نیستند —
- *     ادعایی دربارهٔ آن‌ها نمی‌کنیم.
- *   • تست واقعی با همان RealPing خود اپ انجام می‌شود (هستهٔ Xray موقت +
- *     درخواست HTTPS از داخل تونل) — کانفیگ مرد = مرده، بدون عدد دروغین.
+ * ۱) استخر عمومی — کانفیگ‌های vless/vmess/trojan/ss که سورس‌های عمومی گیتهاب
+ *    مدام تازه‌شان می‌کنند. دریافت در زمان اجرا با سقف ۶ ساعت بین fetch +
+ *    کش در filesDir + افتادن روی کش در صورت خرابی سورس. واریانت‌های
+ *    127.0.0.1 بدون پل محلی بی‌فایده‌اند و دور ریخته می‌شوند.
  *
- * مستقل از همهٔ بخش‌های اپ: هیچ تنظیم کاربر را لمس نمی‌کند (حتی fragment
- * کاربر تغییر نمی‌کند — لینک‌های ماسک‌دار فقط در تستِ خودِ این بخش با
- * fragment تست می‌شوند) و چیزی به فهرست سرورهای اصلی اپ اضافه نمی‌کند.
+ * ۲) تونل WireGuard واقعی به شبکهٔ Warp — هویت‌های ثبت‌شده داخل اپ تعبیه
+ *    شده‌اند و با اندپوینت‌های مختلف جفت می‌شوند. روی هر شبکهٔ اپراتوری فقط
+ *    اندپوینت‌هایی زنده‌اند که UDPشان رد می‌شود؛ پس هر ترکیب (هویت ×
+ *    اندپوینت) یک کاندید است و مثل استخر عمومی با تست واقعی سنجیده می‌شود.
+ *
+ * تست واقعی با همان RealPing خود اپ انجام می‌شود (هستهٔ Xray موقت +
+ * درخواست HTTPS از داخل تونل) — کانفیگ مرد = مرده، بدون عدد دروغین.
+ *
+ * مستقل از همهٔ بخش‌های اپ: هیچ تنظیم کاربر را لمس نمی‌کند و چیزی به فهرست
+ * سرورهای اصلی اضافه نمی‌کند.
  */
 object FreeNet {
 
-    // سورس‌ها به‌ترتیب — اولی همان استخری که MSN-GUARD/SHARD مصرف می‌کند.
-    // هر سورس یک آینهٔ jsDelivr هم دارد (raw.githubusercontent روی بعضی
-    // اپراتورهای ایران گرم می‌شود؛ jsDelivr معمولاً رد می‌شود).
+    // ── استخر عمومی ───────────────────────────────────────────────────
+    // سورس‌ها به‌ترتیب امتحان می‌شوند؛ هر کدام آینهٔ jsDelivr هم دارند
+    // (raw.githubusercontent روی بعضی اپراتورهای ایران گرم می‌شود؛
+    // jsDelivr معمولاً رد می‌شود).
     private val SOURCES = listOf(
         "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt",
         "https://cdn.jsdelivr.net/gh/patterniha/Free-Configs@main/configs.txt",
+        "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix",
         "https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt",
         "https://cdn.jsdelivr.net/gh/0xRadikal/Free-v2ray-Configs@main/verified/configs.txt",
+        "https://raw.githubusercontent.com/roosterkid/openproxylist/main/V2RAY_RAW.txt",
+        "https://cdn.jsdelivr.net/gh/roosterkid/openproxylist@main/V2RAY_RAW.txt",
         "https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/refs/heads/main/mtn/sub_1.txt",
         "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mtn/sub_1.txt",
+        "https://raw.githubusercontent.com/arshiacomplus/v2rayExtractor/refs/heads/main/mix/sub.html",
+        "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
     )
 
-    /** واریانت‌های 127.0.0.1 در استخر patterniha به پل محلی MSN-GUARD نیاز دارند — اینجا بی‌فایده‌اند. */
+    /** واریانت‌های 127.0.0.1 بدون پل محلی کار نمی‌کنند — دور ریخته می‌شوند. */
     private val LOCAL_HOSTS = setOf("127.0.0.1", "::1", "localhost", "0.0.0.0")
 
     private const val CACHE_FILE = "free_pool.txt"
-    private const val FLOOR_MS = 6 * 3_600_000L          // همان سقف ۶ ساعت MSN-GUARD
-    private const val CONNECT_TIMEOUT_MS = 12_000        // همان تایم‌اوت‌های ShardSubscription
+    private const val FLOOR_MS = 6 * 3_600_000L          // سقف ۶ ساعت بین fetch
+    private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
-    private const val MAX_POOL = 90                      // سقف استخر بعد از پالایش — حافظهٔ گوشی نفس بکشد
-    const val TEST_LIMIT = 24                            // سقف تست در هر اجرا (۳ هستهٔ موقت همزمان)
+    private const val MAX_POOL = 90                      // سقف استخر بعد از پالایش
+    const val TEST_LIMIT = 24                            // سقف تست در هر اجرا
     private const val PARALLEL = 3
 
     /** یک گرهٔ رایگان بعد از پالایش. */
@@ -64,9 +66,83 @@ object FreeNet {
         val link: String,
         val name: String,
         val country: String,   // از پرچمِ اسم؛ خالی = ناشناخته
-        val protocol: String,  // vless | vmess | trojan | ss
+        val protocol: String,  // vless | vmess | trojan | ss | wireguard
         val fm: Boolean,       // لینک ماسک fragment دارد (fm= یا fragment=)
     )
+
+    // ── تونل WireGuard (شبکهٔ Warp) ──────────────────────────────────
+    // کلید عمومی سرور Warp برای همهٔ هویت‌ها یکی است.
+    private const val WARP_PEER = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+    private const val WARP_V4 = "172.16.0.2"
+
+    /**
+     * هویت‌های ثبت‌شدهٔ Warp (کلید خصوصی + آدرس v6 داخلی) — هر هویت با تونل
+     * واقعی تأیید شده است. چند هویت برای این است که اگر یکی موقتاً محدود شد،
+     * بقیه کار کنند.
+     */
+    private val WARP_IDENTITIES = listOf(
+        "qNte0DaN2Bka/3/Dk/eeECHBY4oOUH3Jx49QiV5kuUg=" to "2606:4700:110:8724:8e4d:c09d:b148:2caf",
+        "KGJ3SQXf/B0eOPZUQvqn24D3yu+MHjwh7hgEBMhL5mQ=" to "2606:4700:110:8d35:38c4:5050:5e66:4178",
+        "UO9fYCXk7V4wKTMBmhUQ1IsXSSd9h3RyWUAIFe4WpFA=" to "2606:4700:110:8793:3a4:d3e1:1bfe:2b1a",
+        "+H+7cS6a6QY87QaY8A9/+b1EWi6JlWiJRb3QLaglhU4=" to "2606:4700:110:867b:f9f8:22df:4d59:a890",
+        "KHU/qZSdWGTfxdwqKPuc/EGB0+5nrTdbHO9YcsHROVE=" to "2606:4700:110:84db:6fda:72e7:45c2:5955",
+        "cAFhyn4SpPu0HtBr6zKa8CEWCJ8HvqlLm19ocTSNG1g=" to "2606:4700:110:89c1:521d:3f82:3188:4055",
+        "qAN+xWsb3ahU6FIcLX04hAMxQKBv9nl2HpS5RKbS8m8=" to "2606:4700:110:8fc5:4f72:219f:a0d7:95cf",
+    )
+
+    // اندپوینت‌های خانوادهٔ Warp — پورت استاندارد و پورت‌های جایگزین؛
+    // زنده‌بودنشان به شبکهٔ اپراتور بستگی دارد و تست واقعی تکلیفش را
+    // روشن می‌کند.
+    private val WG_ENDPOINTS_CLASSIC = listOf(
+        "162.159.192.1:2408",
+        "162.159.192.4:2408",
+        "162.159.193.1:2408",
+    )
+    private val WG_ENDPOINTS_ALT = listOf(
+        "162.159.192.1:4500",
+        "162.159.192.4:4500",
+        "162.159.192.1:500",
+        "162.159.192.1:1701",
+        "162.159.192.1:8943",
+    )
+
+    private const val MAX_WARP_CANDIDATES = 12
+
+    /** wg:// — لینک تونل وایرگارد؛ parseLink آن را می‌فهمد. */
+    private fun wgLink(pv: String, v6: String, endpoint: String): String {
+        val payload = JSONObject()
+            .put("pv", pv)
+            .put("v4", WARP_V4)
+            .put("v6", v6)
+        val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
+            .encodeToString(payload.toString().toByteArray(Charsets.UTF_8))
+        return "wg://$b64@$endpoint#Warp"
+    }
+
+    /**
+     * کاندیدهای تونل وایرگارد برای یک شبکه:
+     *   "wireguard" → پورت استاندارد 2408
+     *   "warp"      → پورت‌های جایگزین
+     * ترتیب ثابت؛ تست واقعی بهترین را برمی‌گزیند.
+     */
+    fun warpCandidates(variant: String): List<FreeNode> {
+        val eps = if (variant == "wireguard") WG_ENDPOINTS_CLASSIC else WG_ENDPOINTS_ALT
+        val out = ArrayList<FreeNode>()
+        for (i in 0 until WARP_IDENTITIES.size) {
+            val (pv, v6) = WARP_IDENTITIES[i]
+            for (ep in eps) {
+                if (out.size >= MAX_WARP_CANDIDATES) return out
+                out += FreeNode(
+                    link = wgLink(pv, v6, ep),
+                    name = "Warp · $ep",
+                    country = "",
+                    protocol = "wireguard",
+                    fm = false,
+                )
+            }
+        }
+        return out
+    }
 
     // ── کش استخر ─────────────────────────────────────────────────────
 
@@ -76,34 +152,33 @@ object FreeNet {
     fun cacheAge(ctx: Context): Long =
         runCatching { System.currentTimeMillis() - cacheFile(ctx).lastModified() }.getOrDefault(Long.MAX_VALUE)
 
-    /** آیا استخرِ کش‌شده‌ای وجود دارد؟ (برای تفکیک «شبکه قطع» از «همه مردند») */
+    /** آیا استخرِ کش‌شده‌ای وجود دارد؟ */
     fun hasPool(ctx: Context): Boolean = runCatching { cacheFile(ctx).exists() }.getOrDefault(false)
 
-    /** true اگر متن تازه از سورس گرفته شد؛ false یعنی به کش تازه (یا هیچ) افتاد. */
+    /** true اگر متن تازه از سورس‌ها گرفته شد؛ false یعنی به کش تازه (یا هیچ) افتاد.
+     *  چند سورس با هم جمع می‌شوند (تا سقف ۴۰۰ لینک) تا استخر همهٔ پروتکل‌ها را داشته باشد. */
     fun fetch(ctx: Context): Boolean {
         val cache = cacheFile(ctx)
-        if (cache.exists() && cacheAge(ctx) < FLOOR_MS) return false   // کش تازه — همان رفتار MSN-GUARD
-        for (url in SOURCES) {
-            val text = runCatching { httpGet(url) }.getOrNull() ?: continue
-            if (extractLinks(text).isNotEmpty()) {
-                runCatching { cache.writeText(text) }
-                return true
-            }
-        }
-        return false   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
+        if (cache.exists() && cacheAge(ctx) < FLOOR_MS) return false   // کش تازه
+        return fetchInto(cache)
     }
 
-    /** فقط برای دکمهٔ «بررسی دوباره» — سقف ۶ ساعت را دور می‌زند. */
-    fun forceFetch(ctx: Context): Boolean {
-        val cache = cacheFile(ctx)
+    /** فقط برای دریافت اجباری — سقف ۶ ساعت را دور می‌زند. */
+    fun forceFetch(ctx: Context): Boolean = fetchInto(cacheFile(ctx))
+
+    private fun fetchInto(cache: File): Boolean {
+        val combined = StringBuilder()
+        var got = false
         for (url in SOURCES) {
             val text = runCatching { httpGet(url) }.getOrNull() ?: continue
             if (extractLinks(text).isNotEmpty()) {
-                runCatching { cache.writeText(text) }
-                return true
+                combined.append(text).append('\n')
+                got = true
+                if (extractLinks(combined.toString()).size >= 400) break   // استخر کافی است
             }
         }
-        return false
+        if (got) runCatching { cache.writeText(combined.toString()) }
+        return got   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
     }
 
     private fun httpGet(url: String): String? = runCatching {
@@ -124,7 +199,7 @@ object FreeNet {
 
     /**
      * لینک‌ها از بدنهٔ خام یا ساب base64. خروجی ترتیب سورس را حفظ می‌کند.
-     * الگوی Regex برش‌های ۲٫۹٫۷ روی متن‌های چندلینکه (HTML سورس‌ها) هم می‌گیرد.
+     * Regex برش‌های متن‌های چندلینکه (HTML سورس‌ها) را هم می‌گیرد.
      */
     fun extractLinks(body: String): List<String> {
         val raw = body.trim()
@@ -138,29 +213,48 @@ object FreeNet {
     }
 
     /**
-     * استخرِ کاندیدها از کش — با پالایش واریانت‌های لوکال، حذف تکراری و فیلتر پروتکل.
-     * هیچ‌جا اپ دیگری را لمس نمی‌کند؛ خروجی فقط برای همین بخش است.
+     * استخرِ کاندیدها از کش — با پالایش واریانت‌های لوکال، حذف تکراری و
+     * فیلتر پروتکل. برای «همه»، انتخاب گردش‌گردان بین پروتکل‌هاست تا استخر
+     * فقط vless نباشد و سلول‌های vmess/trojan/ss هم کاندید داشته باشند.
+     * خروجی فقط برای همین بخش است؛ هیچ‌جای دیگر اپ لمس نمی‌شود.
      */
     fun candidates(ctx: Context, protocol: String): List<FreeNode> {
         val cache = cacheFile(ctx)
         if (!cache.exists()) return emptyList()
         val links = extractLinks(runCatching { cache.readText() }.getOrDefault(""))
         val seen = HashSet<String>()
-        val out = ArrayList<FreeNode>()
+        val perProto = LinkedHashMap<String, MutableList<FreeNode>>()
         for (link in links) {
-            if (out.size >= MAX_POOL) break
             val parsed = runCatching { XrayConfigBuilder.parseLink(link, "", "xx") }.getOrNull() ?: continue
             if (parsed.host in LOCAL_HOSTS) continue
             if (protocol != "all" && parsed.protocol != protocol) continue
             val dedup = "${parsed.protocol}|${parsed.host}|${parsed.port}|${secretOf(link)}|${pathOf(parsed)}"
             if (!seen.add(dedup)) continue
-            out += FreeNode(
-                link = link,
-                name = cleanName(parsed.name).ifBlank { "${parsed.host}:${parsed.port}" },
-                country = countryOf(link),
-                protocol = parsed.protocol,
-                fm = hasFragment(link),
+            perProto.getOrPut(parsed.protocol) { ArrayList() }.add(
+                FreeNode(
+                    link = link,
+                    name = cleanName(parsed.name).ifBlank { "${parsed.host}:${parsed.port}" },
+                    country = countryOf(link),
+                    protocol = parsed.protocol,
+                    fm = hasFragment(link),
+                )
             )
+        }
+        if (protocol != "all") return perProto[protocol].orEmpty().take(MAX_POOL)
+        // گردش‌گردان بین پروتکل‌ها — سقف کل همان MAX_POOL
+        val out = ArrayList<FreeNode>()
+        var idx = 0
+        while (out.size < MAX_POOL) {
+            var added = false
+            for (list in perProto.values) {
+                if (idx < list.size) {
+                    out += list[idx]
+                    added = true
+                    if (out.size >= MAX_POOL) break
+                }
+            }
+            if (!added) break
+            idx++
         }
         return out
     }
@@ -206,7 +300,7 @@ object FreeNet {
         }
     }.replace(Regex("\\s+"), " ").trim()
 
-    /** لینک ماسک fragment دارد؟ (الگوی patterniha: fm=JSON یا fragment=0,104,tlshello,0) */
+    /** لینک ماسک fragment دارد؟ (الگوی fm=JSON یا fragment=0,104,tlshello,0) */
     fun hasFragment(link: String): Boolean =
         link.contains("fm=") || Regex("[?&]fragment=").containsMatchIn(link)
 
@@ -215,13 +309,12 @@ object FreeNet {
     /**
      * تست واقعی موازی (۳ هستهٔ Xray موقت — همان سقف RealPing).
      * هر کانفیگ اول با تنظیمات خودش تست می‌شود؛ اگر مرد و ماسک fragment داشت،
-     * یک بار با fragment واقعی دوباره تست می‌شود — همان اصل MSN-GUARD:
-     * «ماسک بعد از قبول‌شدن اعمال می‌شود». تنظیمات کاربر هیچ‌جا عوض نمی‌شود.
+     * یک بار با fragment واقعی دوباره تست می‌شود — اصل: «ماسک بعد از
+     * قبول‌شدن اعمال می‌شود». تنظیمات کاربر هیچ‌جا عوض نمی‌شود.
      *
-     * viaFragment=true یعنی فقط با fragment زنده شد — هنگام اتصال باید برای
-     * همان سشن حالت سخت‌گیر (fragment) تحمیل شود (مثل مسیر اضطراری)، وگرنه
-     * تست دروغ گفته. onProgress ممکن است از ترد پس‌زمینه صدا زده شود.
-     * ترتیب خروجی = ترتیب ورودی؛ delay=null یعنی مرده.
+     * timeoutMs: سقف انتظار پاسخ هر کاندید (تونل‌های وایرگاردِ مرده زودتر
+     * قضاوت می‌شوند تا صفحه بی‌دلیل معطل نماند). ترتیب خروجی = ترتیب ورودی؛
+     * delay=null یعنی مرده.
      */
     data class TestResult(val node: FreeNode, val delay: Long?, val viaFragment: Boolean)
 
@@ -229,6 +322,7 @@ object FreeNet {
         ctx: Context,
         nodes: List<FreeNode>,
         limit: Int = TEST_LIMIT,
+        timeoutMs: Int = 12_000,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): List<TestResult> {
         val targets = nodes.take(limit.coerceAtLeast(1))
@@ -238,14 +332,13 @@ object FreeNet {
         val pool = Executors.newFixedThreadPool(PARALLEL)
         try {
             val futures = targets.mapIndexed { i, node ->
-                // Callable صریح — همان الگوی RealPing.testAll (رفع ابهام Runnable/Callable)
                 pool.submit(java.util.concurrent.Callable {
-                    val plain = runCatching { RealPing.test(ctx, node.link) }.getOrNull()
+                    val plain = runCatching { RealPing.test(ctx, node.link, timeoutMs = timeoutMs) }.getOrNull()
                     var delay = plain
                     var viaFrag = false
                     if (delay == null && node.fm) {
                         // تلاش دوم با fragment واقعی — تنظیم کاربر دست‌نخورده
-                        delay = runCatching { RealPing.test(ctx, node.link, true) }.getOrNull()
+                        delay = runCatching { RealPing.test(ctx, node.link, true, timeoutMs) }.getOrNull()
                         viaFrag = delay != null
                     }
                     results[i] = TestResult(node, delay, viaFrag)

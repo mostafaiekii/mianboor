@@ -50,11 +50,59 @@ object XrayConfigBuilder {
                 link.startsWith("vless://") -> parseUserPassLink(link, name, country, "vless")
                 link.startsWith("trojan://") -> parseUserPassLink(link, name, country, "trojan")
                 link.startsWith("ss://") -> parseShadowsocks(link, name, country)
+                link.startsWith("wg://") -> parseWarp(link, name, country)
                 else -> null
             }
         } catch (t: Throwable) {
             null
         }
+    }
+
+    // ----- wg://<base64url(json)>@host:port#name -----
+    // تونل وایرگارد واقعی به شبکهٔ Warp — بدنه یک JSON کوچک base64url است:
+    // {"pv":"<کلید خصوصی ب۶۴>","v4":"172.16.0.2","v6":"<آدرس داخلی v6>"}
+    // کلید عمومی سرور Warp برای همهٔ هویت‌ها یکی است.
+
+    private const val WARP_PEER_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
+
+    private fun parseWarp(link: String, name: String, country: String): ParsedServer? {
+        val rest = link.removePrefix("wg://")
+        val (body, fragment) = splitFragment(rest)
+        val at = body.indexOf('@')
+        if (at <= 0) return null
+        val endpoint = body.substring(at + 1)
+        val hp = splitHostPort(endpoint) ?: return null
+        val payload = runCatching {
+            JSONObject(String(b64Decode(body.substring(0, at)), Charsets.UTF_8))
+        }.getOrNull() ?: return null
+        val pv = payload.optString("pv")
+        if (pv.isBlank()) return null
+        val v4 = payload.optString("v4").ifBlank { "172.16.0.2" }
+        val v6 = payload.optString("v6")
+        val addrs = JSONArray().put(v4)
+        if (v6.isNotBlank()) addrs.put(v6)
+        val settings = JSONObject()
+            .put("secretKey", pv)
+            .put("address", addrs)
+            .put(
+                "peers",
+                JSONArray().put(
+                    JSONObject()
+                        .put("publicKey", WARP_PEER_KEY)
+                        .put("endpoint", endpoint)
+                )
+            )
+            .put("mtu", 1280)
+        val outbound = JSONObject().put("protocol", "wireguard").put("settings", settings)
+        return ParsedServer(
+            name = fragment?.takeIf { it.isNotBlank() } ?: name.ifBlank { "Warp" },
+            country = country,
+            protocol = "wireguard",
+            host = hp.first,
+            port = hp.second,
+            rawLink = link,
+            outbound = outbound,
+        )
     }
 
     // ----- vmess://<base64 json> -----
@@ -437,7 +485,9 @@ object XrayConfigBuilder {
         val wantFragment = !minimal && tgSocks == null &&
             (effFragment || effStealth == "strict")
         var fragmentOutbound: JSONObject? = null
-        if (tgSocks == null) {
+        // v2.9.9: تونل وایرگارد (wg://) — streamSettings/sockopt/mux/fragment
+        // ندارند؛ outbound خام خودش کافی است (تست واقعی تأیید شده)
+        if (tgSocks == null && server.protocol != "wireguard") {
             // بهینه‌سازی سرعت: حذف Nagle (tcpNoDelay) و TCP Fast Open در صورت پشتیبانی سرور —
             // دست‌دادن (handshake) سریع‌تر و تأخیر کمتر برای وب‌سوکت/CDN
             val stream = proxy.optJSONObject("streamSettings") ?: JSONObject()

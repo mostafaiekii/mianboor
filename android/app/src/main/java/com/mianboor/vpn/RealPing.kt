@@ -54,8 +54,10 @@ object RealPing {
      * v2.9.8: useFragment — فقط بخش «اینترنت رایگان» از آن استفاده می‌کند
      * (تلاش دوبارهٔ لینک‌های ماسک‌دار با fragment واقعی، بدون دست‌زدن به
      * تنظیم کاربر). null = همان تنظیم fragment کاربر — رفتار قبلی.
+     * v2.9.9: timeoutMs — سقف انتظار پاسخ واقعی؛ تونل‌های وایرگارد مرده
+     * زودتر قضاوت می‌شوند (پیش‌فرض بدون تغییر برای بقیهٔ مسیرها).
      */
-    fun test(ctx: Context, link: String, useFragment: Boolean? = null): Long? {
+    fun test(ctx: Context, link: String, useFragment: Boolean? = null, timeoutMs: Int = HTTP_TIMEOUT_MS): Long? {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return null
         val parsed = runCatching { XrayConfigBuilder.parseLink(link, "realping", "—") }.getOrNull()
@@ -92,7 +94,7 @@ object RealPing {
             Thread { runCatching { p.inputStream.bufferedReader().readText() } }
                 .apply { isDaemon = true; start() }
             if (!waitSocksUp(port, BOOT_TIMEOUT_MS)) return null
-            return probeThroughSocks(port)
+            return probeThroughSocks(port, timeoutMs)
         } catch (t: Throwable) {
             return null
         } finally {
