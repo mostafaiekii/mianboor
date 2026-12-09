@@ -142,6 +142,12 @@ object AppPrefs {
     fun fragment(c: Context): Boolean = p(c).getBoolean("fragment", false)
     fun setFragment(c: Context, v: Boolean) { ed(c).putBoolean("fragment", v).apply() }
 
+    // ── v2.9.8: اینترنت رایگان — پروتکل انتخابی + نتایج تست‌های اخیر (فقط بخش رایگان) ──
+    fun freeProtocol(c: Context): String = p(c).getString("free_proto", "all") ?: "all"
+    fun setFreeProtocol(c: Context, v: String) { ed(c).putString("free_proto", v).apply() }
+    fun freeDelays(c: Context): String = p(c).getString("free_delays", "") ?: ""
+    fun setFreeDelays(c: Context, v: String) { ed(c).putString("free_delays", v).apply() }
+
     /** قفل اپ — موقع باز شدن، اثر انگشت یا گذرواژهٔ قفل خواسته می‌شود. */
     fun bioLock(c: Context): Boolean = p(c).getBoolean("bio_lock", false)
     fun setBioLock(c: Context, v: Boolean) { ed(c).putBoolean("bio_lock", v).apply() }

@@ -92,6 +92,7 @@ import com.mianboor.vpn.ui.AdminLogin
 import com.mianboor.vpn.ui.AdminPanel
 import com.mianboor.vpn.ui.FREE_QUOTA_GB
 import com.mianboor.vpn.ui.EmergencyScreen
+import com.mianboor.vpn.ui.FreeScreen
 import com.mianboor.vpn.ui.HomeScreen
 import com.mianboor.vpn.ui.InboxScreen
 import com.mianboor.vpn.ui.InstalledApp
@@ -129,7 +130,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.security.MessageDigest
 
-enum class Screen { HOME, SERVERS, ACCOUNT, SETTINGS, SPLIT, INBOX, REFERRAL, SUPPORT, WALLET, PRIVACY, LOGIN, ADMIN, GUARDIAN, VERSION, EMERGENCY }
+enum class Screen { HOME, SERVERS, ACCOUNT, SETTINGS, SPLIT, INBOX, REFERRAL, SUPPORT, WALLET, PRIVACY, LOGIN, ADMIN, GUARDIAN, VERSION, EMERGENCY, FREE }
 
 data class Entitlement(val plan: String, val expiresAt: Long)
 
@@ -1324,7 +1325,8 @@ private fun MbAppInner(
                 val drx = (rxBytes - lastRx).coerceAtLeast(0L)
                 val dtx = (txBytes - lastTx).coerceAtLeast(0L)
                 if (lastRx > 0L || lastTx > 0L) {
-                    if (!premium) pendingBytes += drx + dtx
+                    // v2.9.8: نشست رایگان به سهمیهٔ اپ ربطی ندارد — فقط آمار زنده
+                    if (!premium && !freeSession) pendingBytes += drx + dtx
                     sessionBytes += drx + dtx
                 }
                 lastRx = rxBytes; lastTx = txBytes
@@ -1434,9 +1436,19 @@ private fun MbAppInner(
     var pendingTgSocks by remember { mutableStateOf<com.mianboor.vpn.TgProxy?>(null) }
     /** v2.1: تونل فعلی در حالت پروکسی تلگرام (socks فقط-تلگرام) است — failover عادی نباید آن را بشکند. */
     var tgActive by remember { mutableStateOf(false) }
+    /** v2.9.8: تونل فعلی «کانفیگ رایگان» است — خارج از سیستم سرورهای اپ؛
+     *  مصرفش در سهمیهٔ اپ حساب نمی‌شود و failover عادی نباید آن را بشکند. */
+    var freeSession by remember { mutableStateOf(false) }
+    var pendingFree by remember { mutableStateOf(false) }
+    /** v2.9.8: کانفیگ رایگانِ فعلی — فقط برای نمایش کارت سرور در صفحهٔ اصلی. */
+    var freeActiveConfig by remember { mutableStateOf<ConfigItem?>(null) }
+    /** v2.9.8: کانفیگ رایگان فقط با fragment زنده شد؟ برای همان سشن حالت سخت‌گیر تحمیل می‌شود. */
+    var pendingFreeFrag by remember { mutableStateOf(false) }
 
     fun launchVpn(server: ConfigItem, stealthOverride: String? = null) {
         tgActive = false // اتصال عادی — حالت پروکسی تلگرام پایان می‌یابد (سرویس هم tgSocks را پاک می‌کند)
+        freeSession = false // v2.9.8: اتصال عادی/اضطراری — نشست رایگان (اگر بود) پایان می‌یابد
+        freeActiveConfig = null
         // v2.1: اگر جلسهٔ قبل «فقط-تلگرام» بود، وضعیت واقعی تونل‌گذاری کاربر برگردد
         val prevMode = AppPrefs.prevSplitMode(context)
         if (prevMode.isNotBlank()) {
@@ -1462,6 +1474,8 @@ private fun MbAppInner(
     /** v2.3: اتصال فقط-تلگرام داخل اپ — هر دو نوع (socks و mtproto). پروکسی به تلگرام اضافه نمی‌شود. */
     fun launchVpnTg(proxy: com.mianboor.vpn.TgProxy) {
         tgActive = true
+        freeSession = false // v2.9.8: پروکسی تلگرام جایگزین نشست رایگان می‌شود
+        freeActiveConfig = null
         val intent = Intent(context, MianboorVpnService::class.java)
             .setAction(MianboorVpnService.ACTION_CONNECT)
             .putExtra(MianboorVpnService.EXTRA_NAME, proxy.title)
@@ -1489,12 +1503,18 @@ private fun MbAppInner(
         pendingEmergency = false
         val tg = pendingTgSocks
         pendingTgSocks = null
+        val free = pendingFree
+        pendingFree = false
+        val freeFrag = pendingFreeFrag
+        pendingFreeFrag = false
         when {
             result.resultCode != Activity.RESULT_OK -> {
                 VpnState.phase.value = Phase.IDLE
                 VpnState.errorMessage.value = t.errPermission
             }
             tg != null -> launchVpnTg(tg)
+            // v2.9.8: اتصال رایگان — بدون gate پرمیوم (به سرورهای اپ دست نمی‌زند)
+            free && server != null -> launchVpnFree(server, freeFrag)
             // v2.9.2: اتصال اضطراری همیشه با حالت سخت‌گیر
             server != null -> launchVpn(server, if (emg) "strict" else null)
         }
@@ -1507,6 +1527,8 @@ private fun MbAppInner(
             if (phase != Phase.CONNECTED || !AppPrefs.failover(context)) continue
             // v2.1: در حالت پروکسی تلگرام تعویض سرور عادی معنا ندارد — تونل فقط-تلگرام دست‌نخورده بماند
             if (tgActive) continue
+            // v2.9.8: نشست رایگان به سیستم سرورهای اپ ربطی ندارد — failover عادی نباید آن را بشکند
+            if (freeSession) continue
             val target = selectedConfig ?: continue
             val ping = pings[target.key] ?: 0
             if (ping < 999) continue
@@ -1539,6 +1561,8 @@ private fun MbAppInner(
         if (VpnState.phase.value != Phase.CONNECTED) return
         // v2.7: در حالت پروکسی تلگرام تعویض سرور عادی معنا ندارد
         if (tgActive) return
+        // v2.9.8: نشست رایگان با سرور انتخابی اپ فرق دارد — ری‌استارت تنظیمات نباید تونل رایگان را عوض کند
+        if (freeSession) return
         val target = selectedConfig ?: return
         if (applyMsg != null) toast(applyMsg)
         VpnState.phase.value = Phase.DISCONNECTING
@@ -1566,6 +1590,8 @@ private fun MbAppInner(
         when (phase) {
             Phase.CONNECTED -> {
                 VpnState.phase.value = Phase.DISCONNECTING
+                freeSession = false // v2.9.8: قطع — نشست رایگان هم خاتمه یافته محسوب می‌شود
+                freeActiveConfig = null
                 context.startService(
                     Intent(context, MianboorVpnService::class.java)
                         .setAction(MianboorVpnService.ACTION_DISCONNECT),
@@ -1602,6 +1628,44 @@ private fun MbAppInner(
         } else {
             launchVpn(chosen)
         }
+    }
+
+    /**
+     * v2.9.8 — وصل‌شدن از بخش «اینترنت رایگان»: همان مسیر عادی (prepare → start)
+     * ولی کانفیگ رایگان در سیستم سرورهای اپ ثبت نمی‌شود (selectedKey نمی‌گیرد)،
+     * مصرفش در سهمیهٔ اپ حساب نمی‌شود و failover عادی آن را نمی‌بُرد.
+     */
+    fun freeConnect(server: ConfigItem, fragRequired: Boolean = false) {
+        requestNotificationsIfNeeded()
+        val prepare = VpnService.prepare(context)
+        if (prepare != null) {
+            pendingTarget = server
+            pendingFree = true
+            pendingFreeFrag = fragRequired
+            vpnPermission.launch(prepare)
+        } else {
+            launchVpnFree(server, fragRequired)
+        }
+    }
+
+    /**
+     * راه‌اندازی واقعی تونل رایگان — کپی همین مسیر launchVpn بدون نوشتن selectedKey.
+     * fragRequired: کانفیگ فقط با fragment زنده شد — برای همان سشن حالت سخت‌گیر
+     * (EXTRA_STEALTH، همان سازوکار مسیر اضطراری) بدون دست‌زدن به تنظیم کاربر.
+     */
+    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false) {
+        tgActive = false
+        freeSession = true
+        freeActiveConfig = server
+        val intent = Intent(context, MianboorVpnService::class.java)
+            .setAction(MianboorVpnService.ACTION_CONNECT)
+            .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
+            .putExtra(MianboorVpnService.EXTRA_NAME, server.name)
+            .putExtra(MianboorVpnService.EXTRA_COUNTRY, server.country)
+        if (fragRequired) intent.putExtra(MianboorVpnService.EXTRA_STEALTH, "strict")
+        VpnState.reset()
+        VpnState.phase.value = Phase.CONNECTING
+        ContextCompat.startForegroundService(context, intent)
     }
 
     /**
@@ -1868,10 +1932,11 @@ private fun MbAppInner(
         if (screen == Screen.INBOX) refreshNotices()
         if (screen == Screen.REFERRAL) loadReferral()
     }
-    BackHandler(enabled = screen in setOf(Screen.SERVERS, Screen.SETTINGS, Screen.SPLIT, Screen.INBOX, Screen.REFERRAL, Screen.SUPPORT, Screen.LOGIN, Screen.ACCOUNT, Screen.EMERGENCY)) {
+    BackHandler(enabled = screen in setOf(Screen.SERVERS, Screen.SETTINGS, Screen.SPLIT, Screen.INBOX, Screen.REFERRAL, Screen.SUPPORT, Screen.LOGIN, Screen.ACCOUNT, Screen.EMERGENCY, Screen.FREE)) {
         screen = when (screen) {
             Screen.SERVERS, Screen.SETTINGS, Screen.INBOX -> Screen.HOME
             Screen.EMERGENCY -> Screen.SETTINGS
+            Screen.FREE -> Screen.HOME
             Screen.REFERRAL, Screen.SUPPORT -> Screen.ACCOUNT
             Screen.SPLIT -> Screen.ACCOUNT
             Screen.LOGIN -> Screen.ACCOUNT
@@ -1931,7 +1996,6 @@ private fun MbAppInner(
                         state = uiState,
                         onToggle = { powerTap() },
                         seconds = seconds,
-                        server = selectedConfig,
                         warn = when {
                             errorMessage != null -> errorMessage
                             !premium && trialLocked -> t.trialOverUpsell
@@ -1957,6 +2021,9 @@ private fun MbAppInner(
                         onRenew = { plansReason = "renew" },
                         stealthOn = stealth == "strict",
                         onOpenTgProxy = { tgOpen = true },
+                        // v2.9.8: وقتی تونل رایگان فعاله، کارت سرور باید همان را نشان بدهد
+                        server = if (freeSession) freeActiveConfig else selectedConfig,
+                        onOpenFree = { screen = Screen.FREE },
                         favServers = favorites
                             .mapNotNull { key -> liveConfigs.firstOrNull { it.key == key } },
                         onFavSelect = { key ->
@@ -2231,6 +2298,14 @@ private fun MbAppInner(
                         },
                         onOpenVersion = { screen = Screen.VERSION },
                         onEmergency = { screen = Screen.EMERGENCY },
+                    )
+                    Screen.FREE -> FreeScreen(
+                        lang = lang,
+                        onBack = { screen = Screen.HOME },
+                        onConnect = { ci, frag ->
+                            screen = Screen.HOME
+                            freeConnect(ci, frag)
+                        },
                     )
                     Screen.EMERGENCY -> EmergencyScreen(
                         lang = lang,

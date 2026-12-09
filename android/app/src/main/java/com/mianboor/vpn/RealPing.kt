@@ -49,8 +49,13 @@ object RealPing {
     private const val HTTP_TIMEOUT_MS = 12000    // حداکثر انتظار برای پاسخ واقعی
     private const val MAX_PARALLEL = 3           // همزمان حداکثر ۳ هستهٔ موقت — گوشی نفس بکشد
 
-    /** یک لینک کانفیگ → تاخیر واقعی (ms) یا null اگر تونل واقعاً کار نکرد. */
-    fun test(ctx: Context, link: String): Long? {
+    /**
+     * یک لینک کانفیگ → تاخیر واقعی (ms) یا null اگر تونل واقعاً کار نکرد.
+     * v2.9.8: useFragment — فقط بخش «اینترنت رایگان» از آن استفاده می‌کند
+     * (تلاش دوبارهٔ لینک‌های ماسک‌دار با fragment واقعی، بدون دست‌زدن به
+     * تنظیم کاربر). null = همان تنظیم fragment کاربر — رفتار قبلی.
+     */
+    fun test(ctx: Context, link: String, useFragment: Boolean? = null): Long? {
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
         if (!bin.exists()) return null
         val parsed = runCatching { XrayConfigBuilder.parseLink(link, "realping", "—") }.getOrNull()
@@ -65,7 +70,7 @@ object RealPing {
                     parsed,
                     blockQuic = false,
                     stealth = "normal",
-                    fragment = AppPrefs.fragment(ctx), // v2.9.7: تست واقعی با همان تنظیمات اتصال اصلی
+                    fragment = useFragment ?: AppPrefs.fragment(ctx), // v2.9.8: override برای بخش رایگان
                     dnsMode = "auto",
                     tgSocks = null,
                     tgOnly = false,

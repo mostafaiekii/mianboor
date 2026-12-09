@@ -466,6 +466,25 @@ interface Strings {
     val ttStatSize: String
     val ttStatFrames: String
     val ttNote: String
+
+    // ── اینترنت رایگان (v2.9.8) — همان مکانیزم SHARD؛ استخر عمومی + تست واقعی ──
+    val freeTitle: String
+    val freeSub: String
+    val freeNote: String
+    val freeGo: String
+    val freeGoQuick: String
+    val freeFetching: String
+    val freeTesting: (Int, Int) -> String
+    val freeHealthyCount: (Int, Int) -> String
+    val freeDead: String
+    val freeRefresh: String
+    val freeErrFetch: String
+    val freeErrNone: String
+    val freeConnectedToast: (String) -> String
+    val freeProtoAll: String
+    val freeCached: String
+    val freeFresh: String
+    val freeConnectingBest: String
 }
 
 object EnStrings : Strings {
@@ -949,6 +968,29 @@ object EnStrings : Strings {
     override val ttStatSize = "Size"
     override val ttStatFrames = "Frames"
     override val ttNote = "Only what you open goes through this bridge; the rest of the internet is untouched."
+
+    // ── free internet (v2.9.8) ──
+    override val freeTitle = "Free Internet"
+    override val freeSub = "No personal server — one tap"
+    override val freeNote =
+        "Configs come from public pools on GitHub (the same tested pool MSN-GUARD's SHARD uses). " +
+        "Mianboor really tests each config through a temporary tunnel and connects to the healthiest one. " +
+        "Quality changes hour by hour — public configs are best-effort, not a stable service."
+    override val freeGo = "Test & Connect"
+    override val freeGoQuick = "Connect"
+    override val freeFetching = "Fetching public configs…"
+    override val freeTesting = { n: Int, m: Int -> "Real test $n of $m…" }
+    override val freeHealthyCount = { ok: Int, total: Int -> "$ok alive of $total tested" }
+    override val freeDead = "dead"
+    override val freeRefresh = "Check again"
+    override val freeErrFetch =
+        "Couldn't fetch configs — either the internet is off or the sources are unreachable right now."
+    override val freeErrNone = "No alive config found right now — try again later."
+    override val freeConnectedToast = { name: String -> "Connected to free config: $name" }
+    override val freeProtoAll = "All"
+    override val freeCached = "cached"
+    override val freeFresh = "fresh"
+    override val freeConnectingBest = "Connecting to the healthiest config…"
 }
 
 object FaStrings : Strings {
@@ -1430,6 +1472,29 @@ object FaStrings : Strings {
     override val ttStatSize = "حجم"
     override val ttStatFrames = "فریم‌ها"
     override val ttNote = "فقط چیزی که باز می‌کنی از این پُل می‌رود؛ بقیهٔ اینترنت دست‌نخورده است."
+
+    // ── اینترنت رایگان (v2.9.8) ──
+    override val freeTitle = "اینترنت رایگان"
+    override val freeSub = "بدون سرور شخصی — با یک کلیک"
+    override val freeNote =
+        "کانفیگ‌ها از استخرهای عمومی گیتهاب می‌آیند (همان استخرِ تست‌شده‌ای که بخش SHARD در MSN-GUARD مصرف می‌کند). " +
+        "میان‌بوُر هر کانفیگ را با یک تونل موقت واقعاً تست می‌کند و به سالم‌ترینش وصل می‌شود. " +
+        "کیفیت هر ساعت فرق می‌کند — کانفیگ عمومی تلاشِ اتصال است، نه سرویس تضمینی."
+    override val freeGo = "بررسی و اتصال"
+    override val freeGoQuick = "اتصال"
+    override val freeFetching = "در حال دریافت کانفیگ‌های عمومی…"
+    override val freeTesting = { n: Int, m: Int -> "تست واقعی $n از $m…" }
+    override val freeHealthyCount = { ok: Int, total: Int -> "$ok سالم از $total تست‌شده" }
+    override val freeDead = "مرده"
+    override val freeRefresh = "بررسی دوباره"
+    override val freeErrFetch =
+        "دریافت کانفیگ‌ها شکست خورد — یا اینترنت قطع است یا سورس‌ها الان در دسترس نیستن."
+    override val freeErrNone = "الان هیچ کانفیگ سالمی پیدا نشد — بعداً دوباره امتحان کن."
+    override val freeConnectedToast = { name: String -> "وصل شد به کانفیگ رایگان: $name" }
+    override val freeProtoAll = "همه"
+    override val freeCached = "کش"
+    override val freeFresh = "تازه"
+    override val freeConnectingBest = "در حال اتصال به سالم‌ترین کانفیگ…"
 }
 
 fun stringsOf(lang: Lang): Strings = if (lang == Lang.FA) FaStrings else EnStrings
