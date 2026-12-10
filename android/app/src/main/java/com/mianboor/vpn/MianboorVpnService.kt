@@ -51,6 +51,9 @@ class MianboorVpnService : VpnService() {
         const val EXTRA_TG_MTPROTO_HOST = "tg_mt_host"
         const val EXTRA_TG_MTPROTO_PORT = "tg_mt_port"
         const val EXTRA_TG_MTPROTO_SECRET = "tg_mt_secret"
+
+        /** v2.14.0: پروتکل‌هایی که موتور مستقل خودشان را دارند (خارج از Xray). */
+        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls")
         // v2.9.2: فقط بخش اضطراری می‌فرستد — حالت سخت‌گیر را بدون دست‌زدن به تنظیمات کاربر تحمیل می‌کند
         const val EXTRA_STEALTH = "stealth_override"
 
@@ -81,6 +84,8 @@ class MianboorVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tun: ParcelFileDescriptor? = null
     private var xray: Process? = null
+    /** v2.14.0: نشست فعلی با موتور مستقل (tor/psiphon/anytls) بالاست؟ */
+    private var engineActive = false
     private var statsJob: Job? = null
 
     /** لینک سرور فعلی — برای تلاش مجدد/تعویض خودکار. */
@@ -253,6 +258,25 @@ class MianboorVpnService : VpnService() {
         if (isPortBusy(socksPort)) {
             socksPort = freeSocksPort(socksPort)
         }
+
+        // v2.14.0 — موتورهای مستقل بخش رایگان (Tor / Psiphon / Foxy):
+        // این پروتکل‌ها داخل Xray اجرا نمی‌شوند؛ موتور خودش بالا می‌آید و
+        // سوکسِ لوکالش همان چیزی است که hev پل می‌زند. بقیهٔ مسیر (TUN،
+        // hev، شمارنده‌ها، تأیید واقعی ترافیک) بدون تغییر باقی می‌ماند.
+        var engineMode = false
+        if (server.protocol in ENGINE_PROTOCOLS) {
+            engineMode = true
+            engineActive = true
+            val budget = if (server.protocol == "psiphon") 120_000L else 90_000L
+            socksPort = when (server.protocol) {
+                "tor" -> TorEngine.start(this, budget)
+                "psiphon" -> PsiphonEngine.start(this, budget)
+                else -> AnyTlsEngine.start(this, server.rawLink)
+            } ?: throw ConnectFail(
+                "موتور ${server.protocol.uppercase()} روی این شبکه بالا نیامد",
+                "مسیر این موتور از این اپراتور بسته است — خانهٔ دیگری را امتحان کن",
+            )
+        }
         val tether = AppPrefs.tetherOn(this) && !proxyOnly
         val confFile = File(filesDir, "xray.json")
         val bin = File(applicationInfo.nativeLibraryDir, "libxray.so")
@@ -266,6 +290,7 @@ class MianboorVpnService : VpnService() {
          * خروجی هسته همیشه به فایل لاگ چسبانده می‌شود تا خطای واقعی در پیام خطا بیاید.
          */
         fun bootCore(minimal: Boolean): Boolean {
+            if (engineMode) return false  // موتور مستقل — xray اصلاً بالا نمی‌آید
             // v2.8.1: ساخت کانفیگ هم گارد دارد — هر خطای غیرمنتظره پیام مرحله‌دار می‌گیرد
             val confJson = try {
                 XrayConfigBuilder.buildConfigJson(
@@ -312,7 +337,8 @@ class MianboorVpnService : VpnService() {
         // ۳) راه‌اندازی با کانفیگ کامل؛ اگر هسته راه نیفتاد، یک بار با کانفیگ
         //    حداقلی (بدون قابلیت‌های اختیاری) دوباره تلاش می‌شود — v2.9 خودترمیم:
         //    اتصال دیگر هیچ‌وقت به‌خاطر تنظیمات جانبی شکست نمی‌خورد.
-        if (!bootCore(minimal = false) && !bootCore(minimal = true)) {
+        //    v2.14.0: حالت موتور — از این مسیر رد می‌شود (موتور خودش بالا آمده)
+        if (!engineMode && !bootCore(minimal = false) && !bootCore(minimal = true)) {
             val dead = xray?.isAlive != true
             throw ConnectFail(
                 if (dead) "هستهٔ اتصال راه نیفتاد"
@@ -325,7 +351,12 @@ class MianboorVpnService : VpnService() {
         // اگر هسته بالا آمد ولی ترافیک واقعی از تونل رد نشد، یک بار با کانفیگ حداقلی
         // دوباره راه می‌افتد؛ باز هم رد شد → خطای صادقانه به‌جای «وصلِ دروغین».
         // (فقط حالت عادی — حالت پروکسی تلگرام قرارداد خودش را دارد)
+        // v2.14.0: موتورهای مستقل هم همین قرارداد را دارند — ترافیک واقعی باید رد شود.
         if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
+            if (engineMode) throw ConnectFail(
+                "تونل بالا آمد ولی ترافیک رد نشد",
+                "موتور ${server.protocol.uppercase()} روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
+            )
             val healed = bootCore(minimal = true) &&
                 RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null
             if (!healed) throw ConnectFail(
@@ -385,7 +416,11 @@ class MianboorVpnService : VpnService() {
             var retries = 0
             val proxyOnly = AppPrefs.proxyMode(this@MianboorVpnService)
             while (isActive) {
-                val engineAlive = if (proxyOnly) xray?.isAlive == true else TProxyService.isRunning()
+                // v2.14.0: موتورهای مستقل — زنده‌بودنشان خودش چک می‌شود؛
+                // در حالت پروکسی xray اصلاً بالا نمی‌آید و نباید حلقهٔ اتصال دوباره راه بیندازد.
+                val engineAlive = if (engineActive) FreeEngine.anyAlive()
+                    else if (proxyOnly) xray?.isAlive == true
+                    else TProxyService.isRunning()
                 if (!engineAlive) {
                     if (AppPrefs.killSwitch(this@MianboorVpnService)) {
                         // ── Kill Switch: TUN باز می‌ماند (ترافیک بلعیده می‌شود) و موتور دوباره برپا می‌شود ──
@@ -519,6 +554,9 @@ class MianboorVpnService : VpnService() {
         runCatching { TProxyService.stop() }
         runCatching { xray?.destroy() }
         xray = null
+        engineActive = false
+        // v2.14.0: موتورهای مستقل بخش رایگان هم خاموش می‌شوند
+        runCatching { FreeEngine.stopAll() }
         // v2.13: نشست رایگان حالا سراسری است — قطع یعنی صفر شدنش
         VpnState.freeSession.value = false
         VpnState.connectedAt.value = 0L

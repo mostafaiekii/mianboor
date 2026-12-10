@@ -122,6 +122,13 @@ private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 /** وایرگارد واقعی (تونل UDP) — خانه‌های وایرگارد و ووو. */
 private fun isWgTile(key: String) = key == "wireguard" || key == "wow"
 
+/**
+ * v2.14.0 — خانه‌های موتوردار: Psiphon/Tor موتور مستقل خودشان را دارند و
+ * Foxy هم وقتی نود anytls در استخر باشد با sidecar واقعی وصل می‌شود.
+ * این خانه‌ها با هستهٔ Xray تست نمی‌شوند — مستقیم وصل می‌شوند.
+ */
+private val ENGINE_TILES = setOf("psiphon", "tor", "foxy")
+
 private fun linkKey(link: String): String = runCatching {
     MessageDigest.getInstance("SHA-1").digest(link.toByteArray(Charsets.UTF_8))
         .joinToString("") { String.format("%02x", it) }.take(12)
@@ -284,11 +291,20 @@ fun FreeScreen(
                 ) kotlinx.coroutines.delay(150)
             }
             val startedAt = System.currentTimeMillis()
-            val deadline = startedAt + PIPELINE_DEADLINE_MS
             val key = cellKey
+            // v2.14.0: سقف کل برای خانه‌های موتوردار متفاوت است — ثبت‌نام سایفون
+            // تا ~۲ دقیقه فرصت دارد (EstablishTunnelTimeout خود موتور) و تور با
+            // برج‌ها می‌تواند تا ۹۰ ثانیه بگیرد؛ بقیهٔ خانه‌ها همان ۴۵ ثانیه.
+            val tileBudget = when {
+                key == "psiphon" -> 150_000L
+                key == "tor" -> 120_000L
+                else -> PIPELINE_DEADLINE_MS
+            }
+            val deadline = startedAt + tileBudget
+            // v2.14.0: استخر برای همهٔ خانه‌ها تازه می‌شود — بوت‌استرپ ثبت‌نام
+            // Warp و نودهای anytls هم از همین استخر خوراک می‌گیرند.
             val wg = isWgTile(key)
-            val fetched = if (wg) false
-            else withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
+            val fetched = withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
             var list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
                 stage = if (wg || fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
@@ -306,6 +322,23 @@ fun FreeScreen(
                     connect(freshBest)
                     return@launch
                 }
+            }
+            // v2.14.0 — خانه‌های موتوردار (Psiphon/Tor/نودهای Foxy):
+            // موتور خودش بالا می‌آید و لیست سرورش داخل اپ است؛ تست با هستهٔ
+            // Xray معنا ندارد. اتصال مستقیمِ اولین کاندید — سرویس خودش با
+            // تأیید ترافیک واقعی، یا وصل است یا پیام صادقانه می‌دهد.
+            // توجه: Foxy اگر نود anytls نداشت به خانوادهٔ استخر برمی‌گردد که
+            // مسیر موج‌موجی خودش را دارد (انشعاب فقط روی کاندیدِ موتوری).
+            val engineRow = list.firstOrNull { r ->
+                r.node.link.startsWith("psiphon://") ||
+                    r.node.link.startsWith("tor://") ||
+                    r.node.link.startsWith("anytls://")
+            }
+            if (key in ENGINE_TILES && engineRow != null) {
+                stage = FreeStage.IDLE
+                pipelineJob = null
+                connect(engineRow)
+                return@launch
             }
             // موج‌موجی — اولین زندهٔ هر موج کافی است؛ تایم‌اوت‌های کوتاه‌تر
             // (v2.13.1) تا هر موج سریع قضاوت شود و بودجهٔ کل پایا بماند

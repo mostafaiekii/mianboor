@@ -58,6 +58,11 @@ object XrayConfigBuilder {
                 link.startsWith("ss://") -> parseShadowsocks(link, name, country)
                 link.startsWith("wg://") -> parseWarp(link, name, country)
                 link.startsWith("wg2://") -> parseWarpChain(link, name, country)
+                // v2.14.0: موتورهای واقعی بخش اینترنت رایگان — Tor / Psiphon / Foxy
+                // (بقیهٔ مسیر در MianboorVpnService از server.protocol انشعاب می‌کند)
+                link.startsWith("tor://") -> parseEngine(link, name, country, "tor", FreeEngine.TOR_SOCKS_PORT)
+                link.startsWith("psiphon://") -> parseEngine(link, name, country, "psiphon", FreeEngine.PSIPHON_SOCKS_PORT)
+                link.startsWith("anytls://") -> parseEngine(link, name, country, "anytls", FreeEngine.ANYTLS_SOCKS_PORT)
                 else -> null
             }
         } catch (t: Throwable) {
@@ -88,6 +93,9 @@ object XrayConfigBuilder {
         val v6 = payload.optString("v6")
         val addrs = JSONArray().put(v4)
         if (v6.isNotBlank()) addrs.put(v6)
+        // v2.14.0: reserved/client_id — سه‌بایتی که ثبت‌نام رسمی Warp می‌دهد؛
+        // بدون آن خیلی از شبکه‌های اپراتوری تونل را در وسط راه می‌بُرند.
+        val rs = payload.optJSONArray("rs")
         val settings = JSONObject()
             .put("secretKey", pv)
             .put("address", addrs)
@@ -100,6 +108,9 @@ object XrayConfigBuilder {
                 )
             )
             .put("mtu", 1280)
+        if (rs != null && rs.length() in 1..3) {
+            settings.put("reserved", JSONArray().also { a -> for (i in 0 until rs.length()) a.put(rs.optInt(i)) })
+        }
         val outbound = JSONObject().put("protocol", "wireguard").put("settings", settings)
         return ParsedServer(
             name = fragment?.takeIf { it.isNotBlank() } ?: name.ifBlank { "Warp" },
@@ -138,6 +149,38 @@ object XrayConfigBuilder {
             rawLink = link,
             outbound = outbound,
             chain = outer.outbound,
+        )
+    }
+
+    // ----- tor:// / psiphon:// / anytls:// — نشانه‌گذاری موتورهای مستقل -----
+    // این کانفیگ‌ها داخل Xray اجرا نمی‌شوند؛ هر کدام موتور خودش را بالا می‌آورد
+    // و hev به سوکسِ همان موتور پل می‌زند. parseLink فقط آن‌ها را به‌شکل یکدست
+    // معرفی می‌کند تا بقیهٔ مسیر اپ (تست/اتصال/نمایش) بدون انشعابِ پراکنده کار کند.
+    private fun parseEngine(link: String, name: String, country: String, engine: String, port: Int): ParsedServer? {
+        val (body, fragment) = splitFragment(link.removePrefix("$engine://"))
+        // anytls: بدنهٔ لینک خودِ نود است — anytls://pass@host:port?sni=..&insecure=1
+        var host = engine
+        var realPort = port
+        if (engine == "anytls") {
+            runCatching {
+                val at = body.indexOf('@')
+                if (at > 0) {
+                    val hp = body.substring(at + 1).substringBefore('?').split(":")
+                    if (hp.size == 2) {
+                        host = hp[0]
+                        realPort = hp[1].toIntOrNull() ?: realPort
+                    }
+                }
+            }
+        }
+        return ParsedServer(
+            name = fragment?.takeIf { it.isNotBlank() } ?: name.ifBlank { engine.uppercase() },
+            country = country,
+            protocol = engine,
+            host = host,
+            port = realPort,
+            rawLink = link,
+            outbound = JSONObject().put("protocol", "freedom").put("settings", JSONObject()),
         )
     }
 

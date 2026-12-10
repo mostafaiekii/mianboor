@@ -139,11 +139,11 @@ private const val PING_INTERVAL_MS = 3000L
 /** v2.9.7: اشتراک کهنه‌تر از این = آپدیت خودکار در اولین فرصت */
 private const val SUB_REFRESH_INTERVAL_MS = 6L * 3600_000L
 
+/** v2.13.1: لمس نوتیف «نسخهٔ جدید» → مستقیم صفحهٔ نسخه باز شود (top-level تا MbAppInner هم ببیند) */
+private val openVersionTick = androidx.compose.runtime.mutableStateOf(0L)
+
 // v2.9.7: FragmentActivity — برای BiometricPrompt (قفل اپ)
 class MainActivity : FragmentActivity() {
-
-    /** v2.13.1: لمس نوتیف «نسخهٔ جدید» → مستقیم صفحهٔ نسخه باز شود (onCreate و onNewIntent هر دو). */
-    private val openVersionTick = androidx.compose.runtime.mutableStateOf(0L)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -563,16 +563,18 @@ private fun MbAppInner(
             val rel = Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context))
             if (rel != null) Updater.latestVersionHint = rel.version
             withContext(Dispatchers.Main) {
-                val newer = rel != null && Updater.isNewer(rel.version, BuildConfig.VERSION_NAME)
                 verState = when {
                     rel == null -> VerState.CheckFailed
-                    newer -> VerState.Available(rel.version, rel.sizeBytes)
+                    Updater.isNewer(rel.version, BuildConfig.VERSION_NAME) -> VerState.Available(rel.version, rel.sizeBytes)
                     else -> VerState.UpToDate
                 }
                 // v2.13.1: مسیر یکسان برای بنر + نوتیف — مثل بقیهٔ مسیرهای تشخیص
                 if (rel != null) {
-                    if (newer) handleNewerRelease(rel.version, rel.apkUrl)
-                    else AppPrefs.setLatestUpdateUrl(context, rel.apkUrl)
+                    if (Updater.isNewer(rel.version, BuildConfig.VERSION_NAME)) {
+                        handleNewerRelease(rel.version, rel.apkUrl)
+                    } else {
+                        AppPrefs.setLatestUpdateUrl(context, rel.apkUrl)
+                    }
                 }
             }
         }
@@ -583,10 +585,10 @@ private fun MbAppInner(
         // v2.13.1: اگر لینک ذخیره‌شده خالی است، از روی نسخهٔ شناخته‌شده لینک پروکسی
         // سرور خودمان ساخته می‌شود — «بروزرسانی نمیشه» نباید به‌خاطر لینک خالی باشد.
         if (url.isBlank()) {
-            val ver = (verState as? VerState.Available)?.version ?: Updater.latestVersionHint
+            val hintVer = (verState as? VerState.Available)?.version ?: Updater.latestVersionHint
             val base = AppPrefs.serverUrl(context).trim().trimEnd('/')
-            if (ver != null && base.startsWith("http")) {
-                url = "$base/api/client/update/download?v=$ver"
+            if (hintVer != null && base.startsWith("http")) {
+                url = "$base/api/client/update/download?v=$hintVer"
                 AppPrefs.setLatestUpdateUrl(context, url)
             }
         }

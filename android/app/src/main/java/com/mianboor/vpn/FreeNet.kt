@@ -149,11 +149,14 @@ object FreeNet {
     private const val MAX_WARP_CANDIDATES = 12
 
     /** wg:// — لینک تونل وایرگارد؛ parseLink آن را می‌فهمد. */
-    private fun wgLink(pv: String, v6: String, endpoint: String): String {
+    private fun wgLink(pv: String, v6: String, endpoint: String, reserved: List<Int> = emptyList()): String {
         val payload = JSONObject()
             .put("pv", pv)
             .put("v4", WARP_V4)
             .put("v6", v6)
+        if (reserved.isNotEmpty()) {
+            payload.put("rs", org.json.JSONArray().also { a -> reserved.forEach { a.put(it) } })
+        }
         val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
             .encodeToString(payload.toString().toByteArray(Charsets.UTF_8))
         return "wg://$b64@$endpoint#Warp"
@@ -172,76 +175,88 @@ object FreeNet {
     }
 
     /**
-     * کاندیدهای تونل وایرگارد برای یک شبکه:
-     *   "wireguard" → پورت استاندارد 2408 — به‌ازای هر اندپوینت، همهٔ هویت‌ها
-     *                 (روی یک شبکهٔ اپراتوری معمولاً رفتار اندپوینت‌ها با هم
-     *                 فرق می‌کند، نه هویت‌ها؛ پس اولویت با تنوع اندپوینت است)
-     *   "wow"       → وایرگارد تو‌در‌تو (داخل 2408، بیرون درهای جایگزین با
-     *                 هویت متفاوت) + چند درِ مستقیمِ جایگزین به‌عنوان پشتیبان
-     * ترتیب ثابت؛ تست واقعی بهترین را برمی‌گزیند.
+     * کاندیدهای تونل وایرگارد برای یک شبکه — v2.14.0: اولویت با هویتِ ثبت‌شدهٔ
+     * داخل اپ (reserved/client_id دارد و یکتاست). اگر هنوز هویتی ثبت نشده، همین
+     * لحظه ثبت‌نام می‌شود (مستقیم؛ روی اپراتور فیلتر، بعداً با بوت‌استرپ). اگر
+     * هیچ‌کدام نشد، هویت‌های پشتیبان داخل اپ آخرِ دُم می‌مانند.
+     *   "wireguard" → پورت استاندارد ۲۴۰۸
+     *   "wow"       → وایرگارد تو‌در‌تو + درهای جایگزین
      */
-    fun warpCandidates(variant: String): List<FreeNode> {
+    fun warpCandidates(ctx: Context, variant: String): List<FreeNode> {
         val out = ArrayList<FreeNode>()
-        if (variant == "wireguard") {
-            outer@ for (ep in WG_ENDPOINTS_CLASSIC) {
-                for ((idx, id) in WARP_IDENTITIES.withIndex()) {
-                    if (out.size >= MAX_WARP_CANDIDATES) break@outer
-                    out += FreeNode(
-                        link = wgLink(id.first, id.second, ep),
-                        name = "Warp · $ep",
-                        country = "",
-                        protocol = "wireguard",
-                        fm = false,
-                    )
+
+        // ۱) هویت واقعی ثبت‌شده/ثبت‌شدنی — یکتا، مال خود اپ، با reserved.
+        //    ثبت‌نام مستقیم؛ اگر API اپراتور مسموم بود، از دل تونل استخر
+        //    (همان ترتیب IdentityProvisioner مرجع) با بودجهٔ کوتاه.
+        val id = WarpIdentity.obtain(ctx, 0)
+            ?: runCatching { FreeEngine.bootstrapRegister(ctx, 25_000) }.getOrNull()
+        if (id != null) {
+            val eps = if (variant == "wireguard") WG_ENDPOINTS_CLASSIC else WG_ENDPOINTS_CLASSIC + WG_ENDPOINTS_ALT
+            for (ep in eps) {
+                if (out.size >= MAX_WARP_CANDIDATES) break
+                out += FreeNode(
+                    link = wgLink(id.priv, id.v6, ep, id.reserved),
+                    name = "Warp · $ep",
+                    country = "",
+                    protocol = "wireguard",
+                    fm = false,
+                )
+            }
+        }
+
+        // ۲) پشتیبان: هویت‌های داخل اپ (اگر ثبت‌نام موقتاً جواب نداد)
+        for (ep in WG_ENDPOINTS_CLASSIC) {
+            for (idv in WARP_IDENTITIES) {
+                if (out.size >= MAX_WARP_CANDIDATES) break
+                out += FreeNode(
+                    link = wgLink(idv.first, idv.second, ep),
+                    name = "Warp · $ep",
+                    country = "",
+                    protocol = "wireguard",
+                    fm = false,
+                )
+            }
+        }
+
+        if (variant == "wow") {
+            // ۳) تو‌در‌تو — با هویت واقعی اگر بود، وگرنه هویت‌های پشتیبان
+            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
+                if (out.size >= MAX_WARP_CANDIDATES + 8) break
+                val inner = if (id != null) {
+                    wgLink(id.priv, id.v6, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size], id.reserved)
+                } else {
+                    val (pv, v6) = WARP_IDENTITIES[di % WARP_IDENTITIES.size]
+                    wgLink(pv, v6, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size])
                 }
-            }
-        } else {
-            // WoW — تونل تو‌در‌تو: داخل 2408، بیرون درهای جایگزین با هویت متفاوت.
-            // اول هر درِ بیرونی یک ترکیب (تنوع در — روی اپراتورهای مختلف فقط
-            // بعضی درها رد می‌شوند)، بعد ترکیب دوم هر در.
-            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
+                val (pvO, v6O) = WARP_IDENTITIES[(di + 1) % WARP_IDENTITIES.size]
+                val outerB64 = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(
+                        JSONObject().put("pv", pvO).put("v4", WARP_V4).put("v6", v6O).toString()
+                            .toByteArray(Charsets.UTF_8)
+                    )
+                val innerB64 = inner.removePrefix("wg://").substringBefore('@')
                 out += FreeNode(
-                    link = wg2Link(
-                        di % WARP_IDENTITIES.size, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size],
-                        (di + 1) % WARP_IDENTITIES.size, epOut,
-                    ),
+                    link = "wg2://$innerB64@${WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size]}@$outerB64@$epOut#WoW",
                     name = "WoW · $epOut",
                     country = "",
                     protocol = "wireguard",
                     fm = false,
                 )
-            }
-            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
-                if (out.size >= 8) break
-                out += FreeNode(
-                    link = wg2Link(
-                        (di + 2) % WARP_IDENTITIES.size, WG_ENDPOINTS_CLASSIC[(di + 2) % WG_ENDPOINTS_CLASSIC.size],
-                        (di + 3) % WARP_IDENTITIES.size, epOut,
-                    ),
-                    name = "WoW · $epOut",
-                    country = "",
-                    protocol = "wireguard",
-                    fm = false,
-                )
-            }
-            // پشتیبان: درهای مستقیم جایگزین (اگر تو‌در‌تو روی دستگاه جواب نداد)
-            var k = 0
-            while (out.size < MAX_WARP_CANDIDATES && k < WG_ENDPOINTS_ALT.size) {
-                val (pv, v6) = WARP_IDENTITIES[k % WARP_IDENTITIES.size]
-                out += FreeNode(
-                    link = wgLink(pv, v6, WG_ENDPOINTS_ALT[k]),
-                    name = "Warp · ${WG_ENDPOINTS_ALT[k]}",
-                    country = "",
-                    protocol = "wireguard",
-                    fm = false,
-                )
-                k++
             }
         }
         return out
     }
 
     // ── استخر بذری (داخل اپ) ─────────────────────────────────────────
+
+    /**
+     * لینک‌های خام استخر (کش + بذر) — برای بوت‌استرپ ثبت‌نام Warp و
+     * کشف نودهای anytls. ترتیب سورس حفظ می‌شود.
+     */
+    fun poolLinks(ctx: Context): List<String> {
+        val poolText = runCatching { cacheFile(ctx).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
+        return extractLinks(poolText) + seedLinks(ctx)
+    }
 
     /**
      * بذرهای داخل اپ — با تست واقعی قبول شده‌اند. هیچ‌وقت جای fetch تازه را
@@ -335,6 +350,7 @@ object FreeNet {
     /**
      * لینک‌ها از بدنهٔ خام یا ساب base64. خروجی ترتیب سورس را حفظ می‌کند.
      * Regex برش‌های متن‌های چندلینکه (HTML سورس‌ها) را هم می‌گیرد.
+     * v2.14.0: anytls هم گرفته می‌شود (خانهٔ Foxy).
      */
     fun extractLinks(body: String): List<String> {
         val raw = body.trim()
@@ -342,7 +358,7 @@ object FreeNet {
         else runCatching {
             String(java.util.Base64.getMimeDecoder().decode(raw), Charsets.UTF_8)
         }.getOrDefault(raw)
-        return Regex("(?:vless|vmess|trojan|ss)://[^\\s\"'<>]+").findAll(text)
+        return Regex("(?:vless|vmess|trojan|ss|anytls)://[^\\s\"'<>]+").findAll(text)
             .map { it.value }
             .toList()
     }
@@ -398,7 +414,31 @@ object FreeNet {
      * خروجی فقط برای همین بخش است؛ هیچ‌جای دیگر اپ لمس نمی‌شود.
      */
     fun candidates(ctx: Context, key: String): List<FreeNode> {
-        if (key == "wireguard" || key == "wow") return warpCandidates(key)
+        if (key == "wireguard" || key == "wow") return warpCandidates(ctx, key)
+        // v2.14.0: خانه‌های موتوردار — خودِ موتور واقعی، بدون هیچ کانفیگی:
+        //   psiphon → psiphon.aar (لیست سرورش داخل اپ است) + پشتیبان خانوادهٔ CDN
+        //   tor     → libtor.so با برج‌های داخلی + پشتیبان خانوادهٔ ضد-DPI
+        //   foxy    → نودهای anytls:// از استخر + پشتیبان خانوادهٔ بدون TLS
+        if (key == "psiphon" || key == "tor") {
+            val marker = if (key == "psiphon") "psiphon://v1#Psiphon" else "tor://v1#Tor"
+            val engine = listOf(
+                FreeNode(marker, if (key == "psiphon") "Psiphon" else "Tor", "", key, fm = false),
+            )
+            return engine + familyCandidates(ctx, key)
+        }
+        if (key == "foxy") {
+            val anytls = runCatching { poolLinks(ctx).filter { it.startsWith("anytls://") } }.getOrDefault(emptyList())
+                .take(8)
+            if (anytls.isNotEmpty()) {
+                return anytls.map { FreeNode(it, cleanName(it.substringBefore('?').substringAfterLast('/')), countryOf(it), "anytls", fm = false) } + familyCandidates(ctx, key)
+            }
+            return familyCandidates(ctx, key)
+        }
+        return familyCandidates(ctx, key)
+    }
+
+    /** کاندیدهای خانوادهٔ یک خانه از استخر/بذر — مسیر قدیمی و همیشه‌کار. */
+    private fun familyCandidates(ctx: Context, key: String): List<FreeNode> {
         val poolText = runCatching { cacheFile(ctx).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
         val links = extractLinks(poolText) + seedLinks(ctx)
         if (links.isEmpty()) return emptyList()
