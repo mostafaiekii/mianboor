@@ -142,10 +142,16 @@ private const val SUB_REFRESH_INTERVAL_MS = 6L * 3600_000L
 // v2.9.7: FragmentActivity — برای BiometricPrompt (قفل اپ)
 class MainActivity : FragmentActivity() {
 
+    /** v2.13.1: لمس نوتیف «نسخهٔ جدید» → مستقیم صفحهٔ نسخه باز شود (onCreate و onNewIntent هر دو). */
+    private val openVersionTick = androidx.compose.runtime.mutableStateOf(0L)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleRefDeepLink(intent)
         handleInstallResult(intent)
+        if (intent?.getBooleanExtra("open_version", false) == true) {
+            openVersionTick.value = System.currentTimeMillis()
+        }
         setContent { MbApp() }
     }
 
@@ -153,6 +159,9 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         handleRefDeepLink(intent)
         handleInstallResult(intent)
+        if (intent?.getBooleanExtra("open_version", false) == true) {
+            openVersionTick.value = System.currentTimeMillis()
+        }
     }
 
     /**
@@ -282,6 +291,11 @@ private fun MbAppInner(
 
     // ── ui state ──
     var screen by remember { mutableStateOf(Screen.HOME) }
+
+    // v2.13.1: لمس نوتیف «نسخهٔ جدید» → مستقیم صفحهٔ نسخه باز شود
+    LaunchedEffect(openVersionTick.value) {
+        if (openVersionTick.value > 0L) screen = Screen.VERSION
+    }
     var configs by remember { mutableStateOf<List<ConfigItem>>(emptyList()) }
     val pings = remember { mutableStateMapOf<String, Int>() }
     var selectedKey by remember { mutableStateOf(AppPrefs.selectedKey(context)) }
@@ -449,6 +463,66 @@ private fun MbAppInner(
         }
     }
 
+    /**
+     * v2.13.1 — نوتیف سیستم برای «نسخهٔ جدید». قبلاً هیچ نوتیفی برای نسخهٔ جدید
+     * فرستاده نمی‌شد و تنها راه دیدن آن، بنر کوچک خانه بود (که با یک سنک ناموفق
+     * یا لمس «بعداً» برای همیشه غیب می‌شد) — ریشهٔ «از نسخهٔ ۲.۱۳ خبری نشد».
+     * لمس نوتیف → صفحهٔ نسخه با دکمهٔ دانلود/نصب.
+     */
+    fun postUpdateNotification(version: String) {
+        try {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (Build.VERSION.SDK_INT >= 26) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        "updates",
+                        if (AppPrefs.lang(context) == "fa") "به‌روزرسانی" else "Updates",
+                        android.app.NotificationManager.IMPORTANCE_DEFAULT,
+                    ),
+                )
+            }
+            val fa = AppPrefs.lang(context) == "fa"
+            val open = Intent(context, MainActivity::class.java)
+                .putExtra("open_version", true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            val pi = android.app.PendingIntent.getActivity(
+                context, 42, open,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+            val notif = android.app.Notification.Builder(context, "updates")
+                .setSmallIcon(R.drawable.ic_git_branch)
+                .setContentTitle("Mianboor")
+                .setContentText(
+                    if (fa) "نسخهٔ جدید $version آماده است — برای نصب بزن"
+                    else "Version $version is ready — tap to install",
+                )
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+            nm.notify(4102, notif.build())
+        } catch (t: Throwable) {
+        }
+    }
+
+    /**
+     * v2.13.1 — مغز تشخیص «نسخهٔ جدید». همهٔ مسیرها (سنک، چکر دوره‌ای، صفحهٔ نسخه) از همین
+     * رد می‌شوند تا رفتار یکسان باشد: بنر خانه + لینک دانلود مطلق + نوتیف سیستم (هر نسخه فقط یک‌بار).
+     */
+    fun handleNewerRelease(version: String, apkUrl: String) {
+        Updater.latestVersionHint = version
+        val u = apkUrl.trim()
+        if (u.startsWith("/")) {
+            val base = AppPrefs.serverUrl(context).trim().trimEnd('/')
+            if (base.startsWith("http")) AppPrefs.setLatestUpdateUrl(context, base + u)
+        } else if (u.isNotBlank()) {
+            AppPrefs.setLatestUpdateUrl(context, u)
+        }
+        if (updateTag != version) updateTag = version
+        if (AppPrefs.notifiedLatestName(context) != version) {
+            AppPrefs.setNotifiedLatestName(context, version)
+            postUpdateNotification(version)
+        }
+    }
+
     /** گرفتن اعلان‌ها از سرور: کش محلی + پاپ‌آپ جدید + نوتیف سیستم.
      *  لیست سرور مرجع است و کش گوشی را کامل جایگزین می‌کند — یعنی حذف یک اعلان از
      *  پنل مدیر، تا اولین سینک بعدی از روی گوشی کاربر هم پاک می‌شود. فقط جوابِ
@@ -489,18 +563,33 @@ private fun MbAppInner(
             val rel = Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context))
             if (rel != null) Updater.latestVersionHint = rel.version
             withContext(Dispatchers.Main) {
+                val newer = rel != null && Updater.isNewer(rel.version, BuildConfig.VERSION_NAME)
                 verState = when {
                     rel == null -> VerState.CheckFailed
-                    Updater.isNewer(rel.version, BuildConfig.VERSION_NAME) -> VerState.Available(rel.version, rel.sizeBytes)
+                    newer -> VerState.Available(rel.version, rel.sizeBytes)
                     else -> VerState.UpToDate
                 }
-                if (rel != null) AppPrefs.setLatestUpdateUrl(context, rel.apkUrl)
+                // v2.13.1: مسیر یکسان برای بنر + نوتیف — مثل بقیهٔ مسیرهای تشخیص
+                if (rel != null) {
+                    if (newer) handleNewerRelease(rel.version, rel.apkUrl)
+                    else AppPrefs.setLatestUpdateUrl(context, rel.apkUrl)
+                }
             }
         }
     }
 
     fun downloadUpdate() {
-        val url = AppPrefs.latestUpdateUrl(context)
+        var url = AppPrefs.latestUpdateUrl(context)
+        // v2.13.1: اگر لینک ذخیره‌شده خالی است، از روی نسخهٔ شناخته‌شده لینک پروکسی
+        // سرور خودمان ساخته می‌شود — «بروزرسانی نمیشه» نباید به‌خاطر لینک خالی باشد.
+        if (url.isBlank()) {
+            val ver = (verState as? VerState.Available)?.version ?: Updater.latestVersionHint
+            val base = AppPrefs.serverUrl(context).trim().trimEnd('/')
+            if (ver != null && base.startsWith("http")) {
+                url = "$base/api/client/update/download?v=$ver"
+                AppPrefs.setLatestUpdateUrl(context, url)
+            }
+        }
         if (url.isBlank()) { verState = VerState.CheckFailed; return }
         // v2.9: نسخهٔ جدید و حجم فایل را از وضعیت فعلی می‌گیریم تا UI همان را نشان دهد
         val av = verState as? VerState.Available
@@ -671,9 +760,12 @@ private fun MbAppInner(
                     AppPrefs.setSyncError(context, "")
                     AppPrefs.setServerBuild(context, result.serverBuild ?: "")
                     // نسخهٔ جدید اعلام‌شده از سرور — اولویت با سرور، گیت‌هاب فقط fallback
+                    // v2.13.1: حالا نوتیف سیستم هم می‌فرستد (یک‌بار برای هر نسخه)
                     if (result.latestCode > BuildConfig.VERSION_CODE) {
-                        AppPrefs.setLatestUpdateUrl(context, result.latestUrl ?: "")
-                        updateTag = result.latestName ?: "v${result.latestCode}"
+                        handleNewerRelease(
+                            result.latestName ?: "v${result.latestCode}",
+                            result.latestUrl ?: "",
+                        )
                     }
                     syncOk = true
                     lastSyncAt = System.currentTimeMillis()
@@ -1385,15 +1477,32 @@ private fun MbAppInner(
         }
     }
 
-    // ── چکر نسخهٔ جدید (GitHub Releases) — هر ۶ ساعت یک بار ──
+    // ── v2.13.1: چکر نسخهٔ جدید — اول سرور خودمان (در ایران هم بدون VPN جواب می‌دهد) ──
+    //    قبلاً این چکر فقط گیت‌هاب را می‌پرسید که فیلتر است و عملاً هرگز جواب نمی‌گرفت؛
+    //    حالا: لحظهٔ باز شدن اپ + هر ۲۰ دقیقه تلاش، جواب موفق ۱ ساعت کش می‌شود،
+    //    و هر نسخهٔ جدید یک نوتیف سیستم می‌گیرد (مسیر handleNewerRelease).
+    var lastUpdAttempt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
-        if (System.currentTimeMillis() - AppPrefs.lastUpdateCheck(context) < 6 * 3_600_000L) return@LaunchedEffect
-        AppPrefs.setUpdateChecked(context)
-        withContext(Dispatchers.IO) {
-            val tag = fetchLatestReleaseTag()
-            if (tag != null && isNewerVersion(tag, BuildConfig.VERSION_NAME)) {
-                withContext(Dispatchers.Main) { updateTag = tag }
+        while (true) {
+            val now = System.currentTimeMillis()
+            if (now - lastUpdAttempt >= 20 * 60_000L &&
+                now - AppPrefs.lastUpdateCheck(context) >= 60 * 60_000L
+            ) {
+                lastUpdAttempt = now
+                val rel = withContext(Dispatchers.IO) {
+                    runCatching {
+                        Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context))
+                    }.getOrNull()
+                }
+                if (rel != null) {
+                    // فقط جواب موفق کش می‌شود — شکست ۲۰ دقیقه بعد دوباره تلاش می‌کند
+                    AppPrefs.setUpdateChecked(context)
+                    if (Updater.isNewer(rel.version, BuildConfig.VERSION_NAME)) {
+                        handleNewerRelease(rel.version, rel.apkUrl)
+                    }
+                }
             }
+            delay(60_000)
         }
     }
 
@@ -2987,26 +3096,3 @@ private fun fetchIpWhoIs(): Pair<String, String>? = runCatching {
         if (ip.isBlank() || cc.isBlank()) null else ip to cc
     } finally { conn.disconnect() }
 }.getOrNull()
-
-/** آخرین ریلیز گیت‌هاب → tag مثل "v1.6.0" */
-private fun fetchLatestReleaseTag(): String? = runCatching {
-    val conn = java.net.URL("https://api.github.com/repos/mostafaiekii/mianboor/releases/latest").openConnection() as java.net.HttpURLConnection
-    conn.connectTimeout = 8000; conn.readTimeout = 10_000
-    conn.setRequestProperty("Accept", "application/vnd.github+json")
-    conn.setRequestProperty("User-Agent", "Mianboor-Vpn") // گیت‌هاب بدون User-Agent 403 می‌دهد
-    try {
-        if (conn.responseCode !in 200..299) return@runCatching null
-        org.json.JSONObject(conn.inputStream.bufferedReader().use { it.readText() }).optString("tag_name").takeIf { it.isNotBlank() }
-    } finally { conn.disconnect() }
-}.getOrNull()
-
-/** مقایسهٔ عددی نسخه: "v1.6.0" > "1.5.0" */
-private fun isNewerVersion(remote: String, current: String): Boolean {
-    fun parts(s: String) = s.trim().removePrefix("v").split(".").map { it.filter { c -> c.isDigit() }.ifEmpty { "0" }.toInt() }
-    val a = parts(remote); val b = parts(current)
-    for (i in 0 until maxOf(a.size, b.size)) {
-        val x = a.getOrElse(i) { 0 }; val y = b.getOrElse(i) { 0 }
-        if (x != y) return x > y
-    }
-    return false
-}

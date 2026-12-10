@@ -475,6 +475,11 @@ object AppPrefs {
     fun latestUpdateUrl(c: Context): String = p(c).getString("latest_update_url", "") ?: ""
     fun setLatestUpdateUrl(c: Context, v: String) { ed(c).putString("latest_update_url", v.trim()).apply() }
 
+    /** v2.13.1: آخرین نسخه‌ای که برای آن «نسخهٔ جدید» نوتیف سیستم فرستاده شده —
+     *  تا هر نسخه فقط یک‌بار نوتیف بخورد، نه هر بار باز شدن اپ. */
+    fun notifiedLatestName(c: Context): String = p(c).getString("notified_latest_name", "") ?: ""
+    fun setNotifiedLatestName(c: Context, v: String) { ed(c).putString("notified_latest_name", v.trim()).apply() }
+
     /** نسخهٔ سرور که آخرین سنک از آن آمد ("2.0.0") — برای دیاگ نوز. */
     fun serverBuild(c: Context): String = p(c).getString("server_build", "") ?: ""
     fun setServerBuild(c: Context, v: String) { ed(c).putString("server_build", v.take(24)).apply() }
