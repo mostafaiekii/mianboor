@@ -2025,6 +2025,14 @@ private fun MbAppInner(
                         // v2.9.8: وقتی تونل رایگان فعاله، کارت سرور باید همان را نشان بدهد
                         server = if (freeSession) freeActiveConfig else selectedConfig,
                         onOpenFree = { screen = Screen.FREE },
+                        // v2.12: موتور میانپور — اکتیویتی مستقل ماژول engine
+                        onOpenEngine = {
+                            runCatching {
+                                context.startActivity(
+                                    Intent().setClassName(context, "com.msnguard.vpn.MainActivity")
+                                )
+                            }
+                        },
                         favServers = favorites
                             .mapNotNull { key -> liveConfigs.firstOrNull { it.key == key } },
                         onFavSelect = { key ->

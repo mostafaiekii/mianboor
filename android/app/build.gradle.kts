@@ -1,11 +1,13 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 android {
     namespace = "com.mianboor.vpn"
-    compileSdk = 34
+    // v2.12: 36 — لازم برای ماژول engine (core-ktx 1.15 / compileSdk 36)
+    compileSdk = 36
 
     // ── release keystore (CI injects via -P props from GitHub secrets) ──
     // The -P path may be absolute (CI) or relative to the repo/module — try every
@@ -39,8 +41,8 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 41
-        versionName = "2.11.1"
+        versionCode = 42
+        versionName = "2.12.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -93,7 +95,8 @@ android {
     }
 
     composeOptions {
-        kotlinCompilerExtensionVersion = "1.5.14"
+        // با Kotlin 2.x کامپایلر Compose از پلاگین org.jetbrains.kotlin.plugin.compose
+        // می‌آید — نسخهٔ دستی دیگر لازم نیست.
     }
 
     packaging {
@@ -101,6 +104,17 @@ android {
             // Required so the bundled xray core binary is extracted to the
             // filesystem (nativeLibraryDir) and stays executable.
             useLegacyPackaging = true
+        }
+        resources {
+            // Netty module merge (engine ships 4 netty artifacts)
+            pickFirsts += listOf(
+                "META-INF/INDEX.LIST",
+                "META-INF/io.netty.versions.properties",
+                "META-INF/NOTICE.md",
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE.txt",
+                "META-INF/LICENSE.txt",
+            )
         }
     }
 }
@@ -127,4 +141,8 @@ dependencies {
 
     // v2.9.7: قفل اپ با اثر انگشت (BiometricPrompt — FragmentActivity لازم دارد)
     implementation("androidx.biometric:biometric:1.1.0")
+
+    // v2.12 — موتور دوم (بخش حرفه‌ای چندپروتکلی). حذف کامل = پاک‌کردن
+    // این خط + include(":engine") در settings + کارت منو در HomeScreen.
+    implementation(project(":engine"))
 }
