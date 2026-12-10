@@ -81,7 +81,7 @@
        </service>
 
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".EngineFileProvider"
             android:authorities="${applicationId}.engine.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
