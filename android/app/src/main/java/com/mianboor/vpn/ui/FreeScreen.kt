@@ -63,16 +63,16 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── اینترنت رایگان (v2.11.0) — شبکه‌ها + دکمهٔ پاور ──
+ * ── اینترنت رایگان (v2.11.1) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
  *
- * دقیقاً مثل طرح مرجع: دو ردیف چهارخانه با عنوان روشن هر شبکه، انتخاب با
+ * مثل طرح مرجع: دو ردیف چهارخانه، هر خانه لوگوی پروتکل + اسمش، انتخاب با
  * قرص سبز درخشان، و دکمهٔ پاور اصلی زیرش.
  *
  * کاربر شبکه را انتخاب می‌کند و پاور را می‌زند؛ اپ خودش در پس‌زمینه کاندیدهای
  * همان شبکه را موج‌موجی با تست واقعی می‌سنجد و بی‌سروصدا به سریع‌ترین زندهٔ
  * همان موج وصل می‌شود — اولین موجی که زنده بدهد همان لحظه اتصال می‌شود، پس
  * کاربر معمولاً در چند ثانیه وصل است. هیچ جزئیات فنی جلوی کاربر نیست؛ فقط
- * وضعیت اتصال.
+ * وضعیت اتصال. پاور وقتی وصل است همان را قطع می‌کند (کانکت/دیسکانکت واقعی).
  */
 
 private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
@@ -80,21 +80,21 @@ private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
 /** d>0 = تاخیر سالم؛ d<0 = تست شد و مرد؛ null = هنوز تست نشده. fragPass = فقط با fragment زنده شد. */
 private data class FreeRow(val node: FreeNet.FreeNode, val delay: Long?, val ts: Long, val fragPass: Boolean = false)
 
-/** یک خانهٔ شبکه در گرید. key همزمان کلید کاندیدها هم هست. */
-private data class FreeCell(val key: String, val label: String)
+/** یک خانهٔ شبکه در گرید — لوگو + اسم. key همزمان کلید کاندیدها هم هست. */
+private data class FreeCell(val key: String, val label: String, val logo: Int)
 
-/** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. */
+/** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
 private val FREE_ROW1 = listOf(
-    FreeCell("masque", "MASQUE"),
-    FreeCell("wireguard", "WireGuard"),
-    FreeCell("wow", "WoW"),
-    FreeCell("lantern", "Lantern"),
+    FreeCell("masque", "MASQUE", R.drawable.ic_proto_masque),
+    FreeCell("wireguard", "WireGuard", R.drawable.ic_proto_wireguard),
+    FreeCell("wow", "WoW", R.drawable.ic_proto_wow),
+    FreeCell("lantern", "Lantern", R.drawable.ic_proto_lantern),
 )
 private val FREE_ROW2 = listOf(
-    FreeCell("psiphon", "Psiphon"),
-    FreeCell("tor", "Tor"),
-    FreeCell("foxy", "Foxy"),
-    FreeCell("shard", "SHARD"),
+    FreeCell("psiphon", "Psiphon", R.drawable.ic_proto_psiphon),
+    FreeCell("tor", "Tor", R.drawable.ic_proto_tor),
+    FreeCell("foxy", "Foxy", R.drawable.ic_proto_foxy),
+    FreeCell("shard", "SHARD", R.drawable.ic_proto_shard),
 )
 private val FREE_TILES = FREE_ROW1 + FREE_ROW2
 private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
@@ -347,7 +347,8 @@ fun FreeScreen(
     }
 }
 
-/** یک ردیف گرید — خانه‌های هم‌عرض با جداکنندهٔ عمودی نازک (مثل خطوط «|»). */
+/** یک ردیف گرید — خانه‌های هم‌عرض با جداکنندهٔ عمودی نازک.
+ *  هر خانه: لوگوی پروتکل روی اسم — مثل طرح مرجع. */
 @Composable
 private fun FreeProtoRow(
     cells: List<FreeCell>,
@@ -362,7 +363,7 @@ private fun FreeProtoRow(
                 Box(
                     Modifier
                         .width(1.dp)
-                        .height(34.dp)
+                        .height(64.dp)
                         .background(mb.panelEdge),
                 )
             }
@@ -370,24 +371,37 @@ private fun FreeProtoRow(
                 Modifier
                     .weight(1f)
                     .clickable(enabled = enabled) { onPick(cell) }
-                    .padding(vertical = 12.dp),
+                    .padding(vertical = 10.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val active = selected == cell.key
-                // قرص انتخاب — دقیقاً مثل طرح مرجع: پرچا درخشان با حلقهٔ سبز دولایه
-                Text(
-                    cell.label,
-                    color = if (active) Color.White else mb.ink.copy(alpha = 0.72f),
-                    fontSize = 13.sp,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                    textAlign = TextAlign.Center,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .border(4.dp, if (active) mb.glow.copy(alpha = 0.28f) else Color.Transparent, RoundedCornerShape(50))
-                        .border(1.5.dp, if (active) mb.glow else Color.Transparent, RoundedCornerShape(50))
-                        .background(if (active) mb.glow.copy(alpha = 0.16f) else Color.Transparent)
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                )
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (active) mb.glow.copy(alpha = 0.14f) else Color.Transparent)
+                        .border(
+                            if (active) 1.5.dp else 0.dp,
+                            if (active) mb.glow else Color.Transparent,
+                            RoundedCornerShape(18.dp),
+                        )
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                ) {
+                    Icon(
+                        ic(cell.logo), cell.label,
+                        tint = if (active) mb.glow else mb.ink.copy(alpha = 0.70f),
+                        modifier = Modifier.size(22.dp),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        cell.label,
+                        color = if (active) Color.White else mb.ink.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

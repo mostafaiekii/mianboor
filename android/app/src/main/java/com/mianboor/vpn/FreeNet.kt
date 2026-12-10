@@ -78,11 +78,12 @@ object FreeNet {
     private const val CACHE_FILE = "free_pool.txt"
     private const val SEED_ASSET = "free_seed.txt"
     private const val FLOOR_MS = 6 * 3_600_000L          // سقف ۶ ساعت بین fetch
-    private const val CONNECT_TIMEOUT_MS = 12_000
-    private const val READ_TIMEOUT_MS = 20_000
+    private const val CONNECT_TIMEOUT_MS = 8_000
+    private const val READ_TIMEOUT_MS = 12_000
+    private const val FETCH_DEADLINE_MS = 10_000         // سقف کل دریافت — کاربر هیچ‌وقت معطل نمی‌ماند
     private const val MAX_POOL = 90                      // سقف استخر بعد از پالایش
     const val TEST_LIMIT = 30                            // سقف تست در هر اجرا
-    private const val PARALLEL = 3
+    private const val PARALLEL = 6                       // ۶ هستهٔ موقت همزمان — موج‌ها ۲ برابر سریع‌تر
 
     /** یک گرهٔ رایگان بعد از پالایش. */
     data class FreeNode(
@@ -275,13 +276,38 @@ object FreeNet {
     /** فقط برای دریافت اجباری — سقف ۶ ساعت را دور می‌زند. */
     fun forceFetch(ctx: Context): Boolean = fetchInto(cacheFile(ctx))
 
+    /**
+     * دریافت موازی — همهٔ سورس‌ها همزمان با سقف زمان کل (FETCH_DEADLINE_MS).
+     * نسخهٔ قبلی پشت‌سرهم بود؛ روی اپراتوری که هر سورس را تا timeout نگه می‌دارد
+     * یعنی بیش از دو دقیقه چرخش بی‌حاصل — همان چیزی که کاربر «فقط می‌چرخد»
+     * می‌دید. حالا کل دریافت حداکثر ~۱۰ ثانیه است.
+     */
     private fun fetchInto(cache: File): Boolean {
+        val deadline = System.currentTimeMillis() + FETCH_DEADLINE_MS
+        val pool = Executors.newFixedThreadPool(SOURCES.size.coerceAtMost(6))
+        val texts = arrayOfNulls<String>(SOURCES.size)
+        try {
+            val futures = SOURCES.mapIndexed { i, url ->
+                pool.submit(java.util.concurrent.Callable {
+                    val remain = (deadline - System.currentTimeMillis()).toInt()
+                    if (remain <= 0) null else httpGet(url, remain.coerceIn(3_000, CONNECT_TIMEOUT_MS))
+                })
+            }
+            SOURCES.indices.forEach { i ->
+                val remain = deadline - System.currentTimeMillis()
+                texts[i] = if (remain <= 0) null else runCatching {
+                    futures[i].get(remain, TimeUnit.MILLISECONDS)
+                }.getOrNull()
+            }
+        } finally {
+            pool.shutdownNow()
+        }
         val combined = StringBuilder()
         var got = false
-        for (url in SOURCES) {
-            val text = runCatching { httpGet(url) }.getOrNull() ?: continue
-            if (extractLinks(text).isNotEmpty()) {
-                combined.append(text).append('\n')
+        for (text in texts) {
+            val t = text ?: continue
+            if (extractLinks(t).isNotEmpty()) {
+                combined.append(t).append('\n')
                 got = true
                 if (extractLinks(combined.toString()).size >= 400) break   // استخر کافی است
             }
@@ -290,9 +316,9 @@ object FreeNet {
         return got   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
     }
 
-    private fun httpGet(url: String): String? = runCatching {
+    private fun httpGet(url: String, connectTimeoutMs: Int = CONNECT_TIMEOUT_MS): String? = runCatching {
         val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = CONNECT_TIMEOUT_MS
+        conn.connectTimeout = connectTimeoutMs
         conn.readTimeout = READ_TIMEOUT_MS
         conn.setRequestProperty("User-Agent", "Mianboor-FreeNet")
         try {
@@ -494,7 +520,7 @@ object FreeNet {
         if (targets.isEmpty()) return emptyList()
         val done = AtomicInteger(0)
         val results = arrayOfNulls<TestResult>(targets.size)
-        val pool = Executors.newFixedThreadPool(PARALLEL)
+        val pool = Executors.newFixedThreadPool(PARALLEL.coerceIn(1, targets.size))
         try {
             val futures = targets.mapIndexed { i, node ->
                 pool.submit(java.util.concurrent.Callable {

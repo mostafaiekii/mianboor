@@ -1,0 +1,17 @@
+<!-- Foxy — fox face -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path
+        android:pathData="M4 3.5l4 3.5 4-1 4 1 4-3.5-1.2 7c-.4 4.4-3.2 7.6-6.8 10-3.6-2.4-6.4-5.6-6.8-10z"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="2"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path
+        android:pathData="M9.5 11.5h.01M14.5 11.5h.01"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="2.4"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path
+        android:pathData="M12 14.5l-1.5 1.5h3z"
+        android:strokeColor="#FFFFFFFF" android:strokeWidth="1.6"
+        android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

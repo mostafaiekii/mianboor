@@ -1,0 +1,53 @@
+name: Free seed sync
+
+# Keeps the embedded free-net seed pool genuinely alive — same idea as the
+# reference project's daily publisher refresh: fetch public sources, make a
+# REAL HTTPS request through every candidate with the actual Xray core, keep
+# only survivors, commit the fresh seed. A dead node is dead, no fake numbers.
+
+on:
+  schedule:
+    - cron: '0 3 * * *'   # daily 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: free-seed-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download Xray core (linux amd64)
+        run: |
+          curl -sSL -o xray.zip \
+            https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+          unzip -o -q xray.zip xray
+          chmod +x xray
+          mv xray android/tools/xray
+          android/tools/xray version | head -1
+
+      - name: Test configs through real tunnels and rebuild seed
+        run: |
+          node android/tools/free-seed-sync.mjs
+          echo "---- seed summary ----"
+          grep -c '^vless\|^vmess\|^trojan\|^ss' android/app/src/main/assets/free_seed.txt || true
+
+      - name: Commit refreshed seed
+        run: |
+          git config user.name "mianboor-seed-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add android/app/src/main/assets/free_seed.txt
+          if git diff --cached --quiet; then
+            echo "Seed unchanged — nothing to commit."
+          else
+            git commit -m "seed: daily free-net refresh (real-tested with Xray)"
+            git push
+          fi
