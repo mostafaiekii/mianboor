@@ -516,6 +516,8 @@ class MianboorVpnService : VpnService() {
         runCatching { TProxyService.stop() }
         runCatching { xray?.destroy() }
         xray = null
+        // v2.13: نشست رایگان حالا سراسری است — قطع یعنی صفر شدنش
+        VpnState.freeSession.value = false
         // v2.3: پل MTProto هم خاموش می‌شود
         runCatching { MtProxyBridge.stop() }
         runCatching { tun?.close() }

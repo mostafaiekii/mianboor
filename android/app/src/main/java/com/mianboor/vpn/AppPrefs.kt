@@ -148,6 +148,10 @@ object AppPrefs {
     fun freeDelays(c: Context): String = p(c).getString("free_delays", "") ?: ""
     fun setFreeDelays(c: Context, v: String) { ed(c).putString("free_delays", v).apply() }
 
+    /** v2.13 — شبکهٔ «این نشست رایگان با آن وصل شده»؛ فقط ربط به بخش رایگان دارد */
+    fun freeActiveFamily(c: Context): String = p(c).getString("free_active_family", "") ?: ""
+    fun setFreeActiveFamily(c: Context, v: String) { ed(c).putString("free_active_family", v).apply() }
+
     /** قفل اپ — موقع باز شدن، اثر انگشت یا گذرواژهٔ قفل خواسته می‌شود. */
     fun bioLock(c: Context): Boolean = p(c).getBoolean("bio_lock", false)
     fun setBioLock(c: Context, v: Boolean) { ed(c).putBoolean("bio_lock", v).apply() }

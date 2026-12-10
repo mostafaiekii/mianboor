@@ -58,12 +58,13 @@ import com.mianboor.vpn.Phase
 import com.mianboor.vpn.R
 import com.mianboor.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── اینترنت رایگان (v2.11.1) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
+ * ── اینترنت رایگان (v2.13) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
  *
  * مثل طرح مرجع: دو ردیف چهارخانه، هر خانه لوگوی پروتکل + اسمش، انتخاب با
  * قرص سبز درخشان، و دکمهٔ پاور اصلی زیرش.
@@ -126,10 +127,29 @@ fun FreeScreen(
     val scope = rememberCoroutineScope()
 
     var stage by remember { mutableStateOf(FreeStage.IDLE) }
+
     val savedProto = AppPrefs.freeProtocol(ctx)
-    var cellKey by remember { mutableStateOf(if (savedProto in FREE_KEYS) savedProto else "shard") }
+    val savedActiveFamily = AppPrefs.freeActiveFamily(ctx)
+    // v2.13: اگر نشست رایگان فعلی متصل است، همان شبکهٔ وصل‌شده پیش‌فرض است
+    var cellKey by remember {
+        mutableStateOf(
+            when {
+                VpnState.freeSession.value && savedActiveFamily in FREE_KEYS -> savedActiveFamily
+                savedProto in FREE_KEYS -> savedProto
+                else -> "shard"
+            }
+        )
+    }
+
+    /** شبکهٔ انتخابی قبل از سوییچ (اگر تونل فعال بود) — لغو سوییچ همان را برمی‌گرداند */
+    var previousKey by remember { mutableStateOf<String?>(null) }
+
+    /** pipeline فعال — لغو با فشار دوبارهٔ پاور */
+    var pipelineJob by remember { mutableStateOf<Job?>(null) }
 
     val phase by VpnState.phase.collectAsState()
+    val serverName by VpnState.serverName.collectAsState()
+    val errorMessage by VpnState.errorMessage.collectAsState()
 
     val delayCache = remember {
         runCatching { org.json.JSONObject(AppPrefs.freeDelays(ctx)) }.getOrDefault(org.json.JSONObject())
@@ -166,6 +186,8 @@ fun FreeScreen(
     }
 
     fun connect(row: FreeRow) {
+        // v2.13: شبکهٔ این نشست رایگان ذخیره می‌شود تا صفحه با همان شبکه پیش‌فرض شود
+        AppPrefs.setFreeActiveFamily(ctx, cellKey)
         onConnect(
             ConfigItem(
                 key = "free:${linkKey(row.node.link)}",
@@ -185,16 +207,40 @@ fun FreeScreen(
         )
     }
 
+    /** لغو pipeline — کاربر دوباره پاور زده */
+    fun cancelPipeline() {
+        pipelineJob?.cancel()
+        pipelineJob = null
+        if (stage == FreeStage.WORKING) stage = FreeStage.IDLE
+        if (phase == Phase.CONNECTED) {
+            // سوییچ شبکه لغو شد — تونل فعلی حفظ می‌شود و شبکهٔ اصلی انتخاب می‌ماند
+            val prev = previousKey
+            if (prev != null && prev in FREE_KEYS) {
+                cellKey = prev
+                AppPrefs.setFreeProtocol(ctx, prev)
+            }
+        }
+        previousKey = null
+    }
+
     /**
-     * کل خط لوله در پس‌زمینه — کاربر فقط «در حال اتصال…» می‌بیند:
+     * کل خط لوله — کاربر فقط «در حال اتصال…» می‌بیند:
      * ۱) کاندیدهای شبکه از استخر/بذر
      * ۲) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
-     * ۳) وگرنه تست واقعی موج‌موجی — هر موج ۹ کاندید (وایرگارد ۶)؛ اولین موجی
-     *    که زنده بدهد همان لحظه به سریع‌ترینِ آن وصل می‌شود، بدون هیچ مرحلهٔ
-     *    میانیِ دیده‌شدنی برای کاربر.
+     * ۳) وگرنه تست واقعی موج‌موجی؛ اولین موجی که زنده بدهد همان لحظه اتصال
+     * ۴) هیچ زنده‌ای؟ یک بار silent-fallback به استخر چرخشی (شارد)
+     * اگر تونل فعلی از اشتراک باشد، اول همان قطع می‌شود.
      */
-    fun runPipeline(force: Boolean) {
-        scope.launch {
+    fun runPipeline(force: Boolean, fallbackDone: Boolean = false) {
+        // اگر تونل فعلی از سرورهای اشتراک است، اول همان قطع می‌شود
+        if (phase == Phase.CONNECTED && !VpnState.freeSession.value) {
+            ctx.startService(
+                Intent(ctx, MianboorVpnService::class.java)
+                    .setAction(MianboorVpnService.ACTION_DISCONNECT),
+            )
+        }
+        previousKey = null
+        pipelineJob = scope.launch {
             stage = FreeStage.WORKING
             val key = cellKey
             val wg = isWgTile(key)
@@ -203,6 +249,7 @@ fun FreeScreen(
             var list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
                 stage = if (wg || fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
+                pipelineJob = null
                 return@launch
             }
             // قول یک کلیک: نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
@@ -212,6 +259,7 @@ fun FreeScreen(
                     .minByOrNull { it.delay ?: Long.MAX_VALUE }
                 if (freshBest != null) {
                     stage = FreeStage.IDLE
+                    pipelineJob = null
                     connect(freshBest)
                     return@launch
                 }
@@ -240,18 +288,60 @@ fun FreeScreen(
             val plainAlive = alive.filter { !it.fragPass }
             val best = plainAlive.minByOrNull { it.delay ?: Long.MAX_VALUE }
                 ?: alive.minByOrNull { it.delay ?: Long.MAX_VALUE }
-            stage = if (best != null) FreeStage.IDLE else FreeStage.ERR_NONE
-            best?.let { connect(it) }
+            if (best != null) {
+                stage = FreeStage.IDLE
+                pipelineJob = null
+                best?.let { connect(it) }
+            } else if (!fallbackDone
+                && key != "shard"
+                && (fetched || FreeNet.hasPool(ctx))
+            ) {
+                // silent-fallback to the rolling pool once — last attempt with
+                // no technical message; the user only sees "connecting"
+                cellKey = "shard"
+                AppPrefs.setFreeProtocol(ctx, "shard")
+                runPipeline(force = force, fallbackDone = true)
+            } else {
+                stage = FreeStage.ERR_NONE
+                pipelineJob = null
+            }
         }
+    }
+
+    /** کلیک روی خانهٔ شبکه — همان لحظه اتصال؛ اگر تونل فعال است، سوییچ silent */
+    fun pickTile(cell: FreeCell) {
+        if (phase == Phase.DISCONNECTING) return
+        previousKey = if (phase == Phase.CONNECTED) cellKey else null
+        cellKey = cell.key
+        AppPrefs.setFreeProtocol(ctx, cell.key)
+        if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+        pipelineJob?.cancel()
+        runPipeline(force = false)
     }
 
     fun powerTap() {
         when (phase) {
-            Phase.CONNECTED, Phase.CONNECTING, Phase.DISCONNECTING ->
-                // تونل فعال است — همان دکمه قطع می‌کند (مثل دکمهٔ پاور خانه)
+            Phase.CONNECTED -> {
+                // سوییچ شبکه در حال انجام است؟ پاور فقط همان را لغو می‌کند (تونل حفظ می‌شود)
+                if (pipelineJob != null) {
+                    cancelPipeline()
+                    return
+                }
+                // تونل فعال — همان دکمه قطع می‌کند (مثل دکمهٔ پاور خانه)
                 ctx.startService(
-                    Intent(ctx, MianboorVpnService::class.java).setAction(MianboorVpnService.ACTION_DISCONNECT)
+                    Intent(ctx, MianboorVpnService::class.java)
+                        .setAction(MianboorVpnService.ACTION_DISCONNECT),
                 )
+            }
+            Phase.CONNECTING -> {
+                // اگر جستجو فعال است لغو؛ اگر تونل رفته است، قطع
+                cancelPipeline()
+                ctx.startService(
+                    Intent(ctx, MianboorVpnService::class.java)
+                        .setAction(MianboorVpnService.ACTION_DISCONNECT),
+                )
+            }
+            Phase.DISCONNECTING -> Unit
             else -> runPipeline(force = false)
         }
     }
@@ -299,10 +389,9 @@ fun FreeScreen(
                     .border(1.dp, mb.glow.copy(alpha = 0.40f), RoundedCornerShape(30.dp))
                     .padding(vertical = 8.dp),
             ) {
+                // v2.13: click a network => instant connect (like Mianboor), silent switch while connected
                 FreeProtoRow(FREE_ROW1, cellKey, mb, enabled = !busy) { picked ->
-                    cellKey = picked.key
-                    AppPrefs.setFreeProtocol(ctx, picked.key)
-                    if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+                    pickTile(picked)
                 }
                 Box(
                     Modifier
@@ -312,9 +401,7 @@ fun FreeScreen(
                         .background(mb.panelEdge),
                 )
                 FreeProtoRow(FREE_ROW2, cellKey, mb, enabled = !busy) { picked ->
-                    cellKey = picked.key
-                    AppPrefs.setFreeProtocol(ctx, picked.key)
-                    if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+                    pickTile(picked)
                 }
             }
         }
@@ -332,18 +419,43 @@ fun FreeScreen(
         // ── وضعیت — تنها چیزی که کاربر می‌بیند ──
         Text(
             when {
+                phase == Phase.CONNECTING -> t.freeConnecting
+                phase == Phase.DISCONNECTING -> t.freeDisconnecting
                 ringOn -> t.freeConnected
-                busy -> t.freeConnecting
                 stage == FreeStage.ERR_FETCH -> t.freeErrFetch
                 stage == FreeStage.ERR_NONE -> t.freeErrNone
                 else -> t.freeReady
             },
-            color = mb.dim,
-            fontSize = 12.sp,
+            color = when {
+                ringOn -> mb.glow
+                stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE -> mb.danger
+                else -> mb.dim
+            },
+            fontSize = 14.sp,
             lineHeight = 17.sp,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
+        // v2.13: گرهٔ فعال وقتی وصل — همان معلول واقعی سرویس
+        if (ringOn) {
+            Text(
+                serverName,
+                color = mb.dim,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            )
+        }
+        errorMessage?.let { err ->
+            Text(
+                err,
+                color = mb.danger,
+                fontSize = 11.sp,
+                lineHeight = 16.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
+        }
     }
 }
 

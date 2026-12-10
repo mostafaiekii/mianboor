@@ -98,8 +98,6 @@ fun HomeScreen(
     onFavSelect: (String) -> Unit = {},
     // ── v2.9.8: اینترنت رایگان — کارت ورودی ──
     onOpenFree: () -> Unit = {},
-    // ── v2.12: موتور میانپور — کارت ورودی ──
-    onOpenEngine: () -> Unit = {},
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
@@ -445,23 +443,7 @@ fun HomeScreen(
             }
         }
 
-        // ── v2.12: موتور میانپور — هستهٔ دومِ حرفه‌ای؛ بخشی مستقل و قابل‌حذف ──
-        PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenEngine) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(mb.gold.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(ic(R.drawable.ic_zap), null, tint = mb.gold, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.engTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(t.engSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-                FwdChevron(rtl)
-            }
-        }
+        // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
 
         // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
         //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──

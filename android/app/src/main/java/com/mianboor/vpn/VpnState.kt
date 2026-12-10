@@ -19,7 +19,14 @@ object VpnState {
     val rxBytes = MutableStateFlow(0L)
 
     /** کد دعوت دریافتی از دیپ‌لینک mianboor://ref/CODE (نسخهٔ ۲). */
-    val pendingRefCode = MutableStateFlow<String?>(null)
+    val pendingRefCode: MutableStateFlow<String?> = MutableStateFlow(null)
+
+    /**
+     * v2.13 — نشست «اینترنت رایگان» فعال است؟
+     * حالا سراسری است تا بخش اینترنت رایگان همیشه وضعیت واقعی خودش را ببیند.
+     * در fullShutdown سرویس صفر می‌شود — در هر جای دیگرِ اپ با «قطع» محو می‌شود.
+     */
+    val freeSession = MutableStateFlow(false)
 
     fun reset() {
         coverMsg.value = ""

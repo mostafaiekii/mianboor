@@ -140,7 +140,4 @@ dependencies {
     // v2.9.7: قفل اپ با اثر انگشت (BiometricPrompt — FragmentActivity لازم دارد)
     implementation("androidx.biometric:biometric:1.1.0")
 
-    // v2.12 — موتور دوم (بخش حرفه‌ای چندپروتکلی). حذف کامل = پاک‌کردن
-    // این خط + include(":engine") در settings + کارت منو در HomeScreen.
-    implementation(project(":engine"))
 }
