@@ -63,14 +63,16 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── اینترنت رایگان (v2.10.0) — شبکه‌ها + دکمهٔ پاور ──
+ * ── اینترنت رایگان (v2.11.0) — شبکه‌ها + دکمهٔ پاور ──
  *
  * دقیقاً مثل طرح مرجع: دو ردیف چهارخانه با عنوان روشن هر شبکه، انتخاب با
  * قرص سبز درخشان، و دکمهٔ پاور اصلی زیرش.
  *
  * کاربر شبکه را انتخاب می‌کند و پاور را می‌زند؛ اپ خودش در پس‌زمینه کاندیدهای
- * همان شبکه را با تست واقعی می‌سنجد و بی‌سروصدا به سریع‌ترین زنده وصل می‌شود.
- * هیچ جزئیات فنی جلوی کاربر نیست — فقط وضعیت اتصال.
+ * همان شبکه را موج‌موجی با تست واقعی می‌سنجد و بی‌سروصدا به سریع‌ترین زندهٔ
+ * همان موج وصل می‌شود — اولین موجی که زنده بدهد همان لحظه اتصال می‌شود، پس
+ * کاربر معمولاً در چند ثانیه وصل است. هیچ جزئیات فنی جلوی کاربر نیست؛ فقط
+ * وضعیت اتصال.
  */
 
 private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
@@ -185,8 +187,11 @@ fun FreeScreen(
 
     /**
      * کل خط لوله در پس‌زمینه — کاربر فقط «در حال اتصال…» می‌بیند:
-     * کاندیدها → نتایج تازهٔ کش‌شده؟ اتصال بی‌درنگ → وگرنه تست واقعی همهٔ
-     * کاندیدها → سریع‌ترین زنده → اتصال.
+     * ۱) کاندیدهای شبکه از استخر/بذر
+     * ۲) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
+     * ۳) وگرنه تست واقعی موج‌موجی — هر موج ۹ کاندید (وایرگارد ۶)؛ اولین موجی
+     *    که زنده بدهد همان لحظه به سریع‌ترینِ آن وصل می‌شود، بدون هیچ مرحلهٔ
+     *    میانیِ دیده‌شدنی برای کاربر.
      */
     fun runPipeline(force: Boolean) {
         scope.launch {
@@ -195,7 +200,7 @@ fun FreeScreen(
             val wg = isWgTile(key)
             val fetched = if (wg) false
             else withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
-            val list = withContext(Dispatchers.IO) { computeRows(key) }
+            var list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
                 stage = if (wg || fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
                 return@launch
@@ -211,22 +216,30 @@ fun FreeScreen(
                     return@launch
                 }
             }
-            val untested = list.filter { it.delay == null }
-            val targets = if (untested.isNotEmpty()) untested else list   // دوباره‌آزمایی کامل
-            val tested = withContext(Dispatchers.IO) {
-                FreeNet.testNodes(ctx, targets.map { it.node }, timeoutMs = if (wg) 8_000 else 12_000) { _, _ -> }
+            // موج‌موجی — اولین زندهٔ هر موج کافی است
+            val timeout = if (wg) 8_000 else 9_000
+            val waveSize = if (wg) 6 else 9
+            val toTest = list.filter { it.delay == null }.ifEmpty { list }.take(FreeNet.TEST_LIMIT)
+            var alive = emptyList<FreeRow>()
+            var cursor = 0
+            while (alive.isEmpty() && cursor < toTest.size) {
+                val wave = toTest.drop(cursor).take(waveSize)
+                cursor += wave.size
+                val tested = withContext(Dispatchers.IO) {
+                    FreeNet.testNodes(ctx, wave.map { it.node }, limit = wave.size, timeoutMs = timeout) { _, _ -> }
+                }
+                list = list.map { r ->
+                    tested.firstOrNull { it.node.link == r.node.link }?.let { hit ->
+                        FreeRow(r.node, hit.delay ?: -1L, System.currentTimeMillis(), hit.viaFragment)
+                    } ?: r
+                }
+                withContext(Dispatchers.IO) { saveDelays(list) }
+                alive = list.filter { (it.delay ?: 0) > 0 }
             }
-            val merged = list.map { r ->
-                tested.firstOrNull { it.node.link == r.node.link }?.let { hit ->
-                    FreeRow(r.node, hit.delay ?: -1L, System.currentTimeMillis(), hit.viaFragment)
-                } ?: r
-            }
-            val sorted = sortRows(merged)
-            withContext(Dispatchers.IO) { saveDelays(sorted) }
             // اولویت: سالمِ بدون fragment؛ اگر نبود، سالمِ فقط-با-fragment
-            val plainAlive = sorted.filter { (it.delay ?: 0) > 0 && !it.fragPass }
+            val plainAlive = alive.filter { !it.fragPass }
             val best = plainAlive.minByOrNull { it.delay ?: Long.MAX_VALUE }
-                ?: sorted.filter { (it.delay ?: 0) > 0 }.minByOrNull { it.delay ?: Long.MAX_VALUE }
+                ?: alive.minByOrNull { it.delay ?: Long.MAX_VALUE }
             stage = if (best != null) FreeStage.IDLE else FreeStage.ERR_NONE
             best?.let { connect(it) }
         }
@@ -282,9 +295,9 @@ fun FreeScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 18.dp)
-                    .background(mb.panel, RoundedCornerShape(26.dp))
-                    .border(1.5.dp, mb.glow.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
-                    .padding(vertical = 6.dp),
+                    .background(mb.panel, RoundedCornerShape(30.dp))
+                    .border(1.dp, mb.glow.copy(alpha = 0.40f), RoundedCornerShape(30.dp))
+                    .padding(vertical = 8.dp),
             ) {
                 FreeProtoRow(FREE_ROW1, cellKey, mb, enabled = !busy) { picked ->
                     cellKey = picked.key
@@ -294,7 +307,7 @@ fun FreeScreen(
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
                         .height(1.dp)
                         .background(mb.panelEdge),
                 )
@@ -349,7 +362,7 @@ private fun FreeProtoRow(
                 Box(
                     Modifier
                         .width(1.dp)
-                        .height(24.dp)
+                        .height(34.dp)
                         .background(mb.panelEdge),
                 )
             }
@@ -357,11 +370,11 @@ private fun FreeProtoRow(
                 Modifier
                     .weight(1f)
                     .clickable(enabled = enabled) { onPick(cell) }
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val active = selected == cell.key
-                // قرص انتخاب — دقیقاً مثل طرح مرجع: پرچا درخشان با حلقهٔ سبز
+                // قرص انتخاب — دقیقاً مثل طرح مرجع: پرچا درخشان با حلقهٔ سبز دولایه
                 Text(
                     cell.label,
                     color = if (active) Color.White else mb.ink.copy(alpha = 0.72f),
@@ -370,10 +383,10 @@ private fun FreeProtoRow(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .border(3.dp, if (active) mb.glow.copy(alpha = 0.20f) else Color.Transparent, RoundedCornerShape(50))
-                        .border(1.dp, if (active) mb.glow else Color.Transparent, RoundedCornerShape(50))
+                        .border(4.dp, if (active) mb.glow.copy(alpha = 0.28f) else Color.Transparent, RoundedCornerShape(50))
+                        .border(1.5.dp, if (active) mb.glow else Color.Transparent, RoundedCornerShape(50))
                         .background(if (active) mb.glow.copy(alpha = 0.16f) else Color.Transparent)
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
         }

@@ -15,7 +15,13 @@ data class ParsedServer(
     val host: String,
     val port: Int,
     val rawLink: String,
-    val outbound: JSONObject
+    val outbound: JSONObject,
+    /**
+     * v2.11 — تونل تو‌در‌تو (WoW): خروجی دوم که ترافیک خروجی اصلی از داخل آن
+     * می‌رود. فقط برای وایرگارد-روی-وایرگارد استفاده می‌شود؛ با
+     * sockopt.dialerProxy روی خروجی اصلی زنجیر می‌شود.
+     */
+    val chain: JSONObject? = null
 )
 
 /**
@@ -51,6 +57,7 @@ object XrayConfigBuilder {
                 link.startsWith("trojan://") -> parseUserPassLink(link, name, country, "trojan")
                 link.startsWith("ss://") -> parseShadowsocks(link, name, country)
                 link.startsWith("wg://") -> parseWarp(link, name, country)
+                link.startsWith("wg2://") -> parseWarpChain(link, name, country)
                 else -> null
             }
         } catch (t: Throwable) {
@@ -102,6 +109,35 @@ object XrayConfigBuilder {
             port = hp.second,
             rawLink = link,
             outbound = outbound,
+        )
+    }
+
+    // ----- wg2://<b64داخلی>@<اندپوینت داخلی>@<b64بیرونی>@<اندپوینت بیرونی>#اسم -----
+    // v2.11 — وایرگارد تو‌در‌تو (WoW): بدنهٔ هر دو تونل مثل wg:// است؛ فقط دو
+    // جفت (هویت، اندپوینت) پشت سر هم می‌آیند. هویت‌ها فرق می‌کنند تا کلادفلر
+    // دو نشست جدا ببیند. خروجی داخلی با sockopt.dialerProxy از دل خروجی
+    // بیرونی می‌رود — همان کاری که هسته‌های اختصاصی WoW می‌کنند.
+    private fun parseWarpChain(link: String, name: String, country: String): ParsedServer? {
+        val rest = link.removePrefix("wg2://")
+        val (body, fragment) = splitFragment(rest)
+        val parts = body.split('@')
+        if (parts.size != 4) return null
+        val (inner, outer) = runCatching {
+            parseWarp("wg://${parts[0]}@${parts[1]}#", name, country) to
+                parseWarp("wg://${parts[2]}@${parts[3]}#", name, country)
+        }.getOrNull() ?: return null
+        if (inner == null || outer == null) return null
+        val outbound = inner.outbound
+        val hp = splitHostPort(parts[1]) ?: return null
+        return ParsedServer(
+            name = fragment?.takeIf { it.isNotBlank() } ?: name.ifBlank { "WoW" },
+            country = country,
+            protocol = "wireguard",
+            host = hp.first,
+            port = hp.second,
+            rawLink = link,
+            outbound = outbound,
+            chain = outer.outbound,
         )
     }
 
@@ -485,6 +521,18 @@ object XrayConfigBuilder {
         val wantFragment = !minimal && tgSocks == null &&
             (effFragment || effStealth == "strict")
         var fragmentOutbound: JSONObject? = null
+        // v2.11: تونل تو‌در‌تو (WoW) — خروجی وایرگارد داخلی از دل خروجی بیرونی
+        // می‌رود (همان الگوی dialerProxy که برای fragment داریم). با هسته‌های
+        // جدید Xray واقعاً بالا می‌آید و تست واقعی تکلیفش را روشن می‌کند؛ اگر
+        // هستهٔ دستگاه نپذیرد، کاندید مرد اعلام می‌شود و مسیر جایگزین می‌آید.
+        var chainOutbound: JSONObject? = null
+        if (server.protocol == "wireguard" && server.chain != null) {
+            chainOutbound = server.chain.put("tag", "chain-out")
+            proxy.put(
+                "streamSettings",
+                JSONObject().put("sockopt", JSONObject().put("dialerProxy", "chain-out"))
+            )
+        }
         // v2.9.9: تونل وایرگارد (wg://) — streamSettings/sockopt/mux/fragment
         // ندارند؛ outbound خام خودش کافی است (تست واقعی تأیید شده)
         if (tgSocks == null && server.protocol != "wireguard") {
@@ -633,6 +681,7 @@ object XrayConfigBuilder {
 
         val outbounds = JSONArray().put(proxy)
         fragmentOutbound?.let { outbounds.put(it) }
+        chainOutbound?.let { outbounds.put(it) }
         outbounds.put(direct).put(block).put(dnsOut)
 
         val root = JSONObject()

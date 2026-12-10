@@ -10,27 +10,36 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
 /**
- * ── اینترنت رایگان (v2.10.0) ──
+ * ── اینترنت رایگان (v2.11.0) — همان سازوکارِ پروژهٔ مرجع، فقط با هستهٔ خود اپ ──
  *
- * هشت خانهٔ گرید، همه با مسیر واقعی و تست واقعی — فقط با هستهٔ Xray خود اپ،
- * بدون هیچ سرور شخصی:
+ * هشت خانهٔ گرید، هر کدام یک مسیر واقعی و مستقل — بدون هیچ سرور شخصی:
  *
- * ۱) استخر عمومی — کانفیگ‌های vless/vmess/trojan/ss که سورس‌های عمومی گیتهاب
- *    مدام تازه‌شان می‌کنند. دریافت در زمان اجرا با سقف ۶ ساعت بین fetch +
- *    کش در filesDir + افتادن روی کش در صورت خرابی سورس. واریانت‌های
- *    127.0.0.1 بدون پل محلی بی‌فایده‌اند و دور ریخته می‌شوند.
+ * ۱) استخر عمومی + استخرِ بذری
+ *    - استخر عمومی: سورس‌های عمومی گیتهاب که مدام تازه‌شان می‌کنند؛ دریافت در
+ *      زمان اجرا با سقف ۶ ساعت بین fetch + کش در filesDir. واریانت‌های
+ *      127.0.0.1 بدون پل محلی بی‌فایده‌اند و دور ریخته می‌شوند.
+ *    - استخرِ بذری (assets/free_seed.txt): کانفیگ‌هایی که در زمان ساخت با
+ *      تست واقعی (درخواست HTTPS از دل تونل با هستهٔ Xray واقعی) قبول شده‌اند.
+ *      اگر هیچ سوری در دسترس نبود، همین بذرها کار را نگه می‌دارند — کانفیگ
+ *      مرده = مرده، هیچ عدد دروغی اینجا نیست.
  *
  * ۲) تونل WireGuard واقعی به شبکهٔ Warp — هویت‌های ثبت‌شده داخل اپ تعبیه
- *    شده‌اند و با اندپوینت‌های مختلف جفت می‌شوند. روی هر شبکهٔ اپراتوری فقط
- *    اندپوینت‌هایی زنده‌اند که UDPشان رد می‌شود؛ پس هر ترکیب (هویت ×
- *    اندپوینت) یک کاندید است و مثل استخر عمومی با تست واقعی سنجیده می‌شود.
+ *    شده‌اند و با اندپوینت‌های مختلف جفت می‌شوند (روی هر شبکهٔ اپراتوری فقط
+ *    اندپوینت‌هایی زنده‌اند که UDPشان رد می‌شود؛ تست واقعی تکلیف را روشن
+ *    می‌کند).
  *
- * ۳) خانه‌های گرید → هر کدام یک «خانوادهٔ واقعی» از استخر/تونل:
- *      masque   → کانفیگ‌های TLS نقاب‌دار (Reality و grpc روی TLS)
- *      wireguard → تونل وایرگارد واقعی (پورت استاندارد)
- *      wow      → همان تونل وایرگارد با درهای جایگزین UDP
+ * ۳) تونل WoW واقعی — وایرگاردِ تو‌در‌تو: تونل داخلی از دل یک تونل وایرگارد
+ *    بیرونی (درهای جایگزین UDP) می‌گذرد؛ با sockopt.dialerProxy زنجیر می‌شود.
+ *    اگر تونل تو‌در‌تو روی دستگاه بالا نیامد، همان خانه روی درهای جایگزینِ
+ *    مستقیم می‌افتد تا هیچ‌وقت خالی نماند.
+ *
+ * ۴) خانه‌های گرید → هر کدام یک «خانوادهٔ واقعی» از استخر:
+ *      masque   → تونل HTTP روی لبهٔ شبکه (xhttp/HTTP-2 stream، همان خانوادهٔ
+ *                 ترانپورت‌های مبتنی بر HTTP-هوای نقاب‌دار) و بعد Reality
+ *      wireguard → تونل وایرگارد واقعی (پورت استاندارد 2408)
+ *      wow      → وایرگارد تو‌در‌تو + درهای جایگزین UDP
  *      lantern  → وب‌سوکت روی TLS پشت CDN
- *      psiphon  → خانوادهٔ چندراهبردی CDN (grpc/httpupgrade/xhttp)
+ *      psiphon  → خانوادهٔ چندراهبردی CDN (grpc/httpupgrade/h2)
  *      tor      → ضد-DPI: کانفیگ‌های fragment‌دار و Reality
  *      foxy     → مسیرهای بدون TLS (plain)
  *      shard    → چرخش روی کل استخر
@@ -67,11 +76,12 @@ object FreeNet {
     private val LOCAL_HOSTS = setOf("127.0.0.1", "::1", "localhost", "0.0.0.0")
 
     private const val CACHE_FILE = "free_pool.txt"
+    private const val SEED_ASSET = "free_seed.txt"
     private const val FLOOR_MS = 6 * 3_600_000L          // سقف ۶ ساعت بین fetch
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 20_000
     private const val MAX_POOL = 90                      // سقف استخر بعد از پالایش
-    const val TEST_LIMIT = 24                            // سقف تست در هر اجرا
+    const val TEST_LIMIT = 30                            // سقف تست در هر اجرا
     private const val PARALLEL = 3
 
     /** یک گرهٔ رایگان بعد از پالایش. */
@@ -125,6 +135,15 @@ object FreeNet {
         "188.114.97.1:4500",
         "188.114.96.1:8943",
     )
+    /** درهای بیرونی برای تونل تو‌در‌تو (WoW). */
+    private val WG_ENDPOINTS_OUTER = listOf(
+        "162.159.192.1:4500",
+        "162.159.192.1:500",
+        "162.159.192.1:1701",
+        "162.159.192.1:8943",
+        "162.159.192.1:8886",
+        "188.114.97.1:4500",
+    )
 
     private const val MAX_WARP_CANDIDATES = 12
 
@@ -139,30 +158,100 @@ object FreeNet {
         return "wg://$b64@$endpoint#Warp"
     }
 
+    /** wg2:// — لینک تونل تو‌در‌تو (WoW): دو جفت (هویت، اندپوینت) پشت هم. */
+    private fun wg2Link(iInner: Int, epInner: String, iOuter: Int, epOuter: String): String {
+        val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
+        fun body(i: Int) = JSONObject()
+            .put("pv", WARP_IDENTITIES[i].first)
+            .put("v4", WARP_V4)
+            .put("v6", WARP_IDENTITIES[i].second)
+        val inner = b64.encodeToString(body(iInner).toString().toByteArray(Charsets.UTF_8))
+        val outer = b64.encodeToString(body(iOuter).toString().toByteArray(Charsets.UTF_8))
+        return "wg2://$inner@$epInner@$outer@$epOuter#WoW"
+    }
+
     /**
      * کاندیدهای تونل وایرگارد برای یک شبکه:
-     *   "wireguard" → پورت استاندارد 2408
-     *   "wow"       → درهای جایگزین UDP
+     *   "wireguard" → پورت استاندارد 2408 — به‌ازای هر اندپوینت، همهٔ هویت‌ها
+     *                 (روی یک شبکهٔ اپراتوری معمولاً رفتار اندپوینت‌ها با هم
+     *                 فرق می‌کند، نه هویت‌ها؛ پس اولویت با تنوع اندپوینت است)
+     *   "wow"       → وایرگارد تو‌در‌تو (داخل 2408، بیرون درهای جایگزین با
+     *                 هویت متفاوت) + چند درِ مستقیمِ جایگزین به‌عنوان پشتیبان
      * ترتیب ثابت؛ تست واقعی بهترین را برمی‌گزیند.
      */
     fun warpCandidates(variant: String): List<FreeNode> {
-        val eps = if (variant == "wireguard") WG_ENDPOINTS_CLASSIC else WG_ENDPOINTS_ALT
         val out = ArrayList<FreeNode>()
-        for (i in 0 until WARP_IDENTITIES.size) {
-            val (pv, v6) = WARP_IDENTITIES[i]
-            for (ep in eps) {
-                if (out.size >= MAX_WARP_CANDIDATES) return out
+        if (variant == "wireguard") {
+            outer@ for (ep in WG_ENDPOINTS_CLASSIC) {
+                for ((idx, id) in WARP_IDENTITIES.withIndex()) {
+                    if (out.size >= MAX_WARP_CANDIDATES) break@outer
+                    out += FreeNode(
+                        link = wgLink(id.first, id.second, ep),
+                        name = "Warp · $ep",
+                        country = "",
+                        protocol = "wireguard",
+                        fm = false,
+                    )
+                }
+            }
+        } else {
+            // WoW — تونل تو‌در‌تو: داخل 2408، بیرون درهای جایگزین با هویت متفاوت.
+            // اول هر درِ بیرونی یک ترکیب (تنوع در — روی اپراتورهای مختلف فقط
+            // بعضی درها رد می‌شوند)، بعد ترکیب دوم هر در.
+            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
                 out += FreeNode(
-                    link = wgLink(pv, v6, ep),
-                    name = "Warp · $ep",
+                    link = wg2Link(
+                        di % WARP_IDENTITIES.size, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size],
+                        (di + 1) % WARP_IDENTITIES.size, epOut,
+                    ),
+                    name = "WoW · $epOut",
                     country = "",
                     protocol = "wireguard",
                     fm = false,
                 )
             }
+            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
+                if (out.size >= 8) break
+                out += FreeNode(
+                    link = wg2Link(
+                        (di + 2) % WARP_IDENTITIES.size, WG_ENDPOINTS_CLASSIC[(di + 2) % WG_ENDPOINTS_CLASSIC.size],
+                        (di + 3) % WARP_IDENTITIES.size, epOut,
+                    ),
+                    name = "WoW · $epOut",
+                    country = "",
+                    protocol = "wireguard",
+                    fm = false,
+                )
+            }
+            // پشتیبان: درهای مستقیم جایگزین (اگر تو‌در‌تو روی دستگاه جواب نداد)
+            var k = 0
+            while (out.size < MAX_WARP_CANDIDATES && k < WG_ENDPOINTS_ALT.size) {
+                val (pv, v6) = WARP_IDENTITIES[k % WARP_IDENTITIES.size]
+                out += FreeNode(
+                    link = wgLink(pv, v6, WG_ENDPOINTS_ALT[k]),
+                    name = "Warp · ${WG_ENDPOINTS_ALT[k]}",
+                    country = "",
+                    protocol = "wireguard",
+                    fm = false,
+                )
+                k++
+            }
         }
         return out
     }
+
+    // ── استخر بذری (داخل اپ) ─────────────────────────────────────────
+
+    /**
+     * بذرهای داخل اپ — با تست واقعی قبول شده‌اند. هیچ‌وقت جای fetch تازه را
+     * نمی‌گیرند؛ وقتی سورس‌ها در دسترس نبودند یا تازه‌کاری پایین بود، استخر را
+     * پر می‌کنند تا «اولین اتصال» همیشه کار کند.
+     */
+    private fun seedLinks(ctx: Context): List<String> = runCatching {
+        ctx.assets.open(SEED_ASSET).bufferedReader().readLines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+    }.getOrDefault(emptyList())
 
     // ── کش استخر ─────────────────────────────────────────────────────
 
@@ -241,10 +330,11 @@ object FreeNet {
      * خانواده می‌افتد تا هیچ‌وقت خالی نماند.
      */
     private fun tileFilters(key: String): List<(PoolEntry) -> Boolean> = when (key) {
-        // masque → TLS نقاب‌دار: Reality، grpc روی TLS، در نهایت هر TLS
+        // masque → ترانپورت‌های مبتنی بر HTTP روی لبهٔ شبکه (xhttp)، بعد Reality،
+        //          در نهایت هر TLS
         "masque" -> listOf(
+            { e -> e.net == "xhttp" || e.net == "splithttp" },
             { e -> e.sec == "reality" },
-            { e -> e.sec == "tls" && e.net == "grpc" },
             { e -> e.sec == "tls" },
         )
         // lantern → وب‌سوکت روی TLS پشت CDN
@@ -274,17 +364,18 @@ object FreeNet {
     }
 
     /**
-     * استخرِ کاندیدها از کش — با پالایش واریانت‌های لوکال، حذف تکراری و
+     * استخرِ کاندیدها از کش + بذر — با پالایش واریانت‌های لوکال، حذف تکراری و
      * فیلتر خانوادهٔ خانه. خانهٔ وایرگارد/ووو از تونل واقعی می‌آیند؛ خانهٔ
      * shard چرخش گردش‌گردان بین همهٔ پروتکل‌هاست؛ بقیهٔ خانه‌ها خانوادهٔ
-     * واقعی خودشان را از استخر برمی‌دارند. خروجی فقط برای همین بخش است؛
-     * هیچ‌جای دیگر اپ لمس نمی‌شود.
+     * واقعی خودشان را از استخر برمی‌دارند. بذرها آخرِ لیستِ هر خانواده می‌نشینند
+     * تا سورس تازه اولویت داشته باشد ولی اگر هیچ سوری نبود، استخر خالی نماند.
+     * خروجی فقط برای همین بخش است؛ هیچ‌جای دیگر اپ لمس نمی‌شود.
      */
     fun candidates(ctx: Context, key: String): List<FreeNode> {
         if (key == "wireguard" || key == "wow") return warpCandidates(key)
-        val cache = cacheFile(ctx)
-        if (!cache.exists()) return emptyList()
-        val links = extractLinks(runCatching { cache.readText() }.getOrDefault(""))
+        val poolText = runCatching { cacheFile(ctx).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
+        val links = extractLinks(poolText) + seedLinks(ctx)
+        if (links.isEmpty()) return emptyList()
         val seen = HashSet<String>()
         val perProto = LinkedHashMap<String, MutableList<FreeNode>>()
         val ordered = ArrayList<PoolEntry>()
