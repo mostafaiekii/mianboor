@@ -101,12 +101,7 @@ private fun FreeStatCell(label: String, value: String, mb: MbColors) {
     }
 }
 
-/** بایت‌ها را خوانا می‌کند — همان قاعدهٔ اپ اصلی. */
-private fun fmtBytes(b: Long): String = when {
-    b >= 1_048_576L -> String.format("%.1f MB", b / 1_048_576.0)
-    b >= 1_024L -> String.format("%.0f KB", b / 1_024.0)
-    else -> "$b B"
-}
+// fmtBytes از HomeScreen همان بسته استفاده می‌شود — تعریف تکراری ممنوع (v2.13.1)
 
 /** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
 private val FREE_ROW1 = listOf(
