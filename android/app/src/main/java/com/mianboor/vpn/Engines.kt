@@ -333,8 +333,11 @@ object PsiphonEngine {
         }.toString()
 
         val connected = java.util.concurrent.CountDownLatch(1)
+        val configHolder = AtomicReference(config)
         val host = object : PsiphonTunnel.HostService {
             // حالت پروکسی (setVpnMode(false)) — سوکس لوکال خودش محصول است
+            override fun getContext(): android.content.Context = ctx
+            override fun getPsiphonConfig(): String = configHolder.get() ?: ""
             override fun onListeningSocksProxyPort(port: Int) { connected.countDown() }
             override fun onListeningHttpProxyPort(port: Int) {}
             override fun onConnecting() {}
