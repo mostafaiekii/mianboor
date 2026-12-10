@@ -85,18 +85,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-
-    composeOptions {
-        // با Kotlin 2.x کامپایلر Compose از پلاگین org.jetbrains.kotlin.plugin.compose
-        // می‌آید — نسخهٔ دستی دیگر لازم نیست.
     }
 
     packaging {
@@ -116,6 +107,13 @@ android {
                 "META-INF/LICENSE.txt",
             )
         }
+    }
+}
+
+// Kotlin 2.x: the old kotlinOptions { jvmTarget = ... } DSL is an error now.
+kotlin {
+    compilerOptions {
+        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
     }
 }
 
