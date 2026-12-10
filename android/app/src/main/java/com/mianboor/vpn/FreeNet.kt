@@ -10,9 +10,10 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
 /**
- * ── اینترنت رایگان (v2.9.9) ──
+ * ── اینترنت رایگان (v2.10.0) ──
  *
- * دو خانوادهٔ شبکه — هر دو فقط با هستهٔ Xray خود اپ، بدون هیچ سرور شخصی:
+ * هشت خانهٔ گرید، همه با مسیر واقعی و تست واقعی — فقط با هستهٔ Xray خود اپ،
+ * بدون هیچ سرور شخصی:
  *
  * ۱) استخر عمومی — کانفیگ‌های vless/vmess/trojan/ss که سورس‌های عمومی گیتهاب
  *    مدام تازه‌شان می‌کنند. دریافت در زمان اجرا با سقف ۶ ساعت بین fetch +
@@ -23,6 +24,18 @@ import org.json.JSONObject
  *    شده‌اند و با اندپوینت‌های مختلف جفت می‌شوند. روی هر شبکهٔ اپراتوری فقط
  *    اندپوینت‌هایی زنده‌اند که UDPشان رد می‌شود؛ پس هر ترکیب (هویت ×
  *    اندپوینت) یک کاندید است و مثل استخر عمومی با تست واقعی سنجیده می‌شود.
+ *
+ * ۳) خانه‌های گرید → هر کدام یک «خانوادهٔ واقعی» از استخر/تونل:
+ *      masque   → کانفیگ‌های TLS نقاب‌دار (Reality و grpc روی TLS)
+ *      wireguard → تونل وایرگارد واقعی (پورت استاندارد)
+ *      wow      → همان تونل وایرگارد با درهای جایگزین UDP
+ *      lantern  → وب‌سوکت روی TLS پشت CDN
+ *      psiphon  → خانوادهٔ چندراهبردی CDN (grpc/httpupgrade/xhttp)
+ *      tor      → ضد-DPI: کانفیگ‌های fragment‌دار و Reality
+ *      foxy     → مسیرهای بدون TLS (plain)
+ *      shard    → چرخش روی کل استخر
+ *    اگر یک خانواده در استخر فعلی کم باشد، خانه روی مسیر گسترده‌تر همان
+ *    خانواده می‌افتد (fallback) تا هیچ خانه‌ای هیچ‌وقت خالی نماند.
  *
  * تست واقعی با همان RealPing خود اپ انجام می‌شود (هستهٔ Xray موقت +
  * درخواست HTTPS از داخل تونل) — کانفیگ مرد = مرده، بدون عدد دروغین.
@@ -90,13 +103,17 @@ object FreeNet {
         "qAN+xWsb3ahU6FIcLX04hAMxQKBv9nl2HpS5RKbS8m8=" to "2606:4700:110:8fc5:4f72:219f:a0d7:95cf",
     )
 
-    // اندپوینت‌های خانوادهٔ Warp — پورت استاندارد و پورت‌های جایگزین؛
-    // زنده‌بودنشان به شبکهٔ اپراتور بستگی دارد و تست واقعی تکلیفش را
-    // روشن می‌کند.
+    // اندپوینت‌های خانوادهٔ Warp — لبه‌های واقعی و پرکاربرد روی اپراتورهای
+    // ایران (162.159.192/193/195 و 188.114.96/97) با پورت استاندارد و درهای
+    // جایگزین UDP؛ زنده‌بودنشان به شبکهٔ اپراتور بستگی دارد و تست واقعی
+    // تکلیفش را روشن می‌کند.
     private val WG_ENDPOINTS_CLASSIC = listOf(
         "162.159.192.1:2408",
         "162.159.192.4:2408",
         "162.159.193.1:2408",
+        "162.159.193.4:2408",
+        "188.114.96.1:2408",
+        "188.114.97.1:2408",
     )
     private val WG_ENDPOINTS_ALT = listOf(
         "162.159.192.1:4500",
@@ -104,6 +121,9 @@ object FreeNet {
         "162.159.192.1:500",
         "162.159.192.1:1701",
         "162.159.192.1:8943",
+        "162.159.192.1:8886",
+        "188.114.97.1:4500",
+        "188.114.96.1:8943",
     )
 
     private const val MAX_WARP_CANDIDATES = 12
@@ -122,7 +142,7 @@ object FreeNet {
     /**
      * کاندیدهای تونل وایرگارد برای یک شبکه:
      *   "wireguard" → پورت استاندارد 2408
-     *   "warp"      → پورت‌های جایگزین
+     *   "wow"       → درهای جایگزین UDP
      * ترتیب ثابت؛ تست واقعی بهترین را برمی‌گزیند.
      */
     fun warpCandidates(variant: String): List<FreeNode> {
@@ -212,51 +232,105 @@ object FreeNet {
             .toList()
     }
 
+    /** ورودی استخر با مشخصهٔ انتقال — برای فیلتر خانوادهٔ هر خانه. */
+    private data class PoolEntry(val node: FreeNode, val net: String, val sec: String)
+
+    /**
+     * فیلترهای خانوادهٔ هر خانه — به‌ترتیب سخت‌گیر به ساده؛ اولین فیلتری که
+     * کاندید کافی (≥۶) بدهد برنده است، وگرنه خانه روی مسیر گسترده‌تر همان
+     * خانواده می‌افتد تا هیچ‌وقت خالی نماند.
+     */
+    private fun tileFilters(key: String): List<(PoolEntry) -> Boolean> = when (key) {
+        // masque → TLS نقاب‌دار: Reality، grpc روی TLS، در نهایت هر TLS
+        "masque" -> listOf(
+            { e -> e.sec == "reality" },
+            { e -> e.sec == "tls" && e.net == "grpc" },
+            { e -> e.sec == "tls" },
+        )
+        // lantern → وب‌سوکت روی TLS پشت CDN
+        "lantern" -> listOf(
+            { e -> e.sec == "tls" && e.net == "ws" },
+            { e -> e.sec == "tls" },
+        )
+        // psiphon → خانوادهٔ چندراهبردی CDN: grpc/httpupgrade/xhttp/h2
+        "psiphon" -> listOf(
+            { e -> e.net == "grpc" || e.net == "httpupgrade" || e.net == "xhttp" || e.net == "h2" },
+            { e -> e.sec == "tls" },
+        )
+        // tor → ضد-DPI: fragment‌دارها، بعد Reality، بعد هر TLS
+        "tor" -> listOf(
+            { e -> e.node.fm },
+            { e -> e.sec == "reality" },
+            { e -> e.sec == "tls" },
+        )
+        // foxy → مسیرهای بدون TLS (plain)
+        "foxy" -> listOf(
+            { e -> e.sec != "tls" && e.sec != "reality" },
+            { e -> e.net == "ws" },
+            { _ -> true },
+        )
+        // shard → چرخش روی کل استخر (بالا بسته نیست)
+        else -> listOf({ _ -> true })
+    }
+
     /**
      * استخرِ کاندیدها از کش — با پالایش واریانت‌های لوکال، حذف تکراری و
-     * فیلتر پروتکل. برای «همه»، انتخاب گردش‌گردان بین پروتکل‌هاست تا استخر
-     * فقط vless نباشد و سلول‌های vmess/trojan/ss هم کاندید داشته باشند.
-     * خروجی فقط برای همین بخش است؛ هیچ‌جای دیگر اپ لمس نمی‌شود.
+     * فیلتر خانوادهٔ خانه. خانهٔ وایرگارد/ووو از تونل واقعی می‌آیند؛ خانهٔ
+     * shard چرخش گردش‌گردان بین همهٔ پروتکل‌هاست؛ بقیهٔ خانه‌ها خانوادهٔ
+     * واقعی خودشان را از استخر برمی‌دارند. خروجی فقط برای همین بخش است؛
+     * هیچ‌جای دیگر اپ لمس نمی‌شود.
      */
-    fun candidates(ctx: Context, protocol: String): List<FreeNode> {
+    fun candidates(ctx: Context, key: String): List<FreeNode> {
+        if (key == "wireguard" || key == "wow") return warpCandidates(key)
         val cache = cacheFile(ctx)
         if (!cache.exists()) return emptyList()
         val links = extractLinks(runCatching { cache.readText() }.getOrDefault(""))
         val seen = HashSet<String>()
         val perProto = LinkedHashMap<String, MutableList<FreeNode>>()
+        val ordered = ArrayList<PoolEntry>()
         for (link in links) {
             val parsed = runCatching { XrayConfigBuilder.parseLink(link, "", "xx") }.getOrNull() ?: continue
             if (parsed.host in LOCAL_HOSTS) continue
-            if (protocol != "all" && parsed.protocol != protocol) continue
             val dedup = "${parsed.protocol}|${parsed.host}|${parsed.port}|${secretOf(link)}|${pathOf(parsed)}"
             if (!seen.add(dedup)) continue
-            perProto.getOrPut(parsed.protocol) { ArrayList() }.add(
-                FreeNode(
-                    link = link,
-                    name = cleanName(parsed.name).ifBlank { "${parsed.host}:${parsed.port}" },
-                    country = countryOf(link),
-                    protocol = parsed.protocol,
-                    fm = hasFragment(link),
-                )
+            val stream = runCatching { parsed.outbound.optJSONObject("streamSettings") }.getOrNull()
+            val net = stream?.optString("network").orEmpty().lowercase()
+            val sec = stream?.optString("security").orEmpty().lowercase()
+            val node = FreeNode(
+                link = link,
+                name = cleanName(parsed.name).ifBlank { "${parsed.host}:${parsed.port}" },
+                country = countryOf(link),
+                protocol = parsed.protocol,
+                fm = hasFragment(link),
             )
+            perProto.getOrPut(parsed.protocol) { ArrayList() }.add(node)
+            ordered += PoolEntry(node, net, sec)
         }
-        if (protocol != "all") return perProto[protocol].orEmpty().take(MAX_POOL)
-        // گردش‌گردان بین پروتکل‌ها — سقف کل همان MAX_POOL
-        val out = ArrayList<FreeNode>()
-        var idx = 0
-        while (out.size < MAX_POOL) {
-            var added = false
-            for (list in perProto.values) {
-                if (idx < list.size) {
-                    out += list[idx]
-                    added = true
-                    if (out.size >= MAX_POOL) break
+        if (ordered.isEmpty()) return emptyList()
+        if (key == "shard" || key == "all") {
+            // گردش‌گردان بین پروتکل‌ها — سقف کل همان MAX_POOL
+            val out = ArrayList<FreeNode>()
+            var idx = 0
+            while (out.size < MAX_POOL) {
+                var added = false
+                for (list in perProto.values) {
+                    if (idx < list.size) {
+                        out += list[idx]
+                        added = true
+                        if (out.size >= MAX_POOL) break
+                    }
                 }
+                if (!added) break
+                idx++
             }
-            if (!added) break
-            idx++
+            return out
         }
-        return out
+        // خانه‌های خانواده‌دار — اولین فیلتری که کاندید کافی بدهد
+        for (f in tileFilters(key)) {
+            val hit = ordered.filter(f).map { it.node }
+            if (hit.size >= 6) return hit.take(MAX_POOL)
+        }
+        return ordered.take(MAX_POOL).map { it.node }
     }
 
     private fun secretOf(link: String): String = link

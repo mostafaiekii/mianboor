@@ -962,8 +962,8 @@ object EnStrings : Strings {
 
     // ── free internet (v2.9.9) ──
     override val freeTitle = "Free Internet"
-    override val freeSub = "No personal server — one tap"
-    override val freeReady = "Pick a network, then hit the power button"
+    override val freeSub = "No personal server — pick a protocol, hit power"
+    override val freeReady = "Pick a protocol, then hit the power button"
     override val freeConnecting = "Connecting…"
     override val freeConnected = "Connected"
     override val freeDisconnecting = "Disconnecting…"
@@ -1454,8 +1454,8 @@ object FaStrings : Strings {
 
     // ── اینترنت رایگان (v2.9.9) ──
     override val freeTitle = "اینترنت رایگان"
-    override val freeSub = "بدون سرور شخصی — با یک کلیک"
-    override val freeReady = "شبکه را انتخاب کن و دکمهٔ پاور را بزن"
+    override val freeSub = "بدون سرور شخصی — پروتکل رو انتخاب کن و پاور رو بزن"
+    override val freeReady = "یک پروتکل رو انتخاب کن، بعد دکمهٔ پاور رو بزن"
     override val freeConnecting = "در حال اتصال…"
     override val freeConnected = "وصل شد"
     override val freeDisconnecting = "در حال قطع…"

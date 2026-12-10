@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +43,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -60,12 +63,14 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── اینترنت رایگان (v2.9.9) — شبکه‌ها + دکمهٔ پاور ──
+ * ── اینترنت رایگان (v2.10.0) — شبکه‌ها + دکمهٔ پاور ──
  *
- * صفحه مثل صفحهٔ اصلی است: شبکه را انتخاب می‌کنی، دکمهٔ پاور را می‌زنی و اپ
- * خودش در پس‌زمینه کاندیدهای آن شبکه (استخر عمومی یا تونل وایرگارد) را با
- * تست واقعی می‌سنجد و به سریع‌ترین زنده وصل می‌شود. هیچ جزئیات فنی جلوی
- * کاربر نمایش داده نمی‌شود — فقط وضعیت اتصال.
+ * دقیقاً مثل طرح مرجع: دو ردیف چهارخانه با عنوان روشن هر شبکه، انتخاب با
+ * قرص سبز درخشان، و دکمهٔ پاور اصلی زیرش.
+ *
+ * کاربر شبکه را انتخاب می‌کند و پاور را می‌زند؛ اپ خودش در پس‌زمینه کاندیدهای
+ * همان شبکه را با تست واقعی می‌سنجد و بی‌سروصدا به سریع‌ترین زنده وصل می‌شود.
+ * هیچ جزئیات فنی جلوی کاربر نیست — فقط وضعیت اتصال.
  */
 
 private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
@@ -73,22 +78,27 @@ private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
 /** d>0 = تاخیر سالم؛ d<0 = تست شد و مرد؛ null = هنوز تست نشده. fragPass = فقط با fragment زنده شد. */
 private data class FreeRow(val node: FreeNet.FreeNode, val delay: Long?, val ts: Long, val fragPass: Boolean = false)
 
-/** یک خانهٔ شبکه در گرید. key همزمان فیلتر کاندیدها هم هست. */
+/** یک خانهٔ شبکه در گرید. key همزمان کلید کاندیدها هم هست. */
 private data class FreeCell(val key: String, val label: String)
 
+/** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. */
 private val FREE_ROW1 = listOf(
-    FreeCell("shard", "SHARD"),
+    FreeCell("masque", "MASQUE"),
     FreeCell("wireguard", "WireGuard"),
-    FreeCell("warp", "Warp"),
-    FreeCell("vless", "vless"),
+    FreeCell("wow", "WoW"),
+    FreeCell("lantern", "Lantern"),
 )
 private val FREE_ROW2 = listOf(
-    FreeCell("vmess", "vmess"),
-    FreeCell("trojan", "trojan"),
-    FreeCell("ss", "ss"),
+    FreeCell("psiphon", "Psiphon"),
+    FreeCell("tor", "Tor"),
+    FreeCell("foxy", "Foxy"),
+    FreeCell("shard", "SHARD"),
 )
+private val FREE_TILES = FREE_ROW1 + FREE_ROW2
+private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 
-private fun isWgCell(key: String) = key == "wireguard" || key == "warp"
+/** وایرگارد واقعی (تونل UDP) — خانه‌های وایرگارد و ووو. */
+private fun isWgTile(key: String) = key == "wireguard" || key == "wow"
 
 private fun linkKey(link: String): String = runCatching {
     MessageDigest.getInstance("SHA-1").digest(link.toByteArray(Charsets.UTF_8))
@@ -115,7 +125,7 @@ fun FreeScreen(
 
     var stage by remember { mutableStateOf(FreeStage.IDLE) }
     val savedProto = AppPrefs.freeProtocol(ctx)
-    var cellKey by remember { mutableStateOf(if (savedProto == "all") "shard" else savedProto) }
+    var cellKey by remember { mutableStateOf(if (savedProto in FREE_KEYS) savedProto else "shard") }
 
     val phase by VpnState.phase.collectAsState()
 
@@ -125,7 +135,7 @@ fun FreeScreen(
 
     /** کاندیدهای یک شبکه + تاخیر کش‌شدهٔ هر کدام. روی ترد IO صدا زده می‌شود. */
     fun computeRows(key: String): List<FreeRow> {
-        val list = if (isWgCell(key)) FreeNet.warpCandidates(key) else FreeNet.candidates(ctx, if (key == "shard") "all" else key)
+        val list = FreeNet.candidates(ctx, key)
         return sortRows(list.map { node ->
             val k = linkKey(node.link)
             val arr = delayCache.optJSONArray(k)
@@ -175,14 +185,14 @@ fun FreeScreen(
 
     /**
      * کل خط لوله در پس‌زمینه — کاربر فقط «در حال اتصال…» می‌بیند:
-     * استخر تازه (برای شبکه‌های استخری) → کاندیدها → نتایج تازهٔ کش‌شده؟
-     * اتصال بی‌درنگ → وگرنه تست واقعی همهٔ کاندیدها → سریع‌ترین زنده → اتصال.
+     * کاندیدها → نتایج تازهٔ کش‌شده؟ اتصال بی‌درنگ → وگرنه تست واقعی همهٔ
+     * کاندیدها → سریع‌ترین زنده → اتصال.
      */
     fun runPipeline(force: Boolean) {
         scope.launch {
             stage = FreeStage.WORKING
             val key = cellKey
-            val wg = isWgCell(key)
+            val wg = isWgTile(key)
             val fetched = if (wg) false
             else withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
             val list = withContext(Dispatchers.IO) { computeRows(key) }
@@ -265,31 +275,34 @@ fun FreeScreen(
             modifier = Modifier.padding(top = 4.dp, start = 34.dp),
         )
 
-        // ── شبکه‌ها — گرید دو ردیفی با خط جداکننده ──
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 18.dp)
-                .clip(RoundedCornerShape(24.dp))
-                .border(1.dp, mb.panelEdge, RoundedCornerShape(24.dp))
-                .padding(vertical = 4.dp),
-        ) {
-            FreeProtoRow(FREE_ROW1, cellKey, mb, enabled = !busy) { picked ->
-                cellKey = picked.key
-                AppPrefs.setFreeProtocol(ctx, picked.key)
-                if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
-            }
-            Box(
+        // ── شبکه‌ها — گرید دو ردیفی دقیقاً مثل طرح مرجع ──
+        // جهت کارت همیشه LTR است تا ترتیب خانه‌ها در فارسی و انگلیسی یکی باشد.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(
                 Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp)
-                    .height(1.dp)
-                    .background(mb.panelEdge),
-            )
-            FreeProtoRow(FREE_ROW2, cellKey, mb, enabled = !busy) { picked ->
-                cellKey = picked.key
-                AppPrefs.setFreeProtocol(ctx, picked.key)
-                if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+                    .padding(top = 18.dp)
+                    .background(mb.panel, RoundedCornerShape(26.dp))
+                    .border(1.5.dp, mb.glow.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
+                    .padding(vertical = 6.dp),
+            ) {
+                FreeProtoRow(FREE_ROW1, cellKey, mb, enabled = !busy) { picked ->
+                    cellKey = picked.key
+                    AppPrefs.setFreeProtocol(ctx, picked.key)
+                    if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 4.dp)
+                        .height(1.dp)
+                        .background(mb.panelEdge),
+                )
+                FreeProtoRow(FREE_ROW2, cellKey, mb, enabled = !busy) { picked ->
+                    cellKey = picked.key
+                    AppPrefs.setFreeProtocol(ctx, picked.key)
+                    if (stage == FreeStage.ERR_FETCH || stage == FreeStage.ERR_NONE) stage = FreeStage.IDLE
+                }
             }
         }
 
@@ -344,20 +357,23 @@ private fun FreeProtoRow(
                 Modifier
                     .weight(1f)
                     .clickable(enabled = enabled) { onPick(cell) }
-                    .padding(vertical = 14.dp),
+                    .padding(vertical = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 val active = selected == cell.key
+                // قرص انتخاب — دقیقاً مثل طرح مرجع: پرچا درخشان با حلقهٔ سبز
                 Text(
                     cell.label,
-                    color = if (active) mb.night else mb.ink,
+                    color = if (active) Color.White else mb.ink.copy(alpha = 0.72f),
                     fontSize = 13.sp,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (active) mb.glow else Color.Transparent)
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .border(3.dp, if (active) mb.glow.copy(alpha = 0.20f) else Color.Transparent, RoundedCornerShape(50))
+                        .border(1.dp, if (active) mb.glow else Color.Transparent, RoundedCornerShape(50))
+                        .background(if (active) mb.glow.copy(alpha = 0.16f) else Color.Transparent)
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
                 )
             }
         }
