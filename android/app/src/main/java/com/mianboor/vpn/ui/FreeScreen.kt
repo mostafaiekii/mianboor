@@ -123,11 +123,12 @@ private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 private fun isWgTile(key: String) = key == "wireguard" || key == "wow"
 
 /**
- * v2.14.0 — خانه‌های موتوردار: Psiphon/Tor موتور مستقل خودشان را دارند و
+ * v2.14.0 — خانه‌های موتوردار: Psiphon/Tor/Masque موتور مستقل خودشان را دارند و
  * Foxy هم وقتی نود anytls در استخر باشد با sidecar واقعی وصل می‌شود.
  * این خانه‌ها با هستهٔ Xray تست نمی‌شوند — مستقیم وصل می‌شوند.
+ * v2.15.0: Masque هم موتوردار شد (همان موتور واقعی مرجع — MASQUE روی HTTP/3).
  */
-private val ENGINE_TILES = setOf("psiphon", "tor", "foxy")
+private val ENGINE_TILES = setOf("psiphon", "tor", "foxy", "masque")
 
 private fun linkKey(link: String): String = runCatching {
     MessageDigest.getInstance("SHA-1").digest(link.toByteArray(Charsets.UTF_8))
@@ -272,10 +273,14 @@ fun FreeScreen(
      * ۳) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
      * ۴) وگرنه تست واقعی موج‌موجی؛ اولین زندهٔ هر موج همان لحظه اتصال
      * ۵) هیچ زنده‌ای؟ یک بار silent-fallback به استخر چرخشی (شارد)
-     * ۶) سقف زمانی سخت: بعد از آن یا وصلیم یا پیام صادقانه — هیچ‌وقت بی‌پایان
+     * ۶) باز هم هیچ؟ v2.15.0 — موتور واقعی (زنجیرهٔ ضمانت): Aether (MASQUE
+     *    واقعی) و اگر خودش بالا نیاید سرویس بی‌سروصدا Psiphon/Tor را امتحان
+     *    می‌کند. یعنی هر خانهٔ گرید — حتی Lantern — تا وقتی یک مسیر واقعی
+     *    زنده باشد، واقعاً وصل می‌شود؛ نه نمادین.
+     * ۷) سقف زمانی سخت: بعد از آن یا وصلیم یا پیام صادقانه — هیچ‌وقت بی‌پایان
      *    نمی‌چرخد (همان باگ «فقط در حال کانکت می‌مونه»).
      */
-    fun runPipeline(force: Boolean, fallbackDone: Boolean = false) {
+    fun runPipeline(force: Boolean, fallbackDone: Boolean = false, engineFallbackDone: Boolean = false) {
         previousKey = null
         pipelineJob = scope.launch {
             stage = FreeStage.WORKING
@@ -311,6 +316,25 @@ fun FreeScreen(
                 pipelineJob = null
                 return@launch
             }
+            // v2.15.0 — خانه‌های موتوردار (Psiphon/Tor/Masque/نودهای Foxy):
+            // اولویت مطلق با موتور واقعی است — حتی اگر کانفیگ تازه‌ای در کش باشد.
+            // موتور خودش بالا می‌آید و لیست سرورش داخل اپ است؛ تست با هستهٔ
+            // Xray معنا ندارد. اتصال مستقیمِ اولین کاندید — سرویس خودش با
+            // تأیید ترافیک واقعی، یا وصل است یا پیام صادقانه می‌دهد.
+            // توجه: Foxy اگر نود anytls نداشت به خانوادهٔ استخر برمی‌گردد که
+            // مسیر موج‌موجی خودش را دارد (انشعاب فقط روی کاندیدِ موتوری).
+            val engineRow = list.firstOrNull { r ->
+                r.node.link.startsWith("psiphon://") ||
+                    r.node.link.startsWith("tor://") ||
+                    r.node.link.startsWith("aether://") ||
+                    r.node.link.startsWith("anytls://")
+            }
+            if (key in ENGINE_TILES && engineRow != null) {
+                stage = FreeStage.IDLE
+                pipelineJob = null
+                connect(engineRow)
+                return@launch
+            }
             // قول یک کلیک: نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
             if (!force) {
                 val freshBest = list
@@ -322,23 +346,6 @@ fun FreeScreen(
                     connect(freshBest)
                     return@launch
                 }
-            }
-            // v2.14.0 — خانه‌های موتوردار (Psiphon/Tor/نودهای Foxy):
-            // موتور خودش بالا می‌آید و لیست سرورش داخل اپ است؛ تست با هستهٔ
-            // Xray معنا ندارد. اتصال مستقیمِ اولین کاندید — سرویس خودش با
-            // تأیید ترافیک واقعی، یا وصل است یا پیام صادقانه می‌دهد.
-            // توجه: Foxy اگر نود anytls نداشت به خانوادهٔ استخر برمی‌گردد که
-            // مسیر موج‌موجی خودش را دارد (انشعاب فقط روی کاندیدِ موتوری).
-            val engineRow = list.firstOrNull { r ->
-                r.node.link.startsWith("psiphon://") ||
-                    r.node.link.startsWith("tor://") ||
-                    r.node.link.startsWith("anytls://")
-            }
-            if (key in ENGINE_TILES && engineRow != null) {
-                stage = FreeStage.IDLE
-                pipelineJob = null
-                connect(engineRow)
-                return@launch
             }
             // موج‌موجی — اولین زندهٔ هر موج کافی است؛ تایم‌اوت‌های کوتاه‌تر
             // (v2.13.1) تا هر موج سریع قضاوت شود و بودجهٔ کل پایا بماند
@@ -382,7 +389,22 @@ fun FreeScreen(
                 // no technical message; the user only sees "connecting"
                 cellKey = "shard"
                 AppPrefs.setFreeProtocol(ctx, "shard")
-                runPipeline(force = force, fallbackDone = true)
+                runPipeline(force = force, fallbackDone = true, engineFallbackDone = engineFallbackDone)
+            } else if (!engineFallbackDone) {
+                // v2.15.0 — زنجیرهٔ ضمانت موتور واقعی: خانهٔ انتخابی هم مرد، چرخش
+                // استخر هم مرد؟ موتور واقعی (Aether/MASQUE) مستقیم وصل می‌شود؛
+                // سرویس هم اگر خودش بالا نیاید بی‌سروصدا Psiphon/Tor را امتحان
+                // می‌کند. نتیجه یا تونل واقعی است یا پیام صادقانه — هیچ حالت
+                // نمایشی‌ای وجود ندارد.
+                stage = FreeStage.IDLE
+                pipelineJob = null
+                connect(
+                    FreeRow(
+                        FreeNet.FreeNode("aether://v1#Masque", "Masque", "", "aether", fm = false),
+                        delay = 0L,
+                        ts = System.currentTimeMillis(),
+                    ),
+                )
             } else {
                 stage = FreeStage.ERR_NONE
                 pipelineJob = null

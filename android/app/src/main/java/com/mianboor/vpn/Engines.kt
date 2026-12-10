@@ -30,6 +30,10 @@ import org.json.JSONObject
  *             برای vless دارد؛ نودها به‌شکل anytls:// از استخر می‌آیند.
  *             سوکس: 1826.
  *
+ *   Masque  → موتور Aether (libaether.so) — همان موتور اصلی مرجع؛ MASQUE واقعی
+ *             روی HTTP/3 با اسکن خودکار گیت‌وی و استتار ترافیک. برج‌ها:
+ *             H3+firewall → H3+aggressive → H2+fragment. سوکس: 1830.
+ *
  * قرارداد همهٔ موتورها یکی است: start(ctx) → پورت سوکس لوکال (اگر بالا
  * آمد) یا null؛ stop(). بقیهٔ مسیر اپ (TUN + hev + شمارنده‌ها) هیچ
  * چیزِ جدیدی نمی‌خواهد — hev به همان سوکس پل می‌زند.
@@ -41,25 +45,29 @@ object FreeEngine {
     const val TOR_SOCKS_PORT = 1828
     const val PSIPHON_SOCKS_PORT = 1827
     const val ANYTLS_SOCKS_PORT = 1826
+    const val AETHER_SOCKS_PORT = 1830
 
-    enum class Kind { TOR, PSIPHON, ANYTLS }
+    enum class Kind { TOR, PSIPHON, ANYTLS, AETHER }
 
     fun socksPort(kind: Kind): Int = when (kind) {
         Kind.TOR -> TOR_SOCKS_PORT
         Kind.PSIPHON -> PSIPHON_SOCKS_PORT
         Kind.ANYTLS -> ANYTLS_SOCKS_PORT
+        Kind.AETHER -> AETHER_SOCKS_PORT
     }
 
     @Volatile private var stopRequested = false
 
     /** نشست موتوردار فعلی زنده است؟ — برای حلقهٔ پایش سرویس. */
-    fun anyAlive(): Boolean = TorEngine.isRunning || PsiphonEngine.isRunning || AnyTlsEngine.isRunning
+    fun anyAlive(): Boolean =
+        TorEngine.isRunning || PsiphonEngine.isRunning || AnyTlsEngine.isRunning || AetherEngine.isRunning
 
     fun stopAll() {
         stopRequested = true
         TorEngine.stop()
         PsiphonEngine.stop()
         AnyTlsEngine.stop()
+        AetherEngine.stop()
     }
 
     // ── بوت‌استرپ سوکس (برای ثبت‌نام Warp وقتی API فیلتر است) ────────
@@ -70,6 +78,9 @@ object FreeEngine {
      * @return هویت تازه یا null (هیچ کاندیدی جواب نداد).
      */
     fun bootstrapRegister(ctx: Context, timeoutMs: Long = 60_000): WarpIdentity.Identity? {
+        // v2.15.0: پس از هر stopAll این پرچم true می‌ماند و ثبت‌نام برای همیشه
+        // بی‌اثر می‌شد — با شروع هر بوت‌استرپ تازه، پرچم ریست می‌شود.
+        stopRequested = false
         if (stopRequested) return null
         val links = runCatching { FreeNet.poolLinks(ctx) }.getOrDefault(emptyList())
         if (links.isEmpty()) return null
@@ -490,6 +501,103 @@ object AnyTlsEngine {
             } catch (_: Throwable) {
             }
             Thread.sleep(300)
+        }
+        return false
+    }
+}
+
+// ── موتور واقعی Masque (Aether — MASQUE روی HTTP/3 با اسکن گیت‌وی) ──
+
+/**
+ * همان موتور اصلیِ مرجع — باینری از پیش‌ساختهٔ رسمی اندروید (ARM64، NDK r26d).
+ * هیچ کانفیگی لازم ندارد: خودش شبکهٔ گیت‌وی را اسکن می‌کند، مسیر زنده را
+ * پیدا می‌کند، تونل MASQUE واقعی می‌زند و سوکس لوکال می‌دهد. استتار ترافیک
+ * (--noize) برج اول روی شبکه‌های فایروالدار است؛ برج‌های بعدی جایگزین‌اند.
+ */
+object AetherEngine {
+
+    private const val TAG = "AetherEngine"
+    private var proc: Process? = null
+    private var started = false
+
+    /** برج‌ها — به‌ترتیب: استتار فایروالدار روی H3، استتار تهاجمی، H2+فرگمنت. */
+    enum class Rung(val flags: List<String>) {
+        H3_FIREWALL(listOf(
+            "--masque", "-4", "--scan", "turbo", "--noize", "firewall", "--quick-reconnect",
+        )),
+        H3_AGGRESSIVE(listOf(
+            "--masque", "-4", "--scan", "turbo", "--noize", "aggressive", "--quick-reconnect",
+        )),
+        H2_FRAGMENT(listOf(
+            "--masque", "-4", "--h2", "--fragment", "--scan", "turbo", "--noize", "firewall",
+        )),
+    }
+
+    fun start(ctx: Context, timeoutMs: Long = 90_000): Int? {
+        stop()
+        val native = ctx.applicationInfo.nativeLibraryDir
+        val bin = File(native, "libaether.so")
+        if (!bin.exists()) {
+            Log.e(TAG, "libaether.so missing")
+            return null
+        }
+        val dataDir = File(ctx.filesDir, "masque").apply { mkdirs() }
+        val dead = System.currentTimeMillis() + timeoutMs
+        started = true
+        for (rung in Rung.values()) {
+            if (!started || System.currentTimeMillis() > dead) break
+            val rc = tryAetherRung(ctx, bin, dataDir, rung, dead - System.currentTimeMillis())
+            if (rc != null) return rc
+        }
+        stop()
+        return null
+    }
+
+    private fun tryAetherRung(ctx: Context, bin: File, dataDir: File, rung: Rung, budget: Long): Int? {
+        val rungDir = File(dataDir, rung.name.lowercase()).apply { mkdirs() }
+        val p: Process = try {
+            val b = ProcessBuilder(
+                bin.absolutePath,
+                "--bind", "127.0.0.1:${FreeEngine.AETHER_SOCKS_PORT}",
+                *rung.flags.toTypedArray(),
+            ).redirectErrorStream(true)
+            b.directory(rungDir)
+            b.environment()["HOME"] = rungDir.absolutePath
+            b.start()
+        } catch (t: Throwable) {
+            Log.e(TAG, "aether exec failed: ${t.message}")
+            return null
+        }
+        proc = p
+        Thread {
+            runCatching { p.inputStream.bufferedReader().forEachLine { } }
+        }.apply { isDaemon = true }.start()
+        if (waitSocks(FreeEngine.AETHER_SOCKS_PORT, budget.coerceAtLeast(15_000))) {
+            return FreeEngine.AETHER_SOCKS_PORT
+        }
+        runCatching { p.destroy() }
+        return null
+    }
+
+    fun stop() {
+        started = false
+        runCatching { proc?.destroy() }
+        proc = null
+    }
+
+    val isRunning: Boolean
+        get() = proc?.isAlive == true
+
+    private fun waitSocks(port: Int, waitMs: Long): Boolean {
+        val dead = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < dead) {
+            if (proc?.isAlive != true) return false
+            try {
+                Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 500) }
+                return true
+            } catch (_: Throwable) {
+            }
+            Thread.sleep(400)
         }
         return false
     }

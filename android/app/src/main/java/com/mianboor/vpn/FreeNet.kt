@@ -34,14 +34,13 @@ import org.json.JSONObject
  *    مستقیم می‌افتد تا هیچ‌وقت خالی نماند.
  *
  * ۴) خانه‌های گرید → هر کدام یک «خانوادهٔ واقعی» از استخر:
- *      masque   → تونل HTTP روی لبهٔ شبکه (xhttp/HTTP-2 stream، همان خانوادهٔ
- *                 ترانپورت‌های مبتنی بر HTTP-هوای نقاب‌دار) و بعد Reality
+ *      masque   → موتور واقعی MASQUE (Aether) + پشتیبان xhttp/Reality
  *      wireguard → تونل وایرگارد واقعی (پورت استاندارد 2408)
  *      wow      → وایرگارد تو‌در‌تو + درهای جایگزین UDP
  *      lantern  → وب‌سوکت روی TLS پشت CDN
- *      psiphon  → خانوادهٔ چندراهبردی CDN (grpc/httpupgrade/h2)
- *      tor      → ضد-DPI: کانفیگ‌های fragment‌دار و Reality
- *      foxy     → مسیرهای بدون TLS (plain)
+ *      psiphon  → موتور واقعی Psiphon + پشتیبان خانوادهٔ CDN (grpc/httpupgrade/h2)
+ *      tor      → موتور واقعی Tor با برج‌های داخلی + پشتیبان ضد-DPI
+ *      foxy     → نودهای anytls واقعی + مسیرهای بدون TLS (plain)
  *      shard    → چرخش روی کل استخر
  *    اگر یک خانواده در استخر فعلی کم باشد، خانه روی مسیر گسترده‌تر همان
  *    خانواده می‌افتد (fallback) تا هیچ خانه‌ای هیچ‌وقت خالی نماند.
@@ -70,6 +69,16 @@ object FreeNet {
         "https://cdn.jsdelivr.net/gh/mahsanet/MahsaFreeConfig@main/mtn/sub_1.txt",
         "https://raw.githubusercontent.com/arshiacomplus/v2rayExtractor/refs/heads/main/mix/sub.html",
         "https://raw.githubusercontent.com/zieng2/wl/main/vless_universal.txt",
+        // v2.15.0 — سورس‌های تازه‌تر از فهرست مرجع؛ استخر هر روز زنده‌تر می‌ماند
+        "https://raw.githubusercontent.com/Mahdi0024/ProxyCollector/master/sub/proxies.txt",
+        "https://raw.githubusercontent.com/luxxuria/harvester/refs/heads/main/speed_tested.txt",
+        "https://raw.githubusercontent.com/4n0nymou3/multi-proxy-config-fetcher/refs/heads/main/configs/proxy_configs_tested.txt",
+        "https://raw.githubusercontent.com/MatinGhanbari/v2ray-configs/main/subscriptions/v2ray/all_sub.txt",
+        "https://raw.githubusercontent.com/Epodonios/v2ray-configs/main/All_Configs_Sub.txt",
+        "https://raw.githubusercontent.com/iampedii/whitedns-sub/refs/heads/main/base64.txt",
+        "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
+        "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt",
+        "https://raw.githubusercontent.com/v2FreeHub/v2hub-configs/refs/heads/main/Sub-AutoUpdate",
     )
 
     /** واریانت‌های 127.0.0.1 بدون پل محلی کار نمی‌کنند — دور ریخته می‌شوند. */
@@ -299,7 +308,9 @@ object FreeNet {
      */
     private fun fetchInto(cache: File): Boolean {
         val deadline = System.currentTimeMillis() + FETCH_DEADLINE_MS
-        val pool = Executors.newFixedThreadPool(SOURCES.size.coerceAtMost(6))
+        // v2.15.0: با ۲۰ سورس، سقف ۶ ترد یعنی هفت سورس آخر هیچ‌وقت شروع نمی‌شدند —
+        // حالا تا ۱۲ ترد موازی؛ سقف زمان کل همان ۱۰ ثانیه می‌ماند.
+        val pool = Executors.newFixedThreadPool(SOURCES.size.coerceAtMost(12))
         val texts = arrayOfNulls<String>(SOURCES.size)
         try {
             val futures = SOURCES.mapIndexed { i, url ->
@@ -418,11 +429,21 @@ object FreeNet {
         // v2.14.0: خانه‌های موتوردار — خودِ موتور واقعی، بدون هیچ کانفیگی:
         //   psiphon → psiphon.aar (لیست سرورش داخل اپ است) + پشتیبان خانوادهٔ CDN
         //   tor     → libtor.so با برج‌های داخلی + پشتیبان خانوادهٔ ضد-DPI
+        //   masque  → موتور Aether (libaether.so) با MASQUE واقعی روی HTTP/3
+        //             + پشتیبان خانوادهٔ xhttp/Reality
         //   foxy    → نودهای anytls:// از استخر + پشتیبان خانوادهٔ بدون TLS
-        if (key == "psiphon" || key == "tor") {
-            val marker = if (key == "psiphon") "psiphon://v1#Psiphon" else "tor://v1#Tor"
+        if (key == "psiphon" || key == "tor" || key == "masque") {
+            val marker = when (key) {
+                "psiphon" -> "psiphon://v1#Psiphon"
+                "masque" -> "aether://v1#Masque"
+                else -> "tor://v1#Tor"
+            }
             val engine = listOf(
-                FreeNode(marker, if (key == "psiphon") "Psiphon" else "Tor", "", key, fm = false),
+                FreeNode(marker, when (key) {
+                    "psiphon" -> "Psiphon"
+                    "masque" -> "Masque"
+                    else -> "Tor"
+                }, "", key, fm = false),
             )
             return engine + familyCandidates(ctx, key)
         }

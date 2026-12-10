@@ -53,7 +53,7 @@ class MianboorVpnService : VpnService() {
         const val EXTRA_TG_MTPROTO_SECRET = "tg_mt_secret"
 
         /** v2.14.0: پروتکل‌هایی که موتور مستقل خودشان را دارند (خارج از Xray). */
-        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls")
+        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls", "aether")
         // v2.9.2: فقط بخش اضطراری می‌فرستد — حالت سخت‌گیر را بدون دست‌زدن به تنظیمات کاربر تحمیل می‌کند
         const val EXTRA_STEALTH = "stealth_override"
 
@@ -259,23 +259,40 @@ class MianboorVpnService : VpnService() {
             socksPort = freeSocksPort(socksPort)
         }
 
-        // v2.14.0 — موتورهای مستقل بخش رایگان (Tor / Psiphon / Foxy):
+        // v2.14.0 — موتورهای مستقل بخش رایگان (Tor / Psiphon / Foxy / Masque):
         // این پروتکل‌ها داخل Xray اجرا نمی‌شوند؛ موتور خودش بالا می‌آید و
         // سوکسِ لوکالش همان چیزی است که hev پل می‌زند. بقیهٔ مسیر (TUN،
         // hev، شمارنده‌ها، تأیید واقعی ترافیک) بدون تغییر باقی می‌ماند.
+        //
+        // v2.15.0 — زنجیرهٔ ضمانت موتور واقعی: اگر موتور خانهٔ انتخابی روی این
+        // شبکه بالا نیامد، بی‌سروصدا موتور واقعی بعدی امتحان می‌شود (Aether →
+        // Psiphon → Tor). کاربر فقط «در حال اتصال…» می‌بیند و در نهایت یا تونل
+        // واقعی دارد یا پیام صادقانه — هیچ اتصال نمایشی‌ای وجود ندارد.
         var engineMode = false
         if (server.protocol in ENGINE_PROTOCOLS) {
             engineMode = true
             engineActive = true
-            val budget = if (server.protocol == "psiphon") 120_000L else 90_000L
-            socksPort = when (server.protocol) {
-                "tor" -> TorEngine.start(this, budget)
-                "psiphon" -> PsiphonEngine.start(this, budget)
+            fun startEngine(proto: String): Int? = when (proto) {
+                "tor" -> TorEngine.start(this, 90_000)
+                "psiphon" -> PsiphonEngine.start(this, 120_000)
+                "aether" -> AetherEngine.start(this, 75_000)
                 else -> AnyTlsEngine.start(this, server.rawLink)
-            } ?: throw ConnectFail(
+            }
+            var started = runCatching { startEngine(server.protocol) }.getOrNull()
+            if (started == null) {
+                FreeEngine.stopAll()
+                for (alt in listOf("aether", "psiphon", "tor")) {
+                    if (alt == server.protocol) continue
+                    started = runCatching { startEngine(alt) }.getOrNull()
+                    if (started != null) break
+                    FreeEngine.stopAll()
+                }
+            }
+            if (started == null) throw ConnectFail(
                 "موتور ${server.protocol.uppercase()} روی این شبکه بالا نیامد",
                 "مسیر این موتور از این اپراتور بسته است — خانهٔ دیگری را امتحان کن",
             )
+            socksPort = started
         }
         val tether = AppPrefs.tetherOn(this) && !proxyOnly
         val confFile = File(filesDir, "xray.json")
@@ -353,16 +370,38 @@ class MianboorVpnService : VpnService() {
         // (فقط حالت عادی — حالت پروکسی تلگرام قرارداد خودش را دارد)
         // v2.14.0: موتورهای مستقل هم همین قرارداد را دارند — ترافیک واقعی باید رد شود.
         if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
-            if (engineMode) throw ConnectFail(
-                "تونل بالا آمد ولی ترافیک رد نشد",
-                "موتور ${server.protocol.uppercase()} روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
-            )
-            val healed = bootCore(minimal = true) &&
-                RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null
-            if (!healed) throw ConnectFail(
-                "تونل بالا آمد ولی ترافیک رد نشد",
-                "سرور پورت باز دارد اما تونل واقعی کار نمی‌کند — " + xrayTail(),
-            )
+            if (engineMode) {
+                // v2.15.0 — موتور بالا آمد ولی ترافیک واقعی رد شد: موتورهای واقعی
+                // بعدی بی‌سروصدا امتحان می‌شوند؛ هیچ‌وقت «وصلِ بی‌ترافیک» قابلی نمی‌شود.
+                var recovered = false
+                for (alt in listOf("aether", "psiphon", "tor")) {
+                    if (alt == server.protocol) continue
+                    FreeEngine.stopAll()
+                    val altPort = when (alt) {
+                        "aether" -> runCatching { AetherEngine.start(this, 75_000) }.getOrNull()
+                        "psiphon" -> runCatching { PsiphonEngine.start(this, 120_000) }.getOrNull()
+                        else -> runCatching { TorEngine.start(this, 90_000) }.getOrNull()
+                    }
+                    if (altPort != null &&
+                        RealPing.probeThroughSocks(altPort, timeoutMs = 6500) != null
+                    ) {
+                        socksPort = altPort
+                        recovered = true
+                        break
+                    }
+                }
+                if (!recovered) throw ConnectFail(
+                    "تونل بالا آمد ولی ترافیک رد نشد",
+                    "موتور ${server.protocol.uppercase()} روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
+                )
+            } else {
+                val healed = bootCore(minimal = true) &&
+                    RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null
+                if (!healed) throw ConnectFail(
+                    "تونل بالا آمد ولی ترافیک رد نشد",
+                    "سرور پورت باز دارد اما تونل واقعی کار نمی‌کند — " + xrayTail(),
+                )
+            }
         }
 
         // v2.7: حالت پروکسی — بدون TUN؛ اتصال یعنی سوکس لوکال بالاست

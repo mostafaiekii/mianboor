@@ -63,6 +63,7 @@ object XrayConfigBuilder {
                 link.startsWith("tor://") -> parseEngine(link, name, country, "tor", FreeEngine.TOR_SOCKS_PORT)
                 link.startsWith("psiphon://") -> parseEngine(link, name, country, "psiphon", FreeEngine.PSIPHON_SOCKS_PORT)
                 link.startsWith("anytls://") -> parseEngine(link, name, country, "anytls", FreeEngine.ANYTLS_SOCKS_PORT)
+                link.startsWith("aether://") -> parseEngine(link, name, country, "aether", FreeEngine.AETHER_SOCKS_PORT)
                 else -> null
             }
         } catch (t: Throwable) {
