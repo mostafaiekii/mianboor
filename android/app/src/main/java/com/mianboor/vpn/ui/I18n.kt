@@ -477,6 +477,9 @@ interface Strings {
     val freeDisconnecting: String
     val freeErrFetch: String
     val freeErrNone: String
+    val freeStatTime: String
+    val freeStatUp: String
+    val freeStatDown: String
 }
 
 object EnStrings : Strings {
@@ -972,6 +975,9 @@ object EnStrings : Strings {
     override val freeErrFetch =
         "Couldn't fetch configs — either the internet is off or the sources are unreachable right now."
     override val freeErrNone = "No alive node found right now — try again later."
+    override val freeStatTime = "Time"
+    override val freeStatUp = "Upload"
+    override val freeStatDown = "Download"
 }
 
 object FaStrings : Strings {
@@ -1465,6 +1471,9 @@ object FaStrings : Strings {
     override val freeErrFetch =
         "دریافت کانفیگ‌ها شکست خورد — یا اینترنت قطع است یا سورس‌ها الان در دسترس نیستن."
     override val freeErrNone = "الان هیچ گرهٔ سالمی پیدا نشد — بعداً دوباره امتحان کن."
+    override val freeStatTime = "زمان"
+    override val freeStatUp = "ارسال"
+    override val freeStatDown = "دریافت"
 }
 
 fun stringsOf(lang: Lang): Strings = if (lang == Lang.FA) FaStrings else EnStrings

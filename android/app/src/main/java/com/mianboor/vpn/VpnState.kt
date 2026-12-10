@@ -28,6 +28,13 @@ object VpnState {
      */
     val freeSession = MutableStateFlow(false)
 
+    /**
+     * v2.13.1 — لحظهٔ واقعی برقراری نشست جاری (epoch ms)؛ ۰ = متصل نیست.
+     * سرویس هنگام اتصال واقعی ست می‌کند و در خاموشی صفر — شمارندهٔ زمان
+     * بخش رایگان از همین می‌خواند تا مثل اپ اصلی یک شمارندهٔ مشترک باشد.
+     */
+    val connectedAt = MutableStateFlow(0L)
+
     fun reset() {
         coverMsg.value = ""
         serverName.value = ""
@@ -35,6 +42,7 @@ object VpnState {
         errorMessage.value = null
         txBytes.value = 0L
         rxBytes.value = 0L
+        connectedAt.value = 0L
     }
 }
 

@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -84,6 +86,28 @@ private data class FreeRow(val node: FreeNet.FreeNode, val delay: Long?, val ts:
 /** یک خانهٔ شبکه در گرید — لوگو + اسم. key همزمان کلید کاندیدها هم هست. */
 private data class FreeCell(val key: String, val label: String, val logo: Int)
 
+/** یک سلول آمار کارت نشست — برچسب زیر مقدار، مثل اپ اصلی. */
+@Composable
+private fun FreeStatCell(label: String, value: String, mb: MbColors) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            value,
+            color = mb.ink,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(label, color = mb.dim, fontSize = 10.sp)
+    }
+}
+
+/** بایت‌ها را خوانا می‌کند — همان قاعدهٔ اپ اصلی. */
+private fun fmtBytes(b: Long): String = when {
+    b >= 1_048_576L -> String.format("%.1f MB", b / 1_048_576.0)
+    b >= 1_024L -> String.format("%.0f KB", b / 1_024.0)
+    else -> "$b B"
+}
+
 /** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
 private val FREE_ROW1 = listOf(
     FreeCell("masque", "MASQUE", R.drawable.ic_proto_masque),
@@ -109,6 +133,17 @@ private fun linkKey(link: String): String = runCatching {
 }.getOrDefault(link.hashCode().toString())
 
 private const val FRESH_MS = 2 * 3_600_000L   // نتایج تا ۲ ساعت برای «یک کلیک» معتبرند
+
+/**
+ * v2.13.1 — سقف کل جستجوی هر اجرا. پیش‌تر موج‌ها می‌توانستند دقیقه‌ها طول
+ * بکشند و کاربر فقط یک حلقهٔ چرخان بی‌پایان می‌دید (همان «فقط در حال کانکت
+ * می‌مونه»). حالا بعد از این سقف یا وصلیم یا یک پیام صادقانه — هیچ حالت
+ * معلقِ بی‌پایانی وجود ندارد.
+ */
+private const val PIPELINE_DEADLINE_MS = 45_000L
+
+/** fallback به استخر چرخشی فقط اگر هنوز بخش بزرگی از بودجه باقی باشد. */
+private const val FALLBACK_GATE_MS = 22_000L
 
 private fun sortRows(list: List<FreeRow>): List<FreeRow> = list.sortedWith(
     compareBy<FreeRow> { if ((it.delay ?: 0) > 0) 0 else if (it.delay == null) 1 else 2 }
@@ -150,6 +185,10 @@ fun FreeScreen(
     val phase by VpnState.phase.collectAsState()
     val serverName by VpnState.serverName.collectAsState()
     val errorMessage by VpnState.errorMessage.collectAsState()
+    // v2.13.1: داده‌های واقعی نشست برای کارت وضعیت وقتی وصل
+    val tx by VpnState.txBytes.collectAsState()
+    val rx by VpnState.rxBytes.collectAsState()
+    val connectedAt by VpnState.connectedAt.collectAsState()
 
     val delayCache = remember {
         runCatching { org.json.JSONObject(AppPrefs.freeDelays(ctx)) }.getOrDefault(org.json.JSONObject())
@@ -225,23 +264,32 @@ fun FreeScreen(
 
     /**
      * کل خط لوله — کاربر فقط «در حال اتصال…» می‌بیند:
-     * ۱) کاندیدهای شبکه از استخر/بذر
-     * ۲) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
-     * ۳) وگرنه تست واقعی موج‌موجی؛ اولین موجی که زنده بدهد همان لحظه اتصال
-     * ۴) هیچ زنده‌ای؟ یک بار silent-fallback به استخر چرخشی (شارد)
-     * اگر تونل فعلی از اشتراک باشد، اول همان قطع می‌شود.
+     * ۱) اگر تونل اشتراک روشن است، اول خاموش می‌شود و تا قطعِ کامل صبر می‌شود
+     *    (اتصال رایگان هرگز روی بقایای سشن قبلی سوار نمی‌شود — v2.13.1)
+     * ۲) کاندیدهای شبکه از استخر/بذر
+     * ۳) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
+     * ۴) وگرنه تست واقعی موج‌موجی؛ اولین زندهٔ هر موج همان لحظه اتصال
+     * ۵) هیچ زنده‌ای؟ یک بار silent-fallback به استخر چرخشی (شارد)
+     * ۶) سقف زمانی سخت: بعد از آن یا وصلیم یا پیام صادقانه — هیچ‌وقت بی‌پایان
+     *    نمی‌چرخد (همان باگ «فقط در حال کانکت می‌مونه»).
      */
     fun runPipeline(force: Boolean, fallbackDone: Boolean = false) {
-        // اگر تونل فعلی از سرورهای اشتراک است، اول همان قطع می‌شود
-        if (phase == Phase.CONNECTED && !VpnState.freeSession.value) {
-            ctx.startService(
-                Intent(ctx, MianboorVpnService::class.java)
-                    .setAction(MianboorVpnService.ACTION_DISCONNECT),
-            )
-        }
         previousKey = null
         pipelineJob = scope.launch {
             stage = FreeStage.WORKING
+            // تونل اشتراک فعلی؟ اول قطع — و تا خاموشی کامل صبر
+            if (phase == Phase.CONNECTED && !VpnState.freeSession.value) {
+                ctx.startService(
+                    Intent(ctx, MianboorVpnService::class.java)
+                        .setAction(MianboorVpnService.ACTION_DISCONNECT),
+                )
+                val stopBy = System.currentTimeMillis() + 5_000
+                while ((phase == Phase.CONNECTED || phase == Phase.DISCONNECTING) &&
+                    System.currentTimeMillis() < stopBy
+                ) kotlinx.coroutines.delay(150)
+            }
+            val startedAt = System.currentTimeMillis()
+            val deadline = startedAt + PIPELINE_DEADLINE_MS
             val key = cellKey
             val wg = isWgTile(key)
             val fetched = if (wg) false
@@ -264,13 +312,18 @@ fun FreeScreen(
                     return@launch
                 }
             }
-            // موج‌موجی — اولین زندهٔ هر موج کافی است
-            val timeout = if (wg) 8_000 else 9_000
+            // موج‌موجی — اولین زندهٔ هر موج کافی است؛ تایم‌اوت‌های کوتاه‌تر
+            // (v2.13.1) تا هر موج سریع قضاوت شود و بودجهٔ کل پایا بماند
+            val timeout = if (wg) 5_500 else 7_000
             val waveSize = if (wg) 6 else 9
             val toTest = list.filter { it.delay == null }.ifEmpty { list }.take(FreeNet.TEST_LIMIT)
-            var alive = emptyList<FreeRow>()
+            /** فقط نتایجِ همین اجرا در انتخاب گره شمرده می‌شوند — کش‌های کهنه که ممکن
+             *  است مرده باشند دیگر گرهٔ غلط وصل نمی‌کنند. */
+            val testedNow = HashSet<String>()
+            var best: FreeRow? = null
             var cursor = 0
-            while (alive.isEmpty() && cursor < toTest.size) {
+            while (best == null && cursor < toTest.size) {
+                if (System.currentTimeMillis() >= deadline) break
                 val wave = toTest.drop(cursor).take(waveSize)
                 cursor += wave.size
                 val tested = withContext(Dispatchers.IO) {
@@ -278,23 +331,24 @@ fun FreeScreen(
                 }
                 list = list.map { r ->
                     tested.firstOrNull { it.node.link == r.node.link }?.let { hit ->
+                        if ((hit.delay ?: 0) > 0) testedNow.add(r.node.link)
                         FreeRow(r.node, hit.delay ?: -1L, System.currentTimeMillis(), hit.viaFragment)
                     } ?: r
                 }
                 withContext(Dispatchers.IO) { saveDelays(list) }
-                alive = list.filter { (it.delay ?: 0) > 0 }
+                best = list.filter { r -> r.node.link in testedNow && (r.delay ?: 0) > 0 }
+                    .minByOrNull { it.delay ?: Long.MAX_VALUE }
             }
-            // اولویت: سالمِ بدون fragment؛ اگر نبود، سالمِ فقط-با-fragment
-            val plainAlive = alive.filter { !it.fragPass }
-            val best = plainAlive.minByOrNull { it.delay ?: Long.MAX_VALUE }
-                ?: alive.minByOrNull { it.delay ?: Long.MAX_VALUE }
-            if (best != null) {
+            val picked = best
+            if (picked != null) {
                 stage = FreeStage.IDLE
                 pipelineJob = null
-                best?.let { connect(it) }
-            } else if (!fallbackDone
-                && key != "shard"
-                && (fetched || FreeNet.hasPool(ctx))
+                connect(picked)
+            } else if (
+                !fallbackDone &&
+                key != "shard" &&
+                (fetched || FreeNet.hasPool(ctx)) &&
+                System.currentTimeMillis() - startedAt < FALLBACK_GATE_MS
             ) {
                 // silent-fallback to the rolling pool once — last attempt with
                 // no technical message; the user only sees "connecting"
@@ -342,7 +396,15 @@ fun FreeScreen(
                 )
             }
             Phase.DISCONNECTING -> Unit
-            else -> runPipeline(force = false)
+            else -> {
+                // v2.13.1: جستجو در جریان است و تونل هنوز نیست؟ پاور همان را لغو
+                // می‌کند — نه اینکه خط لولهٔ دومِ موازی باز کند (اتصال دوبل)
+                if (stage == FreeStage.WORKING && pipelineJob != null) {
+                    cancelPipeline()
+                } else {
+                    runPipeline(force = false)
+                }
+            }
         }
     }
 
@@ -417,9 +479,11 @@ fun FreeScreen(
         )
 
         // ── وضعیت — تنها چیزی که کاربر می‌بیند ──
+        // v2.13.1: مرحلهٔ جستجو هم «در حال اتصال…» می‌دهد — پیش‌تر حلقه می‌چرخید
+        // ولی متن «آماده» می‌ماند و کاربر فکر می‌کرد هیچ کارمان نشده است.
         Text(
             when {
-                phase == Phase.CONNECTING -> t.freeConnecting
+                stage == FreeStage.WORKING || phase == Phase.CONNECTING -> t.freeConnecting
                 phase == Phase.DISCONNECTING -> t.freeDisconnecting
                 ringOn -> t.freeConnected
                 stage == FreeStage.ERR_FETCH -> t.freeErrFetch
@@ -445,6 +509,31 @@ fun FreeScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
             )
+        }
+        // v2.13.1: کارت نشست وقتی وصل — مثل اپ اصلی: زمان + ارسال + دریافت.
+        // داده از سرویس واقعی می‌آید (VpnState) — هیچ عدد نمایشی اینجا نیست.
+        if (ringOn) {
+            var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    kotlinx.coroutines.delay(1000)
+                    nowTick = System.currentTimeMillis()
+                }
+            }
+            val elapsedS = ((nowTick - connectedAt) / 1000L).coerceAtLeast(0L)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp)
+                    .background(mb.panel.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                    .border(1.dp, mb.panelEdge, RoundedCornerShape(16.dp))
+                    .padding(vertical = 10.dp, horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                FreeStatCell(t.freeStatTime, String.format("%d:%02d", elapsedS / 60, elapsedS % 60), mb)
+                FreeStatCell(t.freeStatUp, fmtBytes(tx), mb)
+                FreeStatCell(t.freeStatDown, fmtBytes(rx), mb)
+            }
         }
         errorMessage?.let { err ->
             Text(

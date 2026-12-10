@@ -341,6 +341,7 @@ class MianboorVpnService : VpnService() {
             VpnState.serverCountry.value = country
             VpnState.coverMsg.value = ""
             VpnState.errorMessage.value = null
+            VpnState.connectedAt.value = System.currentTimeMillis()
             VpnState.phase.value = Phase.CONNECTED
             return
         }
@@ -370,6 +371,8 @@ class MianboorVpnService : VpnService() {
         VpnState.serverCountry.value = country
         VpnState.coverMsg.value = ""
         VpnState.errorMessage.value = null
+        // v2.13.1: زمان واقعی اتصال — شمارندهٔ مشترک صفحهٔ اصلی و بخش رایگان
+        VpnState.connectedAt.value = System.currentTimeMillis()
         VpnState.phase.value = Phase.CONNECTED
     }
 
@@ -518,6 +521,7 @@ class MianboorVpnService : VpnService() {
         xray = null
         // v2.13: نشست رایگان حالا سراسری است — قطع یعنی صفر شدنش
         VpnState.freeSession.value = false
+        VpnState.connectedAt.value = 0L
         // v2.3: پل MTProto هم خاموش می‌شود
         runCatching { MtProxyBridge.stop() }
         runCatching { tun?.close() }
