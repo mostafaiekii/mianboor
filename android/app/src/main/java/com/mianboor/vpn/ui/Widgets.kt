@@ -52,7 +52,7 @@ import com.mianboor.vpn.R
 fun ic(res: Int): ImageVector = ImageVector.vectorResource(res)
 
 /** Bilingual brand: mini app logo + big word in the active language + the other one underneath —
- *  v2.9.1: لوگوی کوچک اپ کنار اسم میانبر (همان آیکون اصلی برنامه). */
+ *  v2.9.1: لوگوی کوچک اپ کنار اسم میانپور (همان آیکون اصلی برنامه). */
 @Composable
 fun Brand(lang: Lang) {
     val mb = LocalMb.current
@@ -69,9 +69,9 @@ fun Brand(lang: Lang) {
         Column {
             if (lang == Lang.EN) {
                 Text("MIANBOOR", color = mb.ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.2.sp)
-                Text("میانبر", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 1.dp))
+                Text("میانپور", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 1.dp))
             } else {
-                Text("میانبر", color = mb.ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                Text("میانپور", color = mb.ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Mianboor", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 1.dp))
             }
         }

@@ -24,24 +24,25 @@ const manrope = Manrope({
 });
 
 export const metadata: Metadata = {
-  title: "میانبر — Mianboor VPN · دمو",
+  title: "میانپور — اپ VPN اندروید با هستهٔ Xray",
   description:
-    "دموی رابط کاربری اپ VPN میانبر؛ حلقه پاور نئونی، انتخاب سرور با پرچم و پینگ زنده، خرید پلن و ضدچیت.",
-  keywords: ["VPN", "میانبر", "Mianboor", "دمو", "اتصال امن"],
+    "دانلود آخرین نسخهٔ اپ VPN میانپور برای اندروید؛ اتصال یک‌لمسی، انتخاب خودکار سریع‌ترین سرور، پروکسی تلگرام، آپدیت خودکار بدون نیاز به گیت‌هاب.",
+  keywords: ["VPN", "میانپور", "Mianboor", "اندروید", "Xray", "اتصال امن"],
   authors: [{ name: "Mianboor VPN" }],
   icons: {
     icon: "/logo-512.png",
     apple: "/logo-512.png",
   },
   openGraph: {
-    title: "میانبر — Mianboor VPN",
-    description: "دموی رابط کاربری اپ VPN میانبر؛ خرید پلن، ضدچیت و تم‌های ملایم.",
+    title: "میانپور — اپ VPN اندروید",
+    description:
+      "اتصال یک‌لمسی، سریع‌ترین سرور به‌صورت خودکار و دانلود مستقیم آخرین نسخه از سرور خودمان.",
     type: "website",
   },
   twitter: {
     card: "summary",
-    title: "میانبر — Mianboor VPN",
-    description: "دموی رابط کاربری اپ VPN میانبر",
+    title: "میانپور — اپ VPN اندروید",
+    description: "دانلود مستقیم آخرین نسخهٔ اپ VPN میانپور برای اندروید",
   },
 };
 

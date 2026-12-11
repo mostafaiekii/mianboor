@@ -112,14 +112,24 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           ADMIN_KEY: ${{ secrets.MIANOOR_ADMIN_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER="${GITHUB_REF_NAME#v}"
           CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' android/app/build.gradle.kts | head -1)
           KEY="${ADMIN_KEY:-}"
           echo "Announcing v$VER (code $CODE) to the server…"
+          # یادداشت‌های ریلیز واقعی از خود Release — با announce ذخیره می‌شود تا
+          # صفحهٔ سایت و اپ به گیت‌هاب و rate-limit وابسته نباشند
+          NOTES=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
+            | jq -r '.body // ""' | head -c 1500 || true)
+          jq -n --arg v "$VER" --arg c "$CODE" \
+            --arg u "https://mianboor.vercel.app/api/client/update/download/$VER/Mianboor-v$VER.apk" \
+            --arg n "$NOTES" \
+            '{latestVersion:$v, latestCode:($c|tonumber), latestUrl:$u, latestNotes:$n}' > /tmp/announce.json
           curl -sS -m 20 -X PUT "https://mianboor.vercel.app/api/admin/settings" \
             -H "x-admin-key: $KEY" -H "Content-Type: application/json" \
-            -d "{\"latestVersion\":\"$VER\",\"latestCode\":$CODE,\"latestUrl\":\"https://mianboor.vercel.app/api/client/update/download/$VER/Mianboor-v$VER.apk\"}" \
+            --data @/tmp/announce.json \
             || echo "announce failed — the app falls back to checking GitHub Releases directly"
 
       - name: Push notification for new release (FCM if configured)

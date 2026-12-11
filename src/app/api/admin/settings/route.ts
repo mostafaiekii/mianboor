@@ -18,7 +18,7 @@ import { isAdminReq } from "@/lib/admin-auth";
  * GET هرگز کلید خصوصی را برنمی‌گرداند، فقط fcmConfigured می‌گوید.
  */
 const KEYS = ["pay_card", "pay_holder", "pay_note"] as const;
-const OTA_KEYS = ["latest_name", "latest_code", "latest_url"] as const;
+const OTA_KEYS = ["latest_name", "latest_code", "latest_url", "latest_notes"] as const;
 const FCM_KEYS = ["fcm_project_id", "fcm_client_email", "fcm_private_key"] as const;
 
 export async function GET(req: Request) {
@@ -37,6 +37,7 @@ export async function GET(req: Request) {
     latestVersion: get("latest_name"),
     latestCode: Number(get("latest_code")) || 0,
     latestUrl: get("latest_url"),
+    latestNotes: get("latest_notes"),
     emergencyLinks: get("emergency_links"),
     fcmConfigured,
   });
@@ -48,7 +49,7 @@ export async function PUT(req: Request) {
   }
   let body: {
     payCard?: string; payHolder?: string; payNote?: string;
-    latestVersion?: string; latestCode?: number; latestUrl?: string;
+    latestVersion?: string; latestCode?: number; latestUrl?: string; latestNotes?: string;
     emergencyLinks?: string;
     fcmProjectId?: string; fcmClientEmail?: string; fcmPrivateKey?: string;
   };
@@ -101,7 +102,11 @@ export async function PUT(req: Request) {
     await db.appSetting.upsert({ where: { key: "latest_code" }, create: { key: "latest_code", value: String(code) }, update: { value: String(code) } });
     await db.appSetting.upsert({ where: { key: "latest_url" }, create: { key: "latest_url", value: url }, update: { value: url } });
   }
+
+  // یادداشت‌های ریلیز (CI همراه با announce می‌فرستد) — فقط وقتی فیلد ارسال شده باشد
+  if (body.latestNotes !== undefined) {
+    const notes = String(body.latestNotes ?? "").trim().slice(0, 2000);
+    await db.appSetting.upsert({ where: { key: "latest_notes" }, create: { key: "latest_notes", value: notes }, update: { value: notes } });
+  }
   return NextResponse.json({ ok: true });
 }
-
-  // اعلام نسخهٔ جدید (فقط وقتی فیلدها ارسال شده باشند — تا PUT پرداخت، نسخه را پاک نکند)

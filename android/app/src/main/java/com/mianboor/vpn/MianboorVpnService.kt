@@ -25,7 +25,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * سرویس تونل میانبر — نسخهٔ ۲:
+ * سرویس تونل میانپور — نسخهٔ ۲:
  *
  *  - Kill Switch واقعی: اگر موتور تونل وسط کار بمیرد و Kill Switch روشن باشد،
  *    اینترفیس TUN **باز نگه داشته می‌شود** (ترافیک به تونلِ بدون خروجی می‌رود و
@@ -91,7 +91,7 @@ class MianboorVpnService : VpnService() {
 
     /** لینک سرور فعلی — برای تلاش مجدد/تعویض خودکار. */
     private var currentLink: String? = null
-    private var currentName: String = "سرور میانبر"
+    private var currentName: String = "سرور میانپور"
     private var currentCountry: String = "نامشخص"
 
     /** v2.1: آپ‌استریم socks پروکسی تلگرام — اگر ست باشد، outbound عادی با این جایگزین می‌شود. */
@@ -754,7 +754,7 @@ class MianboorVpnService : VpnService() {
         val nm = getSystemService(NotificationManager::class.java)
         runCatching {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "وضعیت میانبر", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "وضعیت میانپور", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val pi = PendingIntent.getActivity(

@@ -4,7 +4,7 @@ import { clientToken } from "@/lib/admin-auth";
 import { keyForSid, rateLimit, clientIp, TT_FRAME } from "@/lib/tgtunnel/bridge";
 
 /**
- * TgTunnel — هندشیک نشست (بدون نیاز به VPS؛ پُل روی همین سرور میانبر)
+ * TgTunnel — هندشیک نشست (بدون نیاز به VPS؛ پُل روی همین سرور میانپور)
  *
  * دو راه ورود:
  *  ۱) اپ اندروید با همان توکن کلاینتِ بقیهٔ APIها می‌آید: {"token":"CLIENT_TOKEN"}

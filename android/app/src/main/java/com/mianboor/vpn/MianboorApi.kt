@@ -110,7 +110,7 @@ object MianboorApi {
         try {
             when (conn.responseCode) {
                 401 -> throw IllegalStateException("توکن کلاینت نامعتبر است")
-                404 -> throw IllegalStateException("سرور میانبر پیدا نشد؛ آدرس را بررسی کن")
+                404 -> throw IllegalStateException("سرور میانپور پیدا نشد؛ آدرس را بررسی کن")
                 200 -> Unit
                 else -> throw IllegalStateException("سرور پاسخ ${conn.responseCode} داد")
             }

@@ -145,7 +145,7 @@ export function supportFallback(messages: ChatMessage[]): string {
   // سلام / تشکر
   if (has("سلام", "درود", "hi", "hello", "hey", "salam") && q.length < 30) {
     return isFa
-      ? "سلام! 👋 دستیار میانبرم. هر سوالی دربارهٔ اتصال، سرورها، پلن‌ها یا حسابت داری بپرس."
+      ? "سلام! 👋 دستیار میانپورم. هر سوالی دربارهٔ اتصال، سرورها، پلن‌ها یا حسابت داری بپرس."
       : "Hi! 👋 I'm the Mianboor assistant. Ask me anything about connecting, servers, plans, or your account.";
   }
   if (has("ممنون", "مرسی", "thanks", "thank you", "تشکر")) {
@@ -154,6 +154,6 @@ export function supportFallback(messages: ChatMessage[]): string {
 
   // پاسخ عمومی
   return isFa
-    ? "این رو دقیق نمی‌دونم، ولی تیم میانبر در تلگرام " + TG + " خیلی سریع جواب می‌ده. دربارهٔ اتصال، سرورها، مصرف، خرید پرمیوم یا دعوت دوستان هم می‌تونی همین‌جا ازم بپرسی 🙂"
+    ? "این رو دقیق نمی‌دونم، ولی تیم میانپور در تلگرام " + TG + " خیلی سریع جواب می‌ده. دربارهٔ اتصال، سرورها، مصرف، خرید پرمیوم یا دعوت دوستان هم می‌تونی همین‌جا ازم بپرسی 🙂"
     : "I'm not sure about that one — the Mianboor team on Telegram " + TG + " will help you quickly. You can also ask me here about connecting, servers, usage, Premium, or referrals 🙂";
 }

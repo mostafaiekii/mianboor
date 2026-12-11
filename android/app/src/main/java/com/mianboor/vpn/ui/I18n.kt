@@ -1203,7 +1203,7 @@ object FaStrings : Strings {
     override val blockQuic = "مرور سریع‌تر (بستن QUIC)"
     override val blockQuicSub = "مرورگر را به HTTP/2 روی TCPِ تونل می‌برد — سرعت باز شدن سایت‌ها بالاتر می‌ره. پیشنهاد: روشن."
     override val about = "درباره اپ"
-    override fun aboutLine(v: String) = "میانبر VPN · نسخه $v"
+    override fun aboutLine(v: String) = "میانپور VPN · نسخه $v"
     override val noKey = "نه کلید می‌خواد نه ثبت‌نام؛ نصب کن و وصل شو."
     override val noServers = "هنوز سروری منتشر نشده — ادمین بعداً اضافه می‌کنه."
     override val syncRefresh = "به‌روزرسانی"
@@ -1226,12 +1226,12 @@ object FaStrings : Strings {
     )
     override val errPermission = "اجازه اتصال VPN داده نشد"
     override val errNoConfig = "هیچ کانفیگ فعالی موجود نیست"
-    override val errSetup = "اول تنظیمات سرور میانبر رو وارد کن"
-    override val errServer = "سرور میانبر پیدا نشد؛ آدرس رو بررسی کن"
+    override val errSetup = "اول تنظیمات سرور میانپور رو وارد کن"
+    override val errServer = "سرور میانپور پیدا نشد؛ آدرس رو بررسی کن"
     override val errNetwork = "ارتباط با سرور ممکن نشد؛ اینترنتت رو بررسی کن"
     override val errGeneric = "اتصال برقرار نشد؛ یک بار دیگه امتحان کن"
     override val setupTitle = "راه‌اندازی اولیه"
-    override val setupDesc = "آدرس سرور میانبر و توکن کلاینت رو یک بار وارد کن."
+    override val setupDesc = "آدرس سرور میانپور و توکن کلاینت رو یک بار وارد کن."
     override val saveBtn = "ذخیره"
     override val savedToast = "ذخیره شد"
     override val yourIp = "آی‌پی تو"
@@ -1243,7 +1243,7 @@ object FaStrings : Strings {
     override val usageByServer = "به تفکیک سرور"
     override val usageSrvSub = "دیتای ردشده از هر سرور"
     override val updateTitle = "نسخهٔ جدید اومده!"
-    override fun updateSub(v: String) = "میانبر نسخهٔ $v منتشر شده — سرورها و فیکس‌های تازه."
+    override fun updateSub(v: String) = "میانپور نسخهٔ $v منتشر شده — سرورها و فیکس‌های تازه."
     override val updateBtn = "همین حالا آپدیت کن"
     override val updateLater = "بعداً"
     override fun pendingOrders(n: Int) = "$n سفارش در انتظار تأیید داری"
@@ -1265,7 +1265,7 @@ object FaStrings : Strings {
     override fun daysShort(days: Int) = "+$days روز"
     override val inviteHow = "چطور کار می‌کنه؟"
     override val invStep1 = "کدت رو با دوستات به اشتراک بذار"
-    override val invStep2 = "اپ میانبر رو نصب می‌کنن و کدت رو وارد می‌کنن"
+    override val invStep2 = "اپ میانپور رو نصب می‌کنن و کدت رو وارد می‌کنن"
     override val invStep3 = "هر دو ۳ روز می‌گیرید — اگه پرمیوم بخره ۷ روز دیگه"
     override val enterCodeTitle = "کد دوستت رو داری؟"
     override val enterCodeSub = "کد معرفش رو وارد کن — هر دو ۳ روز هدیه می‌گیرید"
@@ -1281,7 +1281,7 @@ object FaStrings : Strings {
     override val supportSubChat = "چت با دستیار هوشمند"
     override val chatWith = "چت پشتیبانی"
     override val aiOnline = "دستیار هوشمند · آنلاین"
-    override val chatWelcome = "سلام 👋 دستیار میانبرم. هر سوالی داری بپرس — اتصال، پلن‌ها یا حسابت."
+    override val chatWelcome = "سلام 👋 دستیار میانپورم. هر سوالی داری بپرس — اتصال، پلن‌ها یا حسابت."
     override val chatPlaceholder = "پیامت رو بنویس…"
     override val quick1 = "چطور وصل شم؟"
     override val quick2 = "سرعت کند شده"
@@ -1425,7 +1425,7 @@ object FaStrings : Strings {
     override val tgInAppToast =
         "در حال اتصال داخل اپ — هیچ پروکسی‌ای به تلگرامت اضافه نمی‌شود"
     override val tgNote =
-        "پروکسی داخل خود میانبر وصل می‌شود و هرگز در تلگرام شما ذخیره نمی‌شود؛ با پایان اشتراک، دسترسی کامل قطع می‌شود. فقط تلگرام از این تونل می‌گذرد — برای اینستاگرام و بقیهٔ اینترنت از بخش کانفیگ‌ها استفاده کنید."
+        "پروکسی داخل خود میانپور وصل می‌شود و هرگز در تلگرام شما ذخیره نمی‌شود؛ با پایان اشتراک، دسترسی کامل قطع می‌شود. فقط تلگرام از این تونل می‌گذرد — برای اینستاگرام و بقیهٔ اینترنت از بخش کانفیگ‌ها استفاده کنید."
 
     // ── v2.7 ──
     override val tgEmpty = "فعلاً هیچ پروکسی‌ای در دسترس نیست. از پشتیبانی بخواه پروکسی اضافه کنه — همین‌جا فوراً ظاهر می‌شه."
@@ -1470,7 +1470,7 @@ object FaStrings : Strings {
     override val sortPing = "بر پایه کمترین پینگ"
     override val sortAz = "A-Z بر پایه"
     override val versionRow = "نسخه"
-    override val verUpToDate = "عالی! میانبر شما به‌روز است"
+    override val verUpToDate = "عالی! میانپور شما به‌روز است"
     override val verReady = "آمادهٔ اتصال سریع و پایدار هستید!"
     override val verChecking = "در حال بررسی نسخهٔ جدید…"
     override val verNewAvailable = { v: String -> "نسخهٔ جدید v$v آماده‌ست" }
@@ -1482,7 +1482,7 @@ object FaStrings : Strings {
     override val verPermNeeded = "فقط یک بار اجازهٔ نصب بده — بعدش به‌روزرسانی کاملاً داخل خود اپ انجام می‌شه"
     override val verCheckFail = "بررسی نسخه انجام نشد — دوباره تلاش کن"
     override val verStaleRe = "فایل دانلودشده قدیمی بود — نسخهٔ جدید دوباره دانلود می‌شود…"
-    override val verInAppNote = "بررسی، دانلود و نصب آپدیت همه داخل خود میانبر انجام می‌شه — بدون مرورگر و بدون گیت‌هاب."
+    override val verInAppNote = "بررسی، دانلود و نصب آپدیت همه داخل خود میانپور انجام می‌شه — بدون مرورگر و بدون گیت‌هاب."
     override val favSection = "اضافه‌شده"
     override val blockIr = "سایت‌های ایران، مستقیم"
     override val blockIrSub = "دامنه‌ها و IPهای ایرانی از تونل خارج می‌مونن — سریع‌تر و بدون مصرف حجم"
@@ -1509,7 +1509,7 @@ object FaStrings : Strings {
 
     // ── TgTunnel — وبگردی کامل (v2.2) ──
     override val ttTitle = "وبگردی کامل"
-    override val ttSub = "صفحهٔ مقصد از پُل رمزی خود میانبر می‌آید — بدون VPS و بدون مرورگر."
+    override val ttSub = "صفحهٔ مقصد از پُل رمزی خود میانپور می‌آید — بدون VPS و بدون مرورگر."
     override val ttHint = "https://example.com"
     override val ttChipExample = "example.com"
     override val ttChipWiki = "ویکی‌پدیا"

@@ -20,7 +20,7 @@ export async function GET() {
   // ۱) اول دیتابیس خودمان (CI بعد از هر release این را ست می‌کند)
   await ensureDb();
   const settings = await db.appSetting
-    .findMany({ where: { key: { in: ["latest_code", "latest_name"] } } })
+    .findMany({ where: { key: { in: ["latest_code", "latest_name", "latest_notes"] } } })
     .catch(() => []);
   const get = (k: string) => settings.find((s) => s.key === k)?.value ?? "";
   const code = Number(get("latest_code")) || 0;
@@ -34,6 +34,7 @@ export async function GET() {
         latestCode: code,
         apkUrl: `/api/client/update/download?v=${encodeURIComponent(name)}`,
         sizeBytes: -1,
+        notes: get("latest_notes"),
         source: "server",
       },
       { headers: { "Cache-Control": "no-store" } },

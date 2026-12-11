@@ -64,7 +64,7 @@ private class EmgStrings(lang: Lang) {
     val rtl = lang == Lang.FA
     val title = if (rtl) "وضعیت اضطراری" else "Emergency mode"
     val sub = if (rtl)
-        "وقتی فیلترینگ شدید شد یا اینترنت قطع شد — میانبر خودش راه زنده را پیدا می‌کند."
+        "وقتی فیلترینگ شدید شد یا اینترنت قطع شد — میانپور خودش راه زنده را پیدا می‌کند."
     else
         "When filtering goes hard or the internet is cut — Mianboor finds a live route by itself."
     val start = if (rtl) "جست‌وجوی راه زنده" else "Find a live route"
