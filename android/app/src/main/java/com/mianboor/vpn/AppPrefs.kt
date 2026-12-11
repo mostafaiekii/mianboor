@@ -152,6 +152,14 @@ object AppPrefs {
     fun freeActiveFamily(c: Context): String = p(c).getString("free_active_family", "") ?: ""
     fun setFreeActiveFamily(c: Context, v: String) { ed(c).putString("free_active_family", v).apply() }
 
+    /**
+     * v2.16.0 — حافظهٔ برندهٔ نردبان (اصل مرجع: « Learned fallback ladder»).
+     * کلیدِ پله‌ای که آخرین بار واقعاً ترافیک رد کرد؛ اتصال بعدی همان خانواده
+     * اول همین پله را امتحان می‌کند تا reconnect سریع باشد.
+     */
+    fun freeLastWinner(c: Context): String = p(c).getString("free_last_winner", "") ?: ""
+    fun setFreeLastWinner(c: Context, v: String) { ed(c).putString("free_last_winner", v.trim()).apply() }
+
     /** قفل اپ — موقع باز شدن، اثر انگشت یا گذرواژهٔ قفل خواسته می‌شود. */
     fun bioLock(c: Context): Boolean = p(c).getBoolean("bio_lock", false)
     fun setBioLock(c: Context, v: Boolean) { ed(c).putBoolean("bio_lock", v).apply() }

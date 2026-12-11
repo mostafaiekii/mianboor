@@ -52,8 +52,9 @@ class MianboorVpnService : VpnService() {
         const val EXTRA_TG_MTPROTO_PORT = "tg_mt_port"
         const val EXTRA_TG_MTPROTO_SECRET = "tg_mt_secret"
 
-        /** v2.14.0: پروتکل‌هایی که موتور مستقل خودشان را دارند (خارج از Xray). */
-        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls", "aether")
+        /** v2.16.0: پروتکل‌هایی که نردبان موتور مستقل خودشان را دارند (خارج از Xray) —
+         *  aether=masque، wgae=وایرگارد، gool=گول، lan=لنترن؛ همه با هستهٔ مرجع. */
+        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls", "aether", "wgae", "gool", "lan")
         // v2.9.2: فقط بخش اضطراری می‌فرستد — حالت سخت‌گیر را بدون دست‌زدن به تنظیمات کاربر تحمیل می‌کند
         const val EXTRA_STEALTH = "stealth_override"
 
@@ -163,7 +164,10 @@ class MianboorVpnService : VpnService() {
                 establishTunnel(link ?: "", name, country)
                 watchTunnel()
             } catch (t: Throwable) {
-                VpnState.errorMessage.value = friendlyError(t)
+                // v2.16.0: لغو کاربر خطا نیست — بدون پیام قطع می‌شود
+                if (t !is java.util.concurrent.CancellationException) {
+                    VpnState.errorMessage.value = friendlyError(t)
+                }
                 runCatching { fullShutdown() }
                 VpnState.phase.value = Phase.IDLE
                 stopSelf()
@@ -175,6 +179,112 @@ class MianboorVpnService : VpnService() {
     // ------------------------------------------------------------------
     // Connection pipeline
     // ------------------------------------------------------------------
+
+    /**
+     * v2.16.0 — نردبان واقعی حمل‌ها (بازسازی بر اساس معماری مرجع).
+     *
+     * هر خانوادهٔ پروتکل، نردبان اختصاصی از «پله‌ها» می‌گیرد:
+     *   aether (MASQUE) → H3+firewall → H3+aggressive → H2+fragment
+     *   lan    (لنترن)  → H2+fragment → H2+gfw → H3+gfw  (مسیر ضد-DPI؛ UDP لازم ندارد)
+     *   wgae  (وایرگارد)→ wg → gool → H3 (اسکن واقعی اندپوینت‌ها داخل هسته)
+     *   gool  (WoW)     → gool → wg → H3
+     *   tor             → تورِ هسته (arti + پل‌های داخلی) → sidecar Meek → Snowflake → obfs4
+     *   psiphon         → هستهٔ سایفون → H3+fragment (پشتیبان)
+     *   anytls (Foxy)   → نود anytls → H2+fragment
+     *
+     * قواعد نردبان (همان پنج اصل مرجع):
+     *  ۱) «هندشیک ≠ وصل» — پله فقط وقتی برنده است که درخواست واقعی HTTPS از
+     *     دل سوکسش جواب بگیرد (RealPing.waitRealTraffic تا ددلاین پله).
+     *  ۲) پلهٔ مرد بی‌سروصدا demote می‌شود و پلهٔ بعدی شروع می‌شود؛ هیچ حالت
+     *     نمایشی‌ای وجود ندارد.
+     *  ۳) آخرین پله‌ای که واقعاً ترافیک رد کرد به‌خاطر سپرده می‌شود
+     *     (AppPrefs.freeLastWinner) و دفعهٔ بعد اول امتحان می‌شود.
+     *  ۴) سقف کل نردبان ۲۷۰ ثانیه — بعد از آن یا تونل واقعی هست یا پیام
+     *     صادقانه؛ هیچ‌وقت بی‌پایان نمی‌چرخد.
+     *  ۵) هیچ کانفیگ جانبی کاری را نمی‌شکند: هر start در runCatching است.
+     */
+    private suspend fun runEngineLadder(protocol: String, rawLink: String): Int? {
+        // هر نردبان تازه از صفر شروع می‌شود — موتورِ نشست قبلی (هر چه بود) خاموش
+        FreeEngine.stopAll()
+        data class Rung(val key: String, val budgetMs: Long, val start: suspend (Long) -> Int?)
+
+        fun aether(mode: AetherEngine.Mode): Rung = Rung(
+            "ae-${mode.key}", mode.budgetMs,
+            { budget -> runCatching { AetherEngine.start(this, mode, budget) }.getOrNull() },
+        )
+        fun torSidecar(rung: TorEngine.Rung, budget: Long): Rung = Rung(
+            "tor-${rung.mode}", budget,
+            { b -> runCatching { TorEngine.startRung(this, rung, b) }.getOrNull() },
+        )
+        val psiphonRung = Rung(
+            "psiphon", 120_000,
+            { budget -> runCatching { PsiphonEngine.start(this, budget) }.getOrNull() },
+        )
+        val anytlsRung = Rung(
+            "anytls", 30_000,
+            { _ -> runCatching { AnyTlsEngine.start(this, rawLink) }.getOrNull() },
+        )
+
+        val family: List<Rung> = when (protocol) {
+            "aether" -> listOf(aether(AetherEngine.Mode.MASQUE_H3_FIREWALL), aether(AetherEngine.Mode.MASQUE_H3_AGGRESSIVE), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
+            "lan" -> listOf(aether(AetherEngine.Mode.MASQUE_H2_FIREWALL), aether(AetherEngine.Mode.MASQUE_H2_GFW), aether(AetherEngine.Mode.MASQUE_H3_GFW))
+            "wgae" -> listOf(aether(AetherEngine.Mode.WG), aether(AetherEngine.Mode.GOOL), aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
+            "gool" -> listOf(aether(AetherEngine.Mode.GOOL), aether(AetherEngine.Mode.WG), aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
+            "tor" -> listOf(
+                aether(AetherEngine.Mode.TOR),
+                torSidecar(TorEngine.Rung.MEEK, 100_000),
+                torSidecar(TorEngine.Rung.SNOWFLAKE, 110_000),
+                torSidecar(TorEngine.Rung.OBFS4, 100_000),
+            )
+            "psiphon" -> listOf(psiphonRung, aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
+            "anytls" -> listOf(anytlsRung, aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
+            else -> listOf(aether(AetherEngine.Mode.MASQUE_H3_FIREWALL), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
+        }
+
+        // ضمانت مشترک — بعد از شکست خانوادهٔ اصلی: سایفون، بعد مسیر ضد-DPI
+        val guarantee: List<Rung> = listOf(
+            psiphonRung,
+            aether(AetherEngine.Mode.MASQUE_H3_AGGRESSIVE),
+            aether(AetherEngine.Mode.MASQUE_H2_GFW),
+        )
+
+        // حافظهٔ برنده: اگر پله‌ای از همین خانواده قبلاً ترافیک رد کرده، اول بیاید
+        val winner = AppPrefs.freeLastWinner(this)
+        val ladder = (family + guarantee).let { full ->
+            if (winner.isNotBlank()) {
+                full.filter { it.key == winner } + full.filter { it.key != winner }
+            } else full
+        }
+
+        val ladderDeadline = System.currentTimeMillis() + 270_000L
+        for (rung in ladder) {
+            val phaseNow = VpnState.phase.value
+            if (phaseNow != Phase.CONNECTING) {
+                // کاربر لغو کرد — قطع بی‌صدا؛ هیچ پیام خطایی نباید ظاهر شود
+                FreeEngine.stopAll()
+                throw java.util.concurrent.CancellationException("user cancelled")
+            }
+            val budget = minOf(rung.budgetMs, ladderDeadline - System.currentTimeMillis())
+            if (budget < 12_000) break
+            VpnState.coverMsg.value = CONNECT_MSGS.random()
+            val t0 = System.currentTimeMillis()
+            val port = runCatching { rung.start(budget) }.getOrNull()
+            if (port == null) {
+                FreeEngine.stopAll()
+                continue
+            }
+            // قرارداد «هندشیک ≠ وصل» — ترافیک واقعی تا پایان بودجهٔ پله باید رد شود
+            val probeBudget = (budget - (System.currentTimeMillis() - t0)).coerceAtLeast(8_000L)
+            val ping = RealPing.waitRealTraffic(port, probeBudget)
+            if (ping != null) {
+                AppPrefs.setFreeLastWinner(this, rung.key)
+                return port
+            }
+            FreeEngine.stopAll()
+        }
+        FreeEngine.stopAll()
+        return null
+    }
 
     private suspend fun establishTunnel(link: String, name: String, country: String) {
         promoteToForeground()
@@ -259,40 +369,27 @@ class MianboorVpnService : VpnService() {
             socksPort = freeSocksPort(socksPort)
         }
 
-        // v2.14.0 — موتورهای مستقل بخش رایگان (Tor / Psiphon / Foxy / Masque):
-        // این پروتکل‌ها داخل Xray اجرا نمی‌شوند؛ موتور خودش بالا می‌آید و
-        // سوکسِ لوکالش همان چیزی است که hev پل می‌زند. بقیهٔ مسیر (TUN،
-        // hev، شمارنده‌ها، تأیید واقعی ترافیک) بدون تغییر باقی می‌ماند.
+        // v2.16.0 — نردبان واقعی حمل‌ها (بازسازی بر اساس معماری مرجع).
         //
-        // v2.15.0 — زنجیرهٔ ضمانت موتور واقعی: اگر موتور خانهٔ انتخابی روی این
-        // شبکه بالا نیامد، بی‌سروصدا موتور واقعی بعدی امتحان می‌شود (Aether →
-        // Psiphon → Tor). کاربر فقط «در حال اتصال…» می‌بیند و در نهایت یا تونل
-        // واقعی دارد یا پیام صادقانه — هیچ اتصال نمایشی‌ای وجود ندارد.
+        // هر خانهٔ موتوردار یک نردبان اختصاصی از «پله‌ها» می‌گیرد؛ هر پله تا
+        // ددلاین خودش فرصت دارد ترافیک واقعی رد کند (RealPing.waitRealTraffic).
+        // پله‌ای که فقط listener بالا بیاورد اما داده رد نکند، بی‌سروصدا
+        // demote می‌شود و پلهٔ بعدی شروع می‌شود — «هندشیک ≠ وصل».
+        // پلهٔ برندهٔ آخرین اتصال (AppPrefs.freeLastWinner) اول امتحان می‌شود
+        // تا reconnect سریع باشد.
         var engineMode = false
         if (server.protocol in ENGINE_PROTOCOLS) {
             engineMode = true
             engineActive = true
-            fun startEngine(proto: String): Int? = when (proto) {
-                "tor" -> TorEngine.start(this, 90_000)
-                "psiphon" -> PsiphonEngine.start(this, 120_000)
-                "aether" -> AetherEngine.start(this, 75_000)
-                else -> AnyTlsEngine.start(this, server.rawLink)
-            }
-            var started = runCatching { startEngine(server.protocol) }.getOrNull()
-            if (started == null) {
-                FreeEngine.stopAll()
-                for (alt in listOf("aether", "psiphon", "tor")) {
-                    if (alt == server.protocol) continue
-                    started = runCatching { startEngine(alt) }.getOrNull()
-                    if (started != null) break
-                    FreeEngine.stopAll()
-                }
-            }
-            if (started == null) throw ConnectFail(
-                "موتور ${server.protocol.uppercase()} روی این شبکه بالا نیامد",
-                "مسیر این موتور از این اپراتور بسته است — خانهٔ دیگری را امتحان کن",
+            val port = runEngineLadder(server.protocol, server.rawLink)
+            socksPort = port ?: throw ConnectFail(
+                "هیچ مسیر واقعی روی این شبکه بالا نیامد",
+                "نردبان کامل امتحان شد — خانهٔ دیگری را انتخاب کن یا اپراتور را عوض کن",
             )
-            socksPort = started
+        } else {
+            // نشست موتوردار قبلی (اگر بود) خاموش شود — xray جایگزین می‌شود
+            engineActive = false
+            FreeEngine.stopAll()
         }
         val tether = AppPrefs.tetherOn(this) && !proxyOnly
         val confFile = File(filesDir, "xray.json")
@@ -368,31 +465,13 @@ class MianboorVpnService : VpnService() {
         // اگر هسته بالا آمد ولی ترافیک واقعی از تونل رد نشد، یک بار با کانفیگ حداقلی
         // دوباره راه می‌افتد؛ باز هم رد شد → خطای صادقانه به‌جای «وصلِ دروغین».
         // (فقط حالت عادی — حالت پروکسی تلگرام قرارداد خودش را دارد)
-        // v2.14.0: موتورهای مستقل هم همین قرارداد را دارند — ترافیک واقعی باید رد شود.
+        // v2.16.0: موتورهای مستقل قبل از رسیدن به این نقطه در نردبان خودشان
+        // تأیید واقعی ترافیک گرفته‌اند — اینجا فقط نگهبانِ probe تکی است.
         if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
             if (engineMode) {
-                // v2.15.0 — موتور بالا آمد ولی ترافیک واقعی رد شد: موتورهای واقعی
-                // بعدی بی‌سروصدا امتحان می‌شوند؛ هیچ‌وقت «وصلِ بی‌ترافیک» قابلی نمی‌شود.
-                var recovered = false
-                for (alt in listOf("aether", "psiphon", "tor")) {
-                    if (alt == server.protocol) continue
-                    FreeEngine.stopAll()
-                    val altPort = when (alt) {
-                        "aether" -> runCatching { AetherEngine.start(this, 75_000) }.getOrNull()
-                        "psiphon" -> runCatching { PsiphonEngine.start(this, 120_000) }.getOrNull()
-                        else -> runCatching { TorEngine.start(this, 90_000) }.getOrNull()
-                    }
-                    if (altPort != null &&
-                        RealPing.probeThroughSocks(altPort, timeoutMs = 6500) != null
-                    ) {
-                        socksPort = altPort
-                        recovered = true
-                        break
-                    }
-                }
-                if (!recovered) throw ConnectFail(
+                throw ConnectFail(
                     "تونل بالا آمد ولی ترافیک رد نشد",
-                    "موتور ${server.protocol.uppercase()} روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
+                    "موتور روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
                 )
             } else {
                 val healed = bootCore(minimal = true) &&

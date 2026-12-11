@@ -11,128 +11,182 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * ── موتورهای واقعی بخش اینترنت رایگان (v2.14.0) — پورت از پروژهٔ مرجع ──
+ * ── موتورهای واقعی بخش اینترنت رایگان (v2.16.0 — بازسازی بر اساس معماری مرجع) ──
  *
- * تا حالا فقط هستهٔ Xray در اپ بود و خانه‌های گرید فقط «خانوادهٔ کانفیگ»
- * می‌گرفتند. حالا سه موتور مستقل واقعی، همان‌طور که در مرجع کار می‌کنند،
- * داخل اپ اجرا می‌شوند و ترافیک واقعی جابه‌جا می‌کنند:
+ * معماری همان قرارداد همیشگی است: «یک مالک TUN، چند مسیر حمل». هر موتور فقط
+ * یک سوکس۵ لوکال روی loopback بالا می‌آورد؛ بقیهٔ مسیر اپ (TUN + hev +
+ * شمارنده‌ها) بدون تغییر به همان سوکس پل می‌زند.
  *
- *   Tor     → libtor.so + libobfs4proxy.so (هر دو «فایل اجرایی» هستند،
- *             نه کتابخانه؛ useLegacyPackaging باید روشن باشد تا استخراج شوند).
- *             برج‌های داخلی: مستقیم → Meek (CDN77) → Snowflake → obfs4.
- *             سوکس: 1828.
+ *   Aether  → libaether.so — موتور واقعی مرجع: MASQUE روی HTTP/3 و HTTP/2
+ *             (با فرگمنت ClientHello)، وایرگارد، گول (وایرگارد در وایرگارد)
+ *             و تور (arti جاسازی‌شده با پل‌های داخلی و PT خارجی).
+ *             هویت در filesDir/aether/<پله> ماندگار است — ثبت‌نام فقط یک بار
+ *             انجام می‌شود و اتصال‌های بعدی با lastconn سریع برمی‌گردند.
+ *             سوکس: ۱۸۳۰.
  *
- *   Psiphon → psiphon.aar رسمی (psiphon-tunnel-core) در حالت پروکسی؛
- *             سوکس: 1827. خودش لیست سرورها را از صرافی خودش می‌گیرد —
- *             هیچ کانفیگی لازم ندارد.
+ *   Tor     → libtor.so + libobfs4proxy.so (هر دو «فایل اجرایی» هستند؛
+ *             useLegacyPackaging باید روشن باشد). برج‌ها: Meek (CDN77) →
+ *             Snowflake (لبه‌های تازهٔ CDN77/datapacket) → obfs4. سوکس: ۱۸۲۸.
  *
- *   Foxy    → sidecar اجرایی anytls (libanytls.so) — همان نقشی که libxray
- *             برای vless دارد؛ نودها به‌شکل anytls:// از استخر می‌آیند.
- *             سوکس: 1826.
+ *   Psiphon → psiphon.aar رسمی (psiphon-tunnel-core) در حالت پروکسی؛ لیست
+ *             سرورها داخل اپ است (assets/server_entries.txt). سوکس: ۱۸۲۷.
  *
- *   Masque  → موتور Aether (libaether.so) — همان موتور اصلی مرجع؛ MASQUE واقعی
- *             روی HTTP/3 با اسکن خودکار گیت‌وی و استتار ترافیک. برج‌ها:
- *             H3+firewall → H3+aggressive → H2+fragment. سوکس: 1830.
+ *   Foxy    → sidecar اجرایی anytls (libanytls.so) — نودها به‌شکل anytls://
+ *             از استخر می‌آیند. سوکس: ۱۸۲۶.
  *
- * قرارداد همهٔ موتورها یکی است: start(ctx) → پورت سوکس لوکال (اگر بالا
- * آمد) یا null؛ stop(). بقیهٔ مسیر اپ (TUN + hev + شمارنده‌ها) هیچ
- * چیزِ جدیدی نمی‌خواهد — hev به همان سوکس پل می‌زند.
+ * قرارداد همهٔ موتورها یکی است: start(ctx, budgetMs) → پورت سوکس لوکال (اگر
+ * listener بال آمد) یا null. «listener بالا» ≠ «وصل» — تأیید واقعی ترافیک
+ * (RealPing.waitRealTraffic) بر عهدهٔ نردبان سرویس است، نه موتور.
+ *
+ * درس v2.16.0: stdin همهٔ فرایندهای اجرایی از /dev/null ریدایرکت می‌شود —
+ * اگر موتوری در مسیر راه‌اندازی از ورودی استاندارد سؤالی بپرسد، بدون این
+ * ریدایرکت برای همیشه روی همان خواندن قفل می‌شود و «کانکتینگ بی‌پایان» می‌سازد.
  */
 object FreeEngine {
-
-    private const val TAG = "FreeEngine"
 
     const val TOR_SOCKS_PORT = 1828
     const val PSIPHON_SOCKS_PORT = 1827
     const val ANYTLS_SOCKS_PORT = 1826
     const val AETHER_SOCKS_PORT = 1830
 
-    enum class Kind { TOR, PSIPHON, ANYTLS, AETHER }
-
-    fun socksPort(kind: Kind): Int = when (kind) {
-        Kind.TOR -> TOR_SOCKS_PORT
-        Kind.PSIPHON -> PSIPHON_SOCKS_PORT
-        Kind.ANYTLS -> ANYTLS_SOCKS_PORT
-        Kind.AETHER -> AETHER_SOCKS_PORT
-    }
-
-    @Volatile private var stopRequested = false
-
     /** نشست موتوردار فعلی زنده است؟ — برای حلقهٔ پایش سرویس. */
     fun anyAlive(): Boolean =
         TorEngine.isRunning || PsiphonEngine.isRunning || AnyTlsEngine.isRunning || AetherEngine.isRunning
 
     fun stopAll() {
-        stopRequested = true
         TorEngine.stop()
         PsiphonEngine.stop()
         AnyTlsEngine.stop()
         AetherEngine.stop()
     }
-
-    // ── بوت‌استرپ سوکس (برای ثبت‌نام Warp وقتی API فیلتر است) ────────
-
-    /**
-     * ترتیبِ مرجع: اول تونل استخر (شارد) بالا می‌آید، بعد ثبت‌نام Warp از دل
-     * سوکسِ همان تونل انجام می‌شود و هویت تازه روی دیسک می‌نشیند.
-     * @return هویت تازه یا null (هیچ کاندیدی جواب نداد).
-     */
-    fun bootstrapRegister(ctx: Context, timeoutMs: Long = 60_000): WarpIdentity.Identity? {
-        // v2.15.0: پس از هر stopAll این پرچم true می‌ماند و ثبت‌نام برای همیشه
-        // بی‌اثر می‌شد — با شروع هر بوت‌استرپ تازه، پرچم ریست می‌شود.
-        stopRequested = false
-        if (stopRequested) return null
-        val links = runCatching { FreeNet.poolLinks(ctx) }.getOrDefault(emptyList())
-        if (links.isEmpty()) return null
-        val deadLine = System.currentTimeMillis() + timeoutMs
-        for (link in links.shuffled().take(12)) {
-            if (stopRequested || System.currentTimeMillis() > deadLine) break
-            val remain = (deadLine - System.currentTimeMillis()).coerceIn(4_000, 15_000)
-            val port = runCatching {
-                TempXraySocks.start(ctx, link, WarpIdentity.BOOTSTRAP_SOCKS_PORT, remain)
-            }.getOrNull() ?: continue
-            try {
-                WarpIdentity.register(ctx, port)?.let { return it }
-            } finally {
-                runCatching { TempXraySocks.stop() }
-            }
-        }
-        return null
-    }
 }
 
 /**
- * هستهٔ Xray موقت با سوکسِ روی پورت مشخص — فقط برای بوت‌استرپ و تست.
- * کانفیگ حداقلی: outbound خام کاندید + inbound سوکس لوکال.
+ * ریدایرکت ورودی استاندارد فرایند از /dev/null.
+ * موتورهایی که در مسیر راه‌اندازی سؤال می‌پرسند (انتخاب بین چند گزینه) با
+ * EOF بلافاصله به انتخاب پیش‌فرض می‌روند؛ با pipe بازِ بدون داده برای همیشه
+ * قفل می‌کنند — همان باگ «فقط می‌چرخد».
  */
-object TempXraySocks {
+private fun nullStdin() = ProcessBuilder.Redirect.from(File("/dev/null"))
+
+// ── موتور واقعی Aether — یک هسته، چند مسیر حمل (v2.16.0) ────────────
+
+/**
+ * هر Mode یک «پله» از نردبان واقعی است — دقیقاً همان‌طور که مرجع روی شبکه‌های
+ * متخاصم بالا می‌آید: اول MASQUE روی H3 با استتار، بعد استتار سنگین‌تر، بعد
+ * H2+فرگمنت (راه نجات وقتی UDP کامل بسته است)، بعد وایرگارد، بعد گول، و در
+ * آخر تورِ داخل همان هسته با پل‌های داخلی.
+ */
+object AetherEngine {
+
+    private const val TAG = "AetherEngine"
+
+    enum class Mode(val key: String, val flags: List<String>, val budgetMs: Long) {
+        MASQUE_H3_FIREWALL(
+            "masque-h3-fw",
+            listOf("--masque", "-4", "--scan", "turbo", "--noize", "firewall", "--quick-reconnect"),
+            75_000,
+        ),
+        MASQUE_H3_AGGRESSIVE(
+            "masque-h3-ag",
+            listOf("--masque", "-4", "--scan", "turbo", "--noize", "aggressive", "--quick-reconnect"),
+            75_000,
+        ),
+        MASQUE_H3_GFW(
+            "masque-h3-gfw",
+            listOf("--masque", "-4", "--scan", "turbo", "--noize", "gfw", "--quick-reconnect"),
+            75_000,
+        ),
+        MASQUE_H2_FIREWALL(
+            "masque-h2-fw",
+            listOf("--h2", "--fragment", "-4", "--scan", "turbo", "--noize", "firewall"),
+            75_000,
+        ),
+        MASQUE_H2_GFW(
+            "masque-h2-gfw",
+            listOf("--h2", "--fragment", "-4", "--scan", "turbo", "--noize", "gfw"),
+            75_000,
+        ),
+        WG(
+            "wg",
+            listOf("--protocol", "wg", "-4", "--scan", "turbo", "--noize", "firewall", "--quick-reconnect"),
+            75_000,
+        ),
+        GOOL(
+            "gool",
+            listOf("--gool", "-4", "--scan", "turbo", "--quick-reconnect"),
+            90_000,
+        ),
+        TOR(
+            "tor",
+            listOf("--tor-only"),
+            120_000,
+        ),
+    }
 
     private var proc: Process? = null
-    private var port = 0
 
-    fun start(ctx: Context, link: String, socksPort: Int, waitMs: Long): Int? {
+    /**
+     * پله را بالا می‌آورد و پورت سوکس لوکال را برمی‌گرداند (اگر listener
+     * bind شد) یا null. تأیید ترافیک واقعی با RealPing.waitRealTraffic در
+     * نردبان سرویس انجام می‌شود — اینجا فقط «listener بالا آمد» جواب است.
+     */
+    fun start(ctx: Context, mode: Mode, timeoutMs: Long = mode.budgetMs): Int? {
         stop()
-        val parsed = XrayConfigBuilder.parseLink(link, "", "xx") ?: return null
-        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
-        if (!bin.exists()) return null
-        val dir = File(ctx.filesDir, "tmpx").apply { mkdirs() }
-        val conf = File(dir, "tmp.json")
-        conf.writeText(buildMinimalJson(parsed, socksPort))
-        val log = File(dir, "tmp.log")
-        val p = try {
-            ProcessBuilder(bin.absolutePath, "run", "-c", conf.absolutePath)
+        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libaether.so")
+        if (!bin.exists()) {
+            Log.e(TAG, "libaether.so missing")
+            return null
+        }
+        // هویت + lastconn در همین دایرکتوری ماندگار می‌شوند: ثبت‌نام هویت فقط
+        // یک بار انجام می‌شود و اتصال بعدی روی همین شبکه با quick-reconnect
+        // در چند ثانیه برمی‌گردد.
+        val dir = File(ctx.filesDir, "aether/${mode.key}").apply { mkdirs() }
+        val p: Process = try {
+            val args = mutableListOf(
+                bin.absolutePath,
+                "--bind", "127.0.0.1:${FreeEngine.AETHER_SOCKS_PORT}",
+            )
+            // تورِ داخل همان هسته: پل‌های داخلی مرجع (obfs4/snowflake/webtunnel
+            // تازه) + PT خارجی — arti پلاگین‌های حمل را از این دایرکتوری
+            // پیدا می‌کند؛ obfs4proxy همان libobfs4proxy.so است که با نام
+            // استانداردش کپی شده تا discovery آن را ببیند.
+            if (mode == Mode.TOR) {
+                val pt = File(dir, "pt").apply { mkdirs() }
+                val src = File(ctx.applicationInfo.nativeLibraryDir, "libobfs4proxy.so")
+                if (src.exists()) {
+                    val obfs = File(pt, "obfs4proxy")
+                    runCatching {
+                        if (!obfs.exists() || obfs.length() != src.length()) src.copyTo(obfs, overwrite = true)
+                        obfs.setExecutable(true)
+                    }
+                }
+            }
+            args.addAll(mode.flags)
+            val b = ProcessBuilder(args)
                 .redirectErrorStream(true)
-                .directory(dir)
-                .start()
+                .redirectInput(nullStdin())
+            b.directory(dir)
+            b.environment()["HOME"] = dir.absolutePath
+            if (mode == Mode.TOR) {
+                b.environment()["AETHER_TOR_DIR"] = File(dir, "state").apply { mkdirs() }.absolutePath
+                b.environment()["AETHER_TOR_PT_DIR"] = File(dir, "pt").absolutePath
+            }
+            b.start()
         } catch (t: Throwable) {
+            Log.e(TAG, "aether exec failed: ${t.message}")
             return null
         }
         proc = p
-        port = socksPort
         Thread {
             runCatching { p.inputStream.bufferedReader().forEachLine { } }
         }.apply { isDaemon = true }.start()
-        if (waitSocks(socksPort, waitMs)) return socksPort
+        // بودجهٔ listener: سهم کامل پله نیست — bind سوکس معمولاً زیر یک ثانیه
+        // است؛ ۲۰ ثانیه فرصتِ سخاوتمندانه‌ای برای همین کار است.
+        if (waitSocks(FreeEngine.AETHER_SOCKS_PORT, (timeoutMs / 3).coerceIn(15_000, 20_000))) {
+            return FreeEngine.AETHER_SOCKS_PORT
+        }
+        Log.e(TAG, "aether ${mode.key} listener never came up")
         stop()
         return null
     }
@@ -140,43 +194,21 @@ object TempXraySocks {
     fun stop() {
         runCatching { proc?.destroy() }
         proc = null
-        port = 0
     }
 
-    private fun buildMinimalJson(server: ParsedServer, socksPort: Int): String {
-        val proxy = JSONObject()
-            .put("tag", "proxy")
-            .put("protocol", server.protocol)
-            .put("settings", server.outbound.optJSONObject("settings") ?: JSONObject())
-        val stream = server.outbound.optJSONObject("streamSettings")
-        if (stream != null && server.protocol != "wireguard") proxy.put("streamSettings", stream)
-        val inbounds = JSONArray().put(
-            JSONObject()
-                .put("tag", "socks")
-                .put("port", socksPort)
-                .put("listen", "127.0.0.1")
-                .put("protocol", "socks")
-                .put("settings", JSONObject().put("udp", true).put("auth", "noauth"))
-        )
-        return JSONObject()
-            .put("log", JSONObject().put("loglevel", "warning"))
-            .put("inbounds", inbounds)
-            .put("outbounds", JSONArray().put(proxy))
-            .toString()
-    }
+    val isRunning: Boolean
+        get() = proc?.isAlive == true
 
     private fun waitSocks(port: Int, waitMs: Long): Boolean {
         val dead = System.currentTimeMillis() + waitMs
         while (System.currentTimeMillis() < dead) {
             if (proc?.isAlive != true) return false
             try {
-                Socket().use { s ->
-                    s.connect(InetSocketAddress("127.0.0.1", port), 500)
-                    return true
-                }
+                Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 500) }
+                return true
             } catch (_: Throwable) {
             }
-            Thread.sleep(250)
+            Thread.sleep(300)
         }
         return false
     }
@@ -190,25 +222,31 @@ object TorEngine {
     private var proc: Process? = null
     private var started = false
 
-    /** برج‌های داخلی — مستقیم، بعد Meek (CDN77)، بعد Snowflake، بعد obfs4. */
+    /**
+     * برج‌ها — لبه‌های تازه (منبع: فهرست پل مرجع): اول Meek روی CDN77،
+     * بعد Snowflake با لبه‌های تازهٔ CDN77/datapacket، بعد obfs4 با
+     * اثرانگشت‌های تازه. مستقیم بی‌پل در ایران جواب نمی‌دهد؛ دنبال نمی‌شود.
+     */
     enum class Rung(val mode: String, val bridges: List<String>) {
-        DIRECT("direct", emptyList()),
         MEEK("meek", listOf(
             "meek_lite 192.0.2.20:80 url=https://1603026938.rsc.cdn77.org front=www.phpmyadmin.net utls=HelloRandomizedALPN",
         )),
         SNOWFLAKE("snowflake", listOf(
-            "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 " +
-                "url=https://1098762253.rsc.cdn77.org/ front=www.cdn77.com " +
-                "ice=stun:stun.antisip.com:3478,stun:stun.epygi.com:3478," +
-                "stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478," +
-                "stun:stun.mixvoip.com:3478,stun:stun.nextcloud.com:3478," +
-                "stun:stun.bethesda.net:3478,stun:stun.nextcloud.com:443," +
-                "stun:stun.sipgate.net:3478,stun:stun.sipgate.net:10000," +
-                "stun:stun.sonetel.com:3478,stun:stun.voipia.net:3478 " +
-                "utls-imitate=hellorandomizedalpn",
+            "snowflake 192.0.2.3:80 2B280B23E1107BB62ABFC40DDCC8824814F80A72 fingerprint=2B280B23E1107BB62ABFC40DDCC8824814F80A72 " +
+                "url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com " +
+                "ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478," +
+                "stun:stun.mixvoip.com:3478,stun:stun.nextcloud.com:443,stun:stun.sipgate.net:3478," +
+                "stun:stun.sonetel.com:3478,stun:stun.voipia.net:3478 utls-imitate=hellorandomizedalpn",
+            "snowflake 192.0.2.4:80 8838024498816A039FCBBAB14E6F40A0843051FA fingerprint=8838024498816A039FCBBAB14E6F40A0843051FA " +
+                "url=https://1098762253.rsc.cdn77.org/ fronts=app.datapacket.com,www.datapacket.com " +
+                "ice=stun:stun.epygi.com:3478,stun:stun.uls.co.za:3478,stun:stun.voipgate.com:3478," +
+                "stun:stun.mixvoip.com:3478,stun:stun.nextcloud.com:443,stun:stun.sipgate.net:3478," +
+                "stun:stun.sonetel.com:3478,stun:stun.voipia.net:3478 utls-imitate=hellorandomizedalpn",
         )),
         OBFS4("obfs4", listOf(
-            "obfs4 212.83.43.95:443 BFE712113A72899AD685764B211FACD30FF52C31 cert=ayq0XzCwhpdysn5o0EyDUbmSOx3X/oTEbzDMvczHOdBJKlvIdHHLJGkZARtT4dcBFArPPg iat-mode=1",
+            "obfs4 209.148.46.65:443 74FAD13168806246602538555B5521A0383A1875 cert=ssH+9rP8dG2NLDN2XuFw63hIO/9MNNinLmxQDpVa+7kTOa9/m+tGWT1SmSYpQ9uTBGa6Hw iat-mode=0",
+            "obfs4 45.145.95.6:27015 C5B7CD6946FF10C5B3E89691A7D3F2C122D2117C cert=TD7PbUO0/0k6xYHMPW3vJxICfkMZNdkRrb63Zhl5j9dW3iRGiCx0A7mPhe5T2EDzQ35+Zw iat-mode=0",
+            "obfs4 51.222.13.177:80 5EDAC3B810E12B01F6FD8050D2FD3E277B289A08 cert=2uplIpLQ0q9+0qMFrK5pkaYRDOe460LL9WHBvatgkuRr/SL31wBOEupaMMJ6koRE6Ld0ew iat-mode=0",
             "obfs4 212.83.43.74:443 39562501228A4D5E27FCA4C0C81A01EE23AE3EE4 cert=PBwr+S8JTVZo6MPdHnkTwXJPILWADLqfMGoVvhZClMq/Urndyd42BwX9YFJHZnBB3H0XCw iat-mode=1",
         )),
     }
@@ -234,6 +272,21 @@ object TorEngine {
         return null
     }
 
+    /**
+     * v2.16.0 — فقط یک برج را با بودجهٔ مشخص بالا می‌آورد. نردبان سرویس هر برج
+     * را جداگانه صدا می‌زند تا «هندشیک ≠ وصل» برای هر برج مستقل اجرا شود، نه
+     * اینکه همهٔ برج‌ها پشت هم بدون تأیید ترافیک چرخیده باشند.
+     */
+    fun startRung(ctx: Context, rung: Rung, budgetMs: Long): Int? {
+        val native = ctx.applicationInfo.nativeLibraryDir
+        val torBin = File(native, "libtor.so")
+        val ptBin = File(native, "libobfs4proxy.so")
+        if (!torBin.exists()) return null
+        val dataDir = File(ctx.filesDir, "tor").apply { mkdirs() }
+        started = true
+        return tryTorRung(ctx, torBin, ptBin, dataDir, rung, budgetMs)
+    }
+
     private fun tryTorRung(ctx: Context, torBin: File, ptBin: File, dataDir: File, rung: Rung, budget: Long): Int? {
         val rungDir = File(dataDir, rung.mode).apply { mkdirs() }
         val torrc = File(rungDir, "torrc")
@@ -257,7 +310,6 @@ object TorEngine {
             )
             appendLine("KeepalivePeriod 30")
             appendLine("ClientUseIPv4 1")
-            appendLine("ClientUseIPv6 1")
             if (rung.bridges.isNotEmpty()) {
                 appendLine("UseBridges 1")
                 appendLine("ClientTransportPlugin meek_lite,snowflake,obfs4 exec $ptPath")
@@ -267,6 +319,7 @@ object TorEngine {
         val p: Process = try {
             val b = ProcessBuilder(torBin.absolutePath, "-f", torrc.absolutePath)
                 .redirectErrorStream(true)
+                .redirectInput(nullStdin())
             b.directory(rungDir)
             b.environment()["HOME"] = rungDir.absolutePath
             b.start()
@@ -435,7 +488,7 @@ object AnyTlsEngine {
         return Node(hp[0], port, password, sni, insecure)
     }
 
-    /** لینک anytls:// از استخر → سوکس لوکال 1826. */
+    /** لینک anytls:// از استخر → سوکس لوکال ۱۸۲۶. */
     fun start(ctx: Context, nodeLink: String, timeoutMs: Long = 15_000): Int? {
         stop()
         val bin = File(ctx.applicationInfo.nativeLibraryDir, "libanytls.so")
@@ -467,6 +520,7 @@ object AnyTlsEngine {
         val p = try {
             val b = ProcessBuilder(bin.absolutePath, "-c", conf.absolutePath)
                 .redirectErrorStream(true)
+                .redirectInput(nullStdin())
             b.directory(dir)
             b.environment()["HOME"] = ctx.filesDir.absolutePath
             b.start()
@@ -501,103 +555,6 @@ object AnyTlsEngine {
             } catch (_: Throwable) {
             }
             Thread.sleep(300)
-        }
-        return false
-    }
-}
-
-// ── موتور واقعی Masque (Aether — MASQUE روی HTTP/3 با اسکن گیت‌وی) ──
-
-/**
- * همان موتور اصلیِ مرجع — باینری از پیش‌ساختهٔ رسمی اندروید (ARM64، NDK r26d).
- * هیچ کانفیگی لازم ندارد: خودش شبکهٔ گیت‌وی را اسکن می‌کند، مسیر زنده را
- * پیدا می‌کند، تونل MASQUE واقعی می‌زند و سوکس لوکال می‌دهد. استتار ترافیک
- * (--noize) برج اول روی شبکه‌های فایروالدار است؛ برج‌های بعدی جایگزین‌اند.
- */
-object AetherEngine {
-
-    private const val TAG = "AetherEngine"
-    private var proc: Process? = null
-    private var started = false
-
-    /** برج‌ها — به‌ترتیب: استتار فایروالدار روی H3، استتار تهاجمی، H2+فرگمنت. */
-    enum class Rung(val flags: List<String>) {
-        H3_FIREWALL(listOf(
-            "--masque", "-4", "--scan", "turbo", "--noize", "firewall", "--quick-reconnect",
-        )),
-        H3_AGGRESSIVE(listOf(
-            "--masque", "-4", "--scan", "turbo", "--noize", "aggressive", "--quick-reconnect",
-        )),
-        H2_FRAGMENT(listOf(
-            "--masque", "-4", "--h2", "--fragment", "--scan", "turbo", "--noize", "firewall",
-        )),
-    }
-
-    fun start(ctx: Context, timeoutMs: Long = 90_000): Int? {
-        stop()
-        val native = ctx.applicationInfo.nativeLibraryDir
-        val bin = File(native, "libaether.so")
-        if (!bin.exists()) {
-            Log.e(TAG, "libaether.so missing")
-            return null
-        }
-        val dataDir = File(ctx.filesDir, "masque").apply { mkdirs() }
-        val dead = System.currentTimeMillis() + timeoutMs
-        started = true
-        for (rung in Rung.values()) {
-            if (!started || System.currentTimeMillis() > dead) break
-            val rc = tryAetherRung(ctx, bin, dataDir, rung, dead - System.currentTimeMillis())
-            if (rc != null) return rc
-        }
-        stop()
-        return null
-    }
-
-    private fun tryAetherRung(ctx: Context, bin: File, dataDir: File, rung: Rung, budget: Long): Int? {
-        val rungDir = File(dataDir, rung.name.lowercase()).apply { mkdirs() }
-        val p: Process = try {
-            val b = ProcessBuilder(
-                bin.absolutePath,
-                "--bind", "127.0.0.1:${FreeEngine.AETHER_SOCKS_PORT}",
-                *rung.flags.toTypedArray(),
-            ).redirectErrorStream(true)
-            b.directory(rungDir)
-            b.environment()["HOME"] = rungDir.absolutePath
-            b.start()
-        } catch (t: Throwable) {
-            Log.e(TAG, "aether exec failed: ${t.message}")
-            return null
-        }
-        proc = p
-        Thread {
-            runCatching { p.inputStream.bufferedReader().forEachLine { } }
-        }.apply { isDaemon = true }.start()
-        if (waitSocks(FreeEngine.AETHER_SOCKS_PORT, budget.coerceAtLeast(15_000))) {
-            return FreeEngine.AETHER_SOCKS_PORT
-        }
-        runCatching { p.destroy() }
-        return null
-    }
-
-    fun stop() {
-        started = false
-        runCatching { proc?.destroy() }
-        proc = null
-    }
-
-    val isRunning: Boolean
-        get() = proc?.isAlive == true
-
-    private fun waitSocks(port: Int, waitMs: Long): Boolean {
-        val dead = System.currentTimeMillis() + waitMs
-        while (System.currentTimeMillis() < dead) {
-            if (proc?.isAlive != true) return false
-            try {
-                Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 500) }
-                return true
-            } catch (_: Throwable) {
-            }
-            Thread.sleep(400)
         }
         return false
     }

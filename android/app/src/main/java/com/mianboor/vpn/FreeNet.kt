@@ -23,27 +23,22 @@ import org.json.JSONObject
  *      اگر هیچ سوری در دسترس نبود، همین بذرها کار را نگه می‌دارند — کانفیگ
  *      مرده = مرده، هیچ عدد دروغی اینجا نیست.
  *
- * ۲) تونل WireGuard واقعی به شبکهٔ Warp — هویت‌های ثبت‌شده داخل اپ تعبیه
- *    شده‌اند و با اندپوینت‌های مختلف جفت می‌شوند (روی هر شبکهٔ اپراتوری فقط
- *    اندپوینت‌هایی زنده‌اند که UDPشان رد می‌شود؛ تست واقعی تکلیف را روشن
- *    می‌کند).
+ * ۲) خانه‌های موتوردار — موتور واقعی بدون هیچ کانفیگی:
+ *      masque    → موتور مرجع (libaether.so): MASQUE واقعی روی HTTP/3 با
+ *                  استتار ترافیک و اسکن گیت‌وی؛ نردبان پله‌ها در سرویس
+ *      wireguard → وایرگارد واقعی (اسکن اندپوینت + هندشیک + تأیید داده داخل هسته)
+ *      wow       → گول واقعی: وایرگارد در وایرگارد
+ *      lantern   → مسیر ضد-DPI واقعی: MASQUE روی H2 با فرگمنت ClientHello —
+ *                  حتی وقتی UDP کامل بسته است کار می‌کند
+ *      psiphon   → هستهٔ سایفون (لیست سرورش داخل اپ است) + پشتیبان خانوادهٔ CDN
+ *      tor       → تورِ هسته با پل‌های داخلی + sidecar با برج‌های تازه
+ *      foxy      → نودهای anytls واقعی از استخر + مسیرهای بدون TLS
+ *      shard     → چرخش روی کل استخر
  *
- * ۳) تونل WoW واقعی — وایرگاردِ تو‌در‌تو: تونل داخلی از دل یک تونل وایرگارد
- *    بیرونی (درهای جایگزین UDP) می‌گذرد؛ با sockopt.dialerProxy زنجیر می‌شود.
- *    اگر تونل تو‌در‌تو روی دستگاه بالا نیامد، همان خانه روی درهای جایگزینِ
- *    مستقیم می‌افتد تا هیچ‌وقت خالی نماند.
- *
- * ۴) خانه‌های گرید → هر کدام یک «خانوادهٔ واقعی» از استخر:
- *      masque   → موتور واقعی MASQUE (Aether) + پشتیبان xhttp/Reality
- *      wireguard → تونل وایرگارد واقعی (پورت استاندارد 2408)
- *      wow      → وایرگارد تو‌در‌تو + درهای جایگزین UDP
- *      lantern  → وب‌سوکت روی TLS پشت CDN
- *      psiphon  → موتور واقعی Psiphon + پشتیبان خانوادهٔ CDN (grpc/httpupgrade/h2)
- *      tor      → موتور واقعی Tor با برج‌های داخلی + پشتیبان ضد-DPI
- *      foxy     → نودهای anytls واقعی + مسیرهای بدون TLS (plain)
- *      shard    → چرخش روی کل استخر
- *    اگر یک خانواده در استخر فعلی کم باشد، خانه روی مسیر گسترده‌تر همان
- *    خانواده می‌افتد (fallback) تا هیچ خانه‌ای هیچ‌وقت خالی نماند.
+ * ۳) استخر عمومی و خانواده‌ها → تست واقعی با همان RealPing خود اپ (هستهٔ
+ *    Xray موقت + درخواست HTTPS از داخل تونل) — کانفیگ مرد = مرده، بدون
+ *    عدد دروغین. اگر یک خانواده در استخر فعلی کم باشد، خانه روی مسیر
+ *    گسترده‌تر همان خانواده می‌افتد تا هیچ خانه‌ای خالی نماند.
  *
  * تست واقعی با همان RealPing خود اپ انجام می‌شود (هستهٔ Xray موقت +
  * درخواست HTTPS از داخل تونل) — کانفیگ مرد = مرده، بدون عدد دروغین.
@@ -102,159 +97,6 @@ object FreeNet {
         val protocol: String,  // vless | vmess | trojan | ss | wireguard
         val fm: Boolean,       // لینک ماسک fragment دارد (fm= یا fragment=)
     )
-
-    // ── تونل WireGuard (شبکهٔ Warp) ──────────────────────────────────
-    // کلید عمومی سرور Warp برای همهٔ هویت‌ها یکی است.
-    private const val WARP_PEER = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
-    private const val WARP_V4 = "172.16.0.2"
-
-    /**
-     * هویت‌های ثبت‌شدهٔ Warp (کلید خصوصی + آدرس v6 داخلی) — هر هویت با تونل
-     * واقعی تأیید شده است. چند هویت برای این است که اگر یکی موقتاً محدود شد،
-     * بقیه کار کنند.
-     */
-    private val WARP_IDENTITIES = listOf(
-        "qNte0DaN2Bka/3/Dk/eeECHBY4oOUH3Jx49QiV5kuUg=" to "2606:4700:110:8724:8e4d:c09d:b148:2caf",
-        "KGJ3SQXf/B0eOPZUQvqn24D3yu+MHjwh7hgEBMhL5mQ=" to "2606:4700:110:8d35:38c4:5050:5e66:4178",
-        "UO9fYCXk7V4wKTMBmhUQ1IsXSSd9h3RyWUAIFe4WpFA=" to "2606:4700:110:8793:3a4:d3e1:1bfe:2b1a",
-        "+H+7cS6a6QY87QaY8A9/+b1EWi6JlWiJRb3QLaglhU4=" to "2606:4700:110:867b:f9f8:22df:4d59:a890",
-        "KHU/qZSdWGTfxdwqKPuc/EGB0+5nrTdbHO9YcsHROVE=" to "2606:4700:110:84db:6fda:72e7:45c2:5955",
-        "cAFhyn4SpPu0HtBr6zKa8CEWCJ8HvqlLm19ocTSNG1g=" to "2606:4700:110:89c1:521d:3f82:3188:4055",
-        "qAN+xWsb3ahU6FIcLX04hAMxQKBv9nl2HpS5RKbS8m8=" to "2606:4700:110:8fc5:4f72:219f:a0d7:95cf",
-    )
-
-    // اندپوینت‌های خانوادهٔ Warp — لبه‌های واقعی و پرکاربرد روی اپراتورهای
-    // ایران (162.159.192/193/195 و 188.114.96/97) با پورت استاندارد و درهای
-    // جایگزین UDP؛ زنده‌بودنشان به شبکهٔ اپراتور بستگی دارد و تست واقعی
-    // تکلیفش را روشن می‌کند.
-    private val WG_ENDPOINTS_CLASSIC = listOf(
-        "162.159.192.1:2408",
-        "162.159.192.4:2408",
-        "162.159.193.1:2408",
-        "162.159.193.4:2408",
-        "188.114.96.1:2408",
-        "188.114.97.1:2408",
-    )
-    private val WG_ENDPOINTS_ALT = listOf(
-        "162.159.192.1:4500",
-        "162.159.192.4:4500",
-        "162.159.192.1:500",
-        "162.159.192.1:1701",
-        "162.159.192.1:8943",
-        "162.159.192.1:8886",
-        "188.114.97.1:4500",
-        "188.114.96.1:8943",
-    )
-    /** درهای بیرونی برای تونل تو‌در‌تو (WoW). */
-    private val WG_ENDPOINTS_OUTER = listOf(
-        "162.159.192.1:4500",
-        "162.159.192.1:500",
-        "162.159.192.1:1701",
-        "162.159.192.1:8943",
-        "162.159.192.1:8886",
-        "188.114.97.1:4500",
-    )
-
-    private const val MAX_WARP_CANDIDATES = 12
-
-    /** wg:// — لینک تونل وایرگارد؛ parseLink آن را می‌فهمد. */
-    private fun wgLink(pv: String, v6: String, endpoint: String, reserved: List<Int> = emptyList()): String {
-        val payload = JSONObject()
-            .put("pv", pv)
-            .put("v4", WARP_V4)
-            .put("v6", v6)
-        if (reserved.isNotEmpty()) {
-            payload.put("rs", org.json.JSONArray().also { a -> reserved.forEach { a.put(it) } })
-        }
-        val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
-            .encodeToString(payload.toString().toByteArray(Charsets.UTF_8))
-        return "wg://$b64@$endpoint#Warp"
-    }
-
-    /** wg2:// — لینک تونل تو‌در‌تو (WoW): دو جفت (هویت، اندپوینت) پشت هم. */
-    private fun wg2Link(iInner: Int, epInner: String, iOuter: Int, epOuter: String): String {
-        val b64 = java.util.Base64.getUrlEncoder().withoutPadding()
-        fun body(i: Int) = JSONObject()
-            .put("pv", WARP_IDENTITIES[i].first)
-            .put("v4", WARP_V4)
-            .put("v6", WARP_IDENTITIES[i].second)
-        val inner = b64.encodeToString(body(iInner).toString().toByteArray(Charsets.UTF_8))
-        val outer = b64.encodeToString(body(iOuter).toString().toByteArray(Charsets.UTF_8))
-        return "wg2://$inner@$epInner@$outer@$epOuter#WoW"
-    }
-
-    /**
-     * کاندیدهای تونل وایرگارد برای یک شبکه — v2.14.0: اولویت با هویتِ ثبت‌شدهٔ
-     * داخل اپ (reserved/client_id دارد و یکتاست). اگر هنوز هویتی ثبت نشده، همین
-     * لحظه ثبت‌نام می‌شود (مستقیم؛ روی اپراتور فیلتر، بعداً با بوت‌استرپ). اگر
-     * هیچ‌کدام نشد، هویت‌های پشتیبان داخل اپ آخرِ دُم می‌مانند.
-     *   "wireguard" → پورت استاندارد ۲۴۰۸
-     *   "wow"       → وایرگارد تو‌در‌تو + درهای جایگزین
-     */
-    fun warpCandidates(ctx: Context, variant: String): List<FreeNode> {
-        val out = ArrayList<FreeNode>()
-
-        // ۱) هویت واقعی ثبت‌شده/ثبت‌شدنی — یکتا، مال خود اپ، با reserved.
-        //    ثبت‌نام مستقیم؛ اگر API اپراتور مسموم بود، از دل تونل استخر
-        //    (همان ترتیب IdentityProvisioner مرجع) با بودجهٔ کوتاه.
-        val id = WarpIdentity.obtain(ctx, 0)
-            ?: runCatching { FreeEngine.bootstrapRegister(ctx, 25_000) }.getOrNull()
-        if (id != null) {
-            val eps = if (variant == "wireguard") WG_ENDPOINTS_CLASSIC else WG_ENDPOINTS_CLASSIC + WG_ENDPOINTS_ALT
-            for (ep in eps) {
-                if (out.size >= MAX_WARP_CANDIDATES) break
-                out += FreeNode(
-                    link = wgLink(id.priv, id.v6, ep, id.reserved),
-                    name = "Warp · $ep",
-                    country = "",
-                    protocol = "wireguard",
-                    fm = false,
-                )
-            }
-        }
-
-        // ۲) پشتیبان: هویت‌های داخل اپ (اگر ثبت‌نام موقتاً جواب نداد)
-        for (ep in WG_ENDPOINTS_CLASSIC) {
-            for (idv in WARP_IDENTITIES) {
-                if (out.size >= MAX_WARP_CANDIDATES) break
-                out += FreeNode(
-                    link = wgLink(idv.first, idv.second, ep),
-                    name = "Warp · $ep",
-                    country = "",
-                    protocol = "wireguard",
-                    fm = false,
-                )
-            }
-        }
-
-        if (variant == "wow") {
-            // ۳) تو‌در‌تو — با هویت واقعی اگر بود، وگرنه هویت‌های پشتیبان
-            for ((di, epOut) in WG_ENDPOINTS_OUTER.withIndex()) {
-                if (out.size >= MAX_WARP_CANDIDATES + 8) break
-                val inner = if (id != null) {
-                    wgLink(id.priv, id.v6, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size], id.reserved)
-                } else {
-                    val (pv, v6) = WARP_IDENTITIES[di % WARP_IDENTITIES.size]
-                    wgLink(pv, v6, WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size])
-                }
-                val (pvO, v6O) = WARP_IDENTITIES[(di + 1) % WARP_IDENTITIES.size]
-                val outerB64 = java.util.Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(
-                        JSONObject().put("pv", pvO).put("v4", WARP_V4).put("v6", v6O).toString()
-                            .toByteArray(Charsets.UTF_8)
-                    )
-                val innerB64 = inner.removePrefix("wg://").substringBefore('@')
-                out += FreeNode(
-                    link = "wg2://$innerB64@${WG_ENDPOINTS_CLASSIC[di % WG_ENDPOINTS_CLASSIC.size]}@$outerB64@$epOut#WoW",
-                    name = "WoW · $epOut",
-                    country = "",
-                    protocol = "wireguard",
-                    fm = false,
-                )
-            }
-        }
-        return out
-    }
 
     // ── استخر بذری (داخل اپ) ─────────────────────────────────────────
 
@@ -425,27 +267,29 @@ object FreeNet {
      * خروجی فقط برای همین بخش است؛ هیچ‌جای دیگر اپ لمس نمی‌شود.
      */
     fun candidates(ctx: Context, key: String): List<FreeNode> {
-        if (key == "wireguard" || key == "wow") return warpCandidates(ctx, key)
-        // v2.14.0: خانه‌های موتوردار — خودِ موتور واقعی، بدون هیچ کانفیگی:
-        //   psiphon → psiphon.aar (لیست سرورش داخل اپ است) + پشتیبان خانوادهٔ CDN
-        //   tor     → libtor.so با برج‌های داخلی + پشتیبان خانوادهٔ ضد-DPI
-        //   masque  → موتور Aether (libaether.so) با MASQUE واقعی روی HTTP/3
-        //             + پشتیبان خانوادهٔ xhttp/Reality
-        //   foxy    → نودهای anytls:// از استخر + پشتیبان خانوادهٔ بدون TLS
-        if (key == "psiphon" || key == "tor" || key == "masque") {
-            val marker = when (key) {
-                "psiphon" -> "psiphon://v1#Psiphon"
-                "masque" -> "aether://v1#Masque"
-                else -> "tor://v1#Tor"
+        // v2.16.0: همهٔ خانه‌های موتوردار — خودِ موتور واقعی، بدون هیچ کانفیگی:
+        //   wireguard → نردبان واقعی Warp (اسکن اندپوینت + هندشیک + تأیید داده در هسته)
+        //   wow       → گول واقعی: وایرگارد در وایرگارد با اسکن واقعی
+        //   lantern   → مسیر ضد-DPI واقعی: MASQUE روی H2 با فرگمنت (بدون نیاز به UDP)
+        //   masque    → MASQUE واقعی روی HTTP/3 با استتار و اسکن گیت‌وی
+        //   psiphon   → هستهٔ سایفون (لیست سرورش داخل اپ است)
+        //   tor       → تورِ هسته با پل‌های داخلی + sidecar با برج‌های تازه
+        //   foxy      → نودهای anytls:// از استخر + پشتیبان خانوادهٔ بدون TLS
+        // هر خانه اول موتور خودش، بعد ضمانت مشترک در سرویس (نردبان v2.16.0).
+        if (key == "wireguard" || key == "wow" || key == "lantern" ||
+            key == "psiphon" || key == "tor" || key == "masque"
+        ) {
+            val (marker, label) = when (key) {
+                "wireguard" -> "wgae://v1" to "WireGuard"
+                "wow" -> "gool://v1" to "WoW"
+                "lantern" -> "lan://v1" to "Lantern"
+                "psiphon" -> "psiphon://v1" to "Psiphon"
+                "tor" -> "tor://v1" to "Tor"
+                else -> "aether://v1" to "Masque"
             }
-            val engine = listOf(
-                FreeNode(marker, when (key) {
-                    "psiphon" -> "Psiphon"
-                    "masque" -> "Masque"
-                    else -> "Tor"
-                }, "", key, fm = false),
-            )
-            return engine + familyCandidates(ctx, key)
+            val engine = listOf(FreeNode("$marker#$label", label, "", key, fm = false))
+            // فقط foxy/psiphon/tor پشتیبان خانوادهٔ استخر دارند؛ بقیه موتور خالص‌اند
+            return if (key == "psiphon" || key == "tor") engine + familyCandidates(ctx, key) else engine
         }
         if (key == "foxy") {
             val anytls = runCatching { poolLinks(ctx).filter { it.startsWith("anytls://") } }.getOrDefault(emptyList())

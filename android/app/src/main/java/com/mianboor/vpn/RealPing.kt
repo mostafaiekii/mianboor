@@ -141,6 +141,30 @@ object RealPing {
         return null
     }
 
+    /**
+     * v2.16.0 — قرارداد «هندشیک ≠ وصل» برای موتورهای مستقل.
+     *
+     * موتورها (Aether/Psiphon/Tor) سوکس لوکال را خیلی زود bind می‌کنند، اما
+     * تونل واقعی ممکن است ۳۰ تا ۶۰ ثانیه بعد (اسکن + ثبت‌نام هویت + دست‌دادن)
+     * بیاید. یک probe تک‌باری همان‌کاری را می‌کند که نسخه‌های قبلی می‌کرد:
+     * موتور را قبل از رسیدن تونل «مرده» اعلام می‌کند. این حلقه تا ددلاینِ
+     * پله، هر ۱.۲ ثانیه یک درخواست واقعی می‌زند؛ اولین پاسخ زنده = برنده.
+     */
+    fun waitRealTraffic(port: Int, deadlineMs: Long, tickTimeoutMs: Int = 6_000): Long? {
+        val dead = System.currentTimeMillis() + deadlineMs
+        val urls = listOf(
+            "https://cp.cloudflare.com/generate_204",
+            "http://cp.cloudflare.com/generate_204",
+        )
+        while (System.currentTimeMillis() < dead) {
+            for (u in urls) {
+                httpThroughSocks(port, u, tickTimeoutMs)?.let { return it }
+            }
+            Thread.sleep(1_200)
+        }
+        return null
+    }
+
     private fun waitSocksUp(port: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

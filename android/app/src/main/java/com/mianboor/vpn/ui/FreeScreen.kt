@@ -119,16 +119,14 @@ private val FREE_ROW2 = listOf(
 private val FREE_TILES = FREE_ROW1 + FREE_ROW2
 private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 
-/** وایرگارد واقعی (تونل UDP) — خانه‌های وایرگارد و ووو. */
-private fun isWgTile(key: String) = key == "wireguard" || key == "wow"
-
 /**
- * v2.14.0 — خانه‌های موتوردار: Psiphon/Tor/Masque موتور مستقل خودشان را دارند و
- * Foxy هم وقتی نود anytls در استخر باشد با sidecar واقعی وصل می‌شود.
- * این خانه‌ها با هستهٔ Xray تست نمی‌شوند — مستقیم وصل می‌شوند.
- * v2.15.0: Masque هم موتوردار شد (همان موتور واقعی مرجع — MASQUE روی HTTP/3).
+ * v2.16.0 — همهٔ خانه‌های موتوردار: هر خانه یک نردبان واقعی مستقل دارد و
+ * با هستهٔ مرجع وصل می‌شود؛ با هستهٔ Xray تست نمی‌شوند — مستقیم وصل می‌شوند.
+ *   masque/wireguard/wow/lantern → هستهٔ مرجع (MASQUE H3/H2، وایرگارد، گول)
+ *   psiphon/tor                  → هستهٔ سایفون / تور با پل‌های تازه
+ *   foxy                         → نودهای anytls استخر + sidecar واقعی
  */
-private val ENGINE_TILES = setOf("psiphon", "tor", "foxy", "masque")
+private val ENGINE_TILES = setOf("psiphon", "tor", "foxy", "masque", "wireguard", "wow", "lantern")
 
 private fun linkKey(link: String): String = runCatching {
     MessageDigest.getInstance("SHA-1").digest(link.toByteArray(Charsets.UTF_8))
@@ -273,10 +271,10 @@ fun FreeScreen(
      * ۳) نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
      * ۴) وگرنه تست واقعی موج‌موجی؛ اولین زندهٔ هر موج همان لحظه اتصال
      * ۵) هیچ زنده‌ای؟ یک بار silent-fallback به استخر چرخشی (شارد)
-     * ۶) باز هم هیچ؟ v2.15.0 — موتور واقعی (زنجیرهٔ ضمانت): Aether (MASQUE
-     *    واقعی) و اگر خودش بالا نیاید سرویس بی‌سروصدا Psiphon/Tor را امتحان
-     *    می‌کند. یعنی هر خانهٔ گرید — حتی Lantern — تا وقتی یک مسیر واقعی
-     *    زنده باشد، واقعاً وصل می‌شود؛ نه نمادین.
+     * ۶) باز هم هیچ؟ موتور واقعی (زنجیرهٔ ضمانت): سرویس نردبان کامل پله‌های
+     *    واقعی را اجرا می‌کند — هر پله تا ددلاین خودش باید ترافیک واقعی رد
+     *    کند، وگرنه پلهٔ بعدی (سایفون، بعد مسیر ضد-DPI). یعنی هر خانهٔ گرید —
+     *    حتی Lantern — تا وقتی یک مسیر واقعی زنده باشد، واقعاً وصل می‌شود.
      * ۷) سقف زمانی سخت: بعد از آن یا وصلیم یا پیام صادقانه — هیچ‌وقت بی‌پایان
      *    نمی‌چرخد (همان باگ «فقط در حال کانکت می‌مونه»).
      */
@@ -297,22 +295,16 @@ fun FreeScreen(
             }
             val startedAt = System.currentTimeMillis()
             val key = cellKey
-            // v2.14.0: سقف کل برای خانه‌های موتوردار متفاوت است — ثبت‌نام سایفون
-            // تا ~۲ دقیقه فرصت دارد (EstablishTunnelTimeout خود موتور) و تور با
-            // برج‌ها می‌تواند تا ۹۰ ثانیه بگیرد؛ بقیهٔ خانه‌ها همان ۴۵ ثانیه.
-            val tileBudget = when {
-                key == "psiphon" -> 150_000L
-                key == "tor" -> 120_000L
-                else -> PIPELINE_DEADLINE_MS
-            }
-            val deadline = startedAt + tileBudget
-            // v2.14.0: استخر برای همهٔ خانه‌ها تازه می‌شود — بوت‌استرپ ثبت‌نام
-            // Warp و نودهای anytls هم از همین استخر خوراک می‌گیرند.
-            val wg = isWgTile(key)
+            // v2.16.0: سقف فقط برای موج‌های استخر (شارد/خانوادهٔ Foxy) است —
+            // خانه‌های موتوردار قبل از این نقطه وصل می‌شوند و نردبان واقعی خودشان
+            // را در سرویس اجرا می‌کنند؛ کاربر فقط «در حال اتصال…» می‌بیند.
+            val deadline = startedAt + PIPELINE_DEADLINE_MS
+            // استخر برای همهٔ خانه‌ها تازه می‌شود — نودهای anytls هم از همین
+            // استخر خوراک می‌گیرند.
             val fetched = withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
             var list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
-                stage = if (wg || fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
+                stage = if (fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
                 pipelineJob = null
                 return@launch
             }
@@ -327,6 +319,9 @@ fun FreeScreen(
                 r.node.link.startsWith("psiphon://") ||
                     r.node.link.startsWith("tor://") ||
                     r.node.link.startsWith("aether://") ||
+                    r.node.link.startsWith("wgae://") ||
+                    r.node.link.startsWith("gool://") ||
+                    r.node.link.startsWith("lan://") ||
                     r.node.link.startsWith("anytls://")
             }
             if (key in ENGINE_TILES && engineRow != null) {
@@ -347,10 +342,10 @@ fun FreeScreen(
                     return@launch
                 }
             }
-            // موج‌موجی — اولین زندهٔ هر موج کافی است؛ تایم‌اوت‌های کوتاه‌تر
-            // (v2.13.1) تا هر موج سریع قضاوت شود و بودجهٔ کل پایا بماند
-            val timeout = if (wg) 5_500 else 7_000
-            val waveSize = if (wg) 6 else 9
+            // موج‌موجی — اولین زندهٔ هر موج کافی است؛ تایم‌اوت کوتاه تا هر موج
+            // سریع قضاوت شود و بودجهٔ کل پایا بماند
+            val timeout = 7_000
+            val waveSize = 9
             val toTest = list.filter { it.delay == null }.ifEmpty { list }.take(FreeNet.TEST_LIMIT)
             /** فقط نتایجِ همین اجرا در انتخاب گره شمرده می‌شوند — کش‌های کهنه که ممکن
              *  است مرده باشند دیگر گرهٔ غلط وصل نمی‌کنند. */

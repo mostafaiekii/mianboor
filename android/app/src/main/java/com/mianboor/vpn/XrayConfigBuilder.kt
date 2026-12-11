@@ -64,6 +64,11 @@ object XrayConfigBuilder {
                 link.startsWith("psiphon://") -> parseEngine(link, name, country, "psiphon", FreeEngine.PSIPHON_SOCKS_PORT)
                 link.startsWith("anytls://") -> parseEngine(link, name, country, "anytls", FreeEngine.ANYTLS_SOCKS_PORT)
                 link.startsWith("aether://") -> parseEngine(link, name, country, "aether", FreeEngine.AETHER_SOCKS_PORT)
+                // v2.16.0: پله‌های واقعی وایرگارد / گول / لنترن — همه با همان هستهٔ
+                // مرجع اجرا می‌شوند؛ نردبان هر خانواده در MianboorVpnService ساخته می‌شود
+                link.startsWith("wgae://") -> parseEngine(link, name, country, "wgae", FreeEngine.AETHER_SOCKS_PORT)
+                link.startsWith("gool://") -> parseEngine(link, name, country, "gool", FreeEngine.AETHER_SOCKS_PORT)
+                link.startsWith("lan://") -> parseEngine(link, name, country, "lan", FreeEngine.AETHER_SOCKS_PORT)
                 else -> null
             }
         } catch (t: Throwable) {
