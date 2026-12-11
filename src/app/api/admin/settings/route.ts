@@ -10,19 +10,25 @@ import { isAdminReq } from "@/lib/admin-auth";
  *   (CI بعد از هر release این‌ها را ست می‌کند).
  * + emergencyLinks: کانفیگ‌های اضطراری (هر خط یک لینک) — استخرِ بخش اضطراری اپ.
  *
- * PUT /api/admin/settings  { payCard, payHolder, payNote, latestVersion?, latestCode?, latestUrl?, emergencyLinks? }
+ * PUT /api/admin/settings  { payCard, payHolder, payNote, latestVersion?, latestCode?, latestUrl?, emergencyLinks?,
+ *                            fcmProjectId?, fcmClientEmail?, fcmPrivateKey? }
  * GET  /api/admin/settings → خواندن مقادیر فعلی
+ *
+ * fcm* (v2.17): اعتبارنامهٔ Firebase برای پوش نوتیفیکیشن — فقط نوشتنی هستند؛
+ * GET هرگز کلید خصوصی را برنمی‌گرداند، فقط fcmConfigured می‌گوید.
  */
 const KEYS = ["pay_card", "pay_holder", "pay_note"] as const;
 const OTA_KEYS = ["latest_name", "latest_code", "latest_url"] as const;
+const FCM_KEYS = ["fcm_project_id", "fcm_client_email", "fcm_private_key"] as const;
 
 export async function GET(req: Request) {
   if (!(await isAdminReq(req))) {
     return NextResponse.json({ ok: false, error: "دسترسی غیرمجاز" }, { status: 401 });
   }
   await ensureDb();
-  const rows = await db.appSetting.findMany({ where: { key: { in: [...KEYS, ...OTA_KEYS, "emergency_links"] } } });
+  const rows = await db.appSetting.findMany({ where: { key: { in: [...KEYS, ...OTA_KEYS, "emergency_links", ...FCM_KEYS] } } });
   const get = (k: string) => rows.find((r) => r.key === k)?.value ?? "";
+  const fcmConfigured = Boolean(get("fcm_project_id") && get("fcm_client_email") && get("fcm_private_key"));
   return NextResponse.json({
     ok: true,
     payCard: get("pay_card"),
@@ -32,6 +38,7 @@ export async function GET(req: Request) {
     latestCode: Number(get("latest_code")) || 0,
     latestUrl: get("latest_url"),
     emergencyLinks: get("emergency_links"),
+    fcmConfigured,
   });
 }
 
@@ -43,6 +50,7 @@ export async function PUT(req: Request) {
     payCard?: string; payHolder?: string; payNote?: string;
     latestVersion?: string; latestCode?: number; latestUrl?: string;
     emergencyLinks?: string;
+    fcmProjectId?: string; fcmClientEmail?: string; fcmPrivateKey?: string;
   };
   try {
     body = await req.json();
@@ -69,6 +77,19 @@ export async function PUT(req: Request) {
       .join("\n")
       .slice(0, 20_000);
     await db.appSetting.upsert({ where: { key: "emergency_links" }, create: { key: "emergency_links", value: emg }, update: { value: emg } });
+  }
+
+  // v2.17 — اعتبارنامهٔ FCM (فقط وقتی ارسال شده باشند تا بقیهٔ PUTها پاکشان نکند؛
+  // مقدار خالی یعنی پاک‌کردن عمدی)
+  if (body.fcmProjectId !== undefined || body.fcmClientEmail !== undefined || body.fcmPrivateKey !== undefined) {
+    const fcmPairs: Array<[string, string]> = [
+      ["fcm_project_id", String(body.fcmProjectId ?? "").trim().slice(0, 120)],
+      ["fcm_client_email", String(body.fcmClientEmail ?? "").trim().slice(0, 200)],
+      ["fcm_private_key", String(body.fcmPrivateKey ?? "").slice(0, 4000)],
+    ];
+    for (const [key, value] of fcmPairs) {
+      await db.appSetting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    }
   }
 
   // اعلام نسخهٔ جدید (فقط وقتی فیلدها ارسال شده باشند — تا PUT پرداخت، نسخه را پاک نکند)

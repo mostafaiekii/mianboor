@@ -40,6 +40,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -65,6 +66,17 @@ fun fmtBytes(b: Long): String {
         return String.format(Locale.US, if (mb < 100.0) "%.1f MB" else "%.0f MB", mb)
     }
     return String.format(Locale.US, "%.2f GB", mb / 1024.0)
+}
+
+/** v2.17 — سرعت لحظه‌ای: 340 KB/s / 1.5 MB/s — از دلتای واقعی آمار تونل، هر ثانیه. */
+fun fmtSpeed(bps: Long): String {
+    if (bps < 0L) return "0 KB/s"
+    if (bps < 1024L) return "$bps B/s"
+    val kb = bps / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.0f KB/s", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format(Locale.US, if (mb < 100.0) "%.1f MB/s" else "%.0f MB/s", mb)
+    return String.format(Locale.US, "%.2f GB/s", mb / 1024.0)
 }
 
 @Composable
@@ -98,6 +110,13 @@ fun HomeScreen(
     onFavSelect: (String) -> Unit = {},
     // ── v2.9.8: اینترنت رایگان — کارت ورودی ──
     onOpenFree: () -> Unit = {},
+    // ── v2.17: نمودار سرعت زنده + حالت‌های سریع ──
+    downBps: Long = 0,
+    upBps: Long = 0,
+    histDown: List<Long> = emptyList(),
+    histUp: List<Long> = emptyList(),
+    profileMode: String = "normal",
+    onProfile: (String) -> Unit = {},
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
@@ -445,6 +464,40 @@ fun HomeScreen(
 
         // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
 
+        // ── v2.17: حالت‌های سریع — هر کدام تنظیم واقعی هسته را عوض می‌کند ──
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = 10.dp)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                "normal" to t.profileNormal,
+                "gaming" to t.profileGaming,
+                "streaming" to t.profileStreaming,
+                "download" to t.profileDownload,
+            ).forEach { (key, label) ->
+                val active = profileMode == key
+                Text(
+                    label,
+                    color = if (active) mb.ink else mb.dim,
+                    fontSize = 12.sp,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (active) mb.glow.copy(alpha = 0.16f) else mb.panel)
+                        .border(
+                            1.dp,
+                            if (active) mb.glow.copy(alpha = 0.55f) else mb.panelEdge,
+                            RoundedCornerShape(50),
+                        )
+                        .clickable { onProfile(key) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                )
+            }
+        }
+
         // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
         //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──
         if (favServers.isNotEmpty()) {
@@ -494,6 +547,9 @@ fun HomeScreen(
             UsageCard(t.upload, R.drawable.ic_arrow_up, if (on) upBytes else 0L, mb.up, Modifier.weight(1f))
         }
 
+        // ── v2.17: نمودار سرعت زنده — از دلتای واقعی آمار تونل (VpnState)، نه عدد تزئینی ──
+        if (on) SpeedChart(t.liveSpeed, histDown, histUp, downBps, upBps)
+
         // v2.1: نوار «آی‌پی مبدا» حذف شد — گرفتن IP و کش آن در MainActivity سر جایش است
         Spacer(Modifier.height(4.dp))
     }
@@ -513,6 +569,71 @@ private fun UsageCard(title: String, icon: Int, bytes: Long, tint: Color, modifi
                 fmtBytes(bytes), color = mb.ink, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 10.dp), maxLines = 1,
             )
+        }
+    }
+}
+
+/**
+ * v2.17 — نمودار سرعت زنده. داده از دلتای واقعی آمار تونل می‌آید (هر ثانیه یک نمونه
+ * در MainActivity) — نمودار فقط نمایش آن است، نه عدد تولیدی.
+ */
+@Composable
+private fun SpeedChart(title: String, histDown: List<Long>, histUp: List<Long>, downBps: Long, upBps: Long) {
+    val mb = LocalMb.current
+    PanelCard(Modifier.padding(top = 12.dp)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = mb.dim, fontSize = 13.sp)
+                Spacer(Modifier.weight(1f))
+                Text(
+                    "${fmtSpeed(downBps)} ↓   ${fmtSpeed(upBps)} ↑",
+                    color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+            }
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(72.dp)
+                    .padding(top = 12.dp),
+            ) {
+                val n = maxOf(histDown.size, histUp.size)
+                if (n >= 2) {
+                    val maxV = maxOf(
+                        (histDown.maxOrNull() ?: 0L),
+                        (histUp.maxOrNull() ?: 0L),
+                        1L,
+                    ).toFloat()
+                    fun pathOf(hist: List<Long>): Path {
+                        val p = Path()
+                        val step = size.width / (n - 1).coerceAtLeast(1)
+                        hist.forEachIndexed { i, v ->
+                            val x = i * step
+                            val y = size.height - (v.toFloat() / maxV) * size.height * 0.92f - 2f
+                            if (i == 0) p.moveTo(x, y) else p.lineTo(x, y)
+                        }
+                        return p
+                    }
+                    drawPath(
+                        pathOf(histDown),
+                        color = mb.glow,
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+                    )
+                    drawPath(
+                        pathOf(histUp),
+                        color = mb.up.copy(alpha = 0.85f),
+                        style = Stroke(width = 1.5f, cap = StrokeCap.Round),
+                    )
+                } else {
+                    // یک خط پایهٔ خنثی — هنوز نمونهٔ کافی نیامده
+                    drawLine(
+                        color = mb.panelEdge,
+                        start = Offset(0f, size.height - 2f),
+                        end = Offset(size.width, size.height - 2f),
+                        strokeWidth = 2f,
+                    )
+                }
+            }
         }
     }
 }

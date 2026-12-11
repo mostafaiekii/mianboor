@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -96,6 +97,7 @@ import com.mianboor.vpn.ui.FreeScreen
 import com.mianboor.vpn.ui.HomeScreen
 import com.mianboor.vpn.ui.InboxScreen
 import com.mianboor.vpn.ui.InstalledApp
+import com.mianboor.vpn.ui.IpCheckScreen
 import com.mianboor.vpn.ui.Lang
 import com.mianboor.vpn.ui.LocalMb
 import com.mianboor.vpn.ui.ReferralScreen
@@ -130,7 +132,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.security.MessageDigest
 
-enum class Screen { HOME, SERVERS, ACCOUNT, SETTINGS, SPLIT, INBOX, REFERRAL, SUPPORT, WALLET, PRIVACY, LOGIN, ADMIN, GUARDIAN, VERSION, EMERGENCY, FREE }
+enum class Screen { HOME, SERVERS, ACCOUNT, SETTINGS, SPLIT, INBOX, REFERRAL, SUPPORT, WALLET, PRIVACY, LOGIN, ADMIN, GUARDIAN, VERSION, EMERGENCY, FREE, IPCHECK }
 
 data class Entitlement(val plan: String, val expiresAt: Long)
 
@@ -147,6 +149,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v2.17 — پوش: مقداردهی FCM (اگر اعتبارنامه در build باشد) + پایش دوره‌ای سرور
+        // + مسلح‌کردن آلارم «اتصال خودکار در ساعت مشخص»
+        PushInit.init(this)
+        VpnTimer.rearm(this)
         handleRefDeepLink(intent)
         handleInstallResult(intent)
         if (intent?.getBooleanExtra("open_version", false) == true) {
@@ -353,6 +359,46 @@ private fun MbAppInner(
         )
     }
     var favorites by remember { mutableStateOf(AppPrefs.favorites(context)) }
+
+    // ── v2.17: حالت سریع + تایمر اتصال + نمودار سرعت زنده ──
+    var profileMode by remember { mutableStateOf(AppPrefs.profileMode(context)) }
+    var disconnectAfterMin by remember { mutableIntStateOf(AppPrefs.disconnectAfterMin(context)) }
+    var autoConnectAt by remember { mutableStateOf(AppPrefs.autoConnectAt(context)) }
+    val histDown = remember { mutableStateListOf<Long>() }
+    val histUp = remember { mutableStateListOf<Long>() }
+    var curDownBps by remember { mutableLongStateOf(0L) }
+    var curUpBps by remember { mutableLongStateOf(0L) }
+
+    // v2.17 — پشتیبان‌گیری/بازگردانی: SAF بدون مجوز ذخیره‌سازی؛ بعد از بازگردانی اپ
+    // با یک مکث کوتاه از نو اجرا می‌شود تا همهٔ state از prefs تازه خوانده شود.
+    fun uiToast(msg: String) {
+        runCatching { android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show() }
+    }
+    val exportBackup = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = BackupManager.export(context, uri)
+        uiToast(if (ok) t.backupOk else t.backupFailed)
+    }
+    val importBackup = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val ok = BackupManager.restore(context, uri)
+        uiToast(if (ok) t.backupRestored else t.backupFailed)
+        if (ok) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                runCatching {
+                    context.startActivity(
+                        Intent(context, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                    )
+                }
+                Runtime.getRuntime().exit(0)
+            }, 450)
+        }
+    }
 
     // ── v2.9.7: fragment / قفل اپ / اشتراک / تست تک‌سرور ──
     var fragmentOn by remember { mutableStateOf(AppPrefs.fragment(context)) }
@@ -1419,13 +1465,23 @@ private fun MbAppInner(
     LaunchedEffect(phase) {
         if (phase == Phase.CONNECTED) {
             lastRx = 0L; lastTx = 0L; tick = 0
+            histDown.clear(); histUp.clear()
+            curDownBps = 0L; curUpBps = 0L
             var pendingBytes = 0L
             var sessionBytes = 0L
             while (true) {
                 delay(1000)
                 val drx = (rxBytes - lastRx).coerceAtLeast(0L)
                 val dtx = (txBytes - lastTx).coerceAtLeast(0L)
+                // v2.17 — نمودار سرعت زنده: دلتای واقعی هر ثانیه (اولین تیک، کل نشست را
+                // نشان می‌دهد و گمراه‌کننده است — از تیک دوم نمونه‌گیری می‌شود)
                 if (lastRx > 0L || lastTx > 0L) {
+                    histDown.add(drx)
+                    histUp.add(dtx)
+                    if (histDown.size > 48) histDown.removeAt(0)
+                    if (histUp.size > 48) histUp.removeAt(0)
+                    curDownBps = drx
+                    curUpBps = dtx
                     // v2.9.8: نشست رایگان به سهمیهٔ اپ ربطی ندارد — فقط آمار زنده
                     if (!premium && !VpnState.freeSession.value) pendingBytes += drx + dtx
                     sessionBytes += drx + dtx
@@ -2043,10 +2099,10 @@ private fun MbAppInner(
         if (screen == Screen.INBOX) refreshNotices()
         if (screen == Screen.REFERRAL) loadReferral()
     }
-    BackHandler(enabled = screen in setOf(Screen.SERVERS, Screen.SETTINGS, Screen.SPLIT, Screen.INBOX, Screen.REFERRAL, Screen.SUPPORT, Screen.LOGIN, Screen.ACCOUNT, Screen.EMERGENCY, Screen.FREE)) {
+    BackHandler(enabled = screen in setOf(Screen.SERVERS, Screen.SETTINGS, Screen.SPLIT, Screen.INBOX, Screen.REFERRAL, Screen.SUPPORT, Screen.LOGIN, Screen.ACCOUNT, Screen.EMERGENCY, Screen.FREE, Screen.IPCHECK)) {
         screen = when (screen) {
             Screen.SERVERS, Screen.SETTINGS, Screen.INBOX -> Screen.HOME
-            Screen.EMERGENCY -> Screen.SETTINGS
+            Screen.EMERGENCY, Screen.IPCHECK -> Screen.SETTINGS
             Screen.FREE -> Screen.HOME
             Screen.REFERRAL, Screen.SUPPORT -> Screen.ACCOUNT
             Screen.SPLIT -> Screen.ACCOUNT
@@ -2140,6 +2196,19 @@ private fun MbAppInner(
                         onFavSelect = { key ->
                             selectedKey = key
                             AppPrefs.setSelectedKey(context, key)
+                        },
+                        // ── v2.17: نمودار زنده + حالت‌های سریع ──
+                        downBps = curDownBps,
+                        upBps = curUpBps,
+                        histDown = histDown,
+                        histUp = histUp,
+                        profileMode = profileMode,
+                        onProfile = { m ->
+                            if (m != profileMode) {
+                                profileMode = m
+                                AppPrefs.setProfileMode(context, m)
+                                reconnectWithPrefs(t.profileApplied)
+                            }
                         },
                     )
                     Screen.INBOX -> InboxScreen(
@@ -2409,6 +2478,25 @@ private fun MbAppInner(
                         },
                         onOpenVersion = { screen = Screen.VERSION },
                         onEmergency = { screen = Screen.EMERGENCY },
+                        // ── v2.17: ابزارها + تایمر + پشتیبان ──
+                        onOpenIpCheck = { screen = Screen.IPCHECK },
+                        disconnectAfterMin = disconnectAfterMin,
+                        setDisconnectAfterMin = { v ->
+                            disconnectAfterMin = v
+                            AppPrefs.setDisconnectAfterMin(context, v)
+                        },
+                        autoConnectAt = autoConnectAt,
+                        setAutoConnectAt = { v ->
+                            autoConnectAt = v
+                            AppPrefs.setAutoConnectAt(context, v)
+                            if (v.isBlank()) VpnTimer.cancel(context) else VpnTimer.arm(context, v)
+                        },
+                        onExportBackup = { exportBackup.launch("mianboor-backup.json") },
+                        onImportBackup = {
+                            importBackup.launch(
+                                arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"),
+                            )
+                        },
                     )
                     // v2.13: the free section is its own room; after connect stay there
                     Screen.FREE -> FreeScreen(
@@ -2427,6 +2515,10 @@ private fun MbAppInner(
                             screen = Screen.HOME
                             emergencyConnect(ci)
                         },
+                    )
+                    Screen.IPCHECK -> IpCheckScreen(
+                        lang = lang,
+                        onBack = { screen = Screen.SETTINGS },
                     )
                     Screen.GUARDIAN -> GuardianScreen(
                         lang = lang,

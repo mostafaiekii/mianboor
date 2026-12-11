@@ -121,3 +121,15 @@ jobs:
             -H "x-admin-key: $KEY" -H "Content-Type: application/json" \
             -d "{\"latestVersion\":\"$VER\",\"latestCode\":$CODE,\"latestUrl\":\"https://mianboor.vercel.app/api/client/update/download/$VER/Mianboor-v$VER.apk\"}" \
             || echo "announce failed — the app falls back to checking GitHub Releases directly"
+
+      - name: Push notification for new release (FCM if configured)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ADMIN_KEY: ${{ secrets.MIANOOR_ADMIN_KEY }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          echo "Sending FCM push for v$VER (fails soft when Firebase is not configured yet)…"
+          curl -sS -m 25 -X POST "https://mianboor.vercel.app/api/admin/push" \
+            -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
+            -d "{\"title\":\"Mianboor\",\"body\":\"نسخهٔ جدید $VER منتشر شد — برای دانلود بزن\",\"topic\":\"mianboor_all\"}" \
+            || echo "push failed/not configured — the 15-min poll fallback still notifies users"

@@ -14,6 +14,11 @@ class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        // v2.17: آلارم «اتصال خودکار در ساعت مشخص» دوباره مسلح شود + پایش دوره‌ای پوش
+        // (WorkManager خودش ادامه می‌دهد؛ enqueue با KEEP تکراری‌اش بی‌خطر است)
+        VpnTimer.rearm(context)
+        PushInit.scheduleNoticePoll(context)
+
         if (!AppPrefs.autoConnect(context)) return
         if (!AppPrefs.isConfigured(context)) return
         val link = AppPrefs.lastLink(context)

@@ -41,8 +41,8 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 47
-        versionName = "2.16.0"
+        versionCode = 48
+        versionName = "2.17.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -58,12 +58,22 @@ android {
             ?.takeIf { it.isNotBlank() } ?: ""
         val adminKey = (project.findProperty("MIANOOR_ADMIN_KEY") as String?)
             ?.takeIf { it.isNotBlank() } ?: ""
+        // v2.17 — FCM push (اختیاری): وقتی از props CI داده شود، FirebaseApp دستی مقداردهی
+        // می‌شود و پوش فوری فعال است؛ در غیر این صورت اپ فقط از پایش دوره‌ای سرور استفاده می‌کند.
+        val fcmProjectId = (project.findProperty("MIANOOR_FCM_PROJECT_ID") as String?)?.trim() ?: ""
+        val fcmAppId = (project.findProperty("MIANOOR_FCM_APP_ID") as String?)?.trim() ?: ""
+        val fcmApiKey = (project.findProperty("MIANOOR_FCM_API_KEY") as String?)?.trim() ?: ""
+        val fcmSenderId = (project.findProperty("MIANOOR_FCM_SENDER_ID") as String?)?.trim() ?: ""
         if (clientToken.isBlank() || adminKey.isBlank()) {
             logger.warn("MIANOOR_CLIENT_TOKEN / MIANOOR_ADMIN_KEY not provided — sync tokens will be empty in this build.")
         }
         buildConfigField("String", "SERVER_URL", "\"$serverUrl\"")
         buildConfigField("String", "CLIENT_TOKEN", "\"$clientToken\"")
         buildConfigField("String", "ADMIN_KEY", "\"$adminKey\"")
+        buildConfigField("String", "FCM_PROJECT_ID", "\"$fcmProjectId\"")
+        buildConfigField("String", "FCM_APP_ID", "\"$fcmAppId\"")
+        buildConfigField("String", "FCM_API_KEY", "\"$fcmApiKey\"")
+        buildConfigField("String", "FCM_SENDER_ID", "\"$fcmSenderId\"")
     }
 
     buildTypes {
@@ -135,6 +145,10 @@ dependencies {
 
     // v2: اسکن QR کانفیگ — دوربین + مجوز درون کتابخانه مدیریت می‌شود
     implementation("androidx.appcompat:appcompat:1.6.1")
+    // v2.17 — پوش نوتیفیکیشن: FCM (فوری، وقتی اعتبارنامه تنظیم شده باشد)
+    // + WorkManager (پایش دوره‌ای سرور خودمان — روی هر دستگاهی حتی بدون سرویس گوگل)
+    implementation("com.google.firebase:firebase-messaging:24.1.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 
     // v2.9.7: قفل اپ با اثر انگشت (BiometricPrompt — FragmentActivity لازم دارد)

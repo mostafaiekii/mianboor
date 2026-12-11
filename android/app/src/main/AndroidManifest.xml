@@ -11,6 +11,8 @@
     <!-- v2.7: دکمهٔ غیرفعال‌کردن بهینه‌سازی باتری -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- v2.17: آلارم روزانهٔ «اتصال خودکار در ساعت مشخص» (وقتی OS اجازه دهد دقیق؛ وگرنه حدودی) -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- v2: فقط برای اسکن کد QR کانفیگ — هیچ تصویری ذخیره نمی‌شود -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -90,11 +92,29 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- v2.17: پوش نوتیفیکیشن FCM — فقط وقتی FirebaseApp مقداردهی شده باشد پیام می‌گیرد -->
+        <service
+            android:name=".PushService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- v2.17: آلارم «اتصال خودکار در ساعت مشخص» -->
+        <receiver
+            android:name=".TimerReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.mianboor.vpn.TIMER_FIRE" />
             </intent-filter>
         </receiver>
 

@@ -596,4 +596,22 @@ object AppPrefs {
     /** اعلان‌های پاپ‌آپ که یک‌بار نمایش داده شده‌اند — تا دوباره تکرار نشوند. */
     fun popupSeen(c: Context): Set<String> = stringSet(c, "popup_seen")
     fun addPopupSeen(c: Context, id: String) { setStringSet(c, "popup_seen", popupSeen(c) + id) }
+
+    // ── v2.17: تایمر اتصال + حالت‌های سریع + پوش ──────────────────────
+
+    /** قطع خودکار VPN بعد از X دقیقه — 0 یعنی خاموش. داخل خود سرویس چک می‌شود. */
+    fun disconnectAfterMin(c: Context): Int = p(c).getInt("disconnect_after_min", 0)
+    fun setDisconnectAfterMin(c: Context, v: Int) { ed(c).putInt("disconnect_after_min", v.coerceAtLeast(0)).apply() }
+
+    /** اتصال خودکار در ساعت مشخص — "HH:MM" یا خالی (خاموش). AlarmManager روزانه. */
+    fun autoConnectAt(c: Context): String = p(c).getString("auto_connect_at", "") ?: ""
+    fun setAutoConnectAt(c: Context, v: String) { ed(c).putString("auto_connect_at", v.trim()).apply() }
+
+    /** حالت سریع: normal | gaming | streaming | download — روی fragment/mux اثر واقعی دارد. */
+    fun profileMode(c: Context): String = p(c).getString("profile_mode", "normal") ?: "normal"
+    fun setProfileMode(c: Context, v: String) { ed(c).putString("profile_mode", v).apply() }
+
+    /** اعلان‌های push که نوتیف سیستم برایشان فرستاده شده — تا پایش دوره‌ای تکرارشان نکند. */
+    fun pushedNotices(c: Context): Set<String> = stringSet(c, "pushed_notices")
+    fun addPushedNotice(c: Context, id: String) { setStringSet(c, "pushed_notices", pushedNotices(c) + id) }
 }

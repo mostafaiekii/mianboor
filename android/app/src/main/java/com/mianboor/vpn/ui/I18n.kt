@@ -480,6 +480,42 @@ interface Strings {
     val freeStatTime: String
     val freeStatUp: String
     val freeStatDown: String
+
+    // ── v2.17: سرعت زنده + پروفایل‌ها + تایمر + بررسی IP + پشتیبان ──
+    val liveSpeed: String
+    val profileNormal: String
+    val profileGaming: String
+    val profileStreaming: String
+    val profileDownload: String
+    val profileApplied: String
+    val timerTitle: String
+    val timerCut: String
+    val timerOff: String
+    fun timerMin(m: String): String
+    val timerAt: String
+    val timerAtHint: String
+    val ipCheckRow: String
+    val ipCheckRowSub: String
+    val ipCheckTitle: String
+    val ipCheckSub: String
+    val ipTunnel: String
+    val ipReal: String
+    val ipVerdictOk: String
+    val ipVerdictLeak: String
+    val ipVerdictForced: String
+    val ipErr: String
+    val dnsRow: String
+    val dnsOk: String
+    val dnsFail: String
+    val retest: String
+    val testing: String
+    val backupTitle: String
+    val backupSub: String
+    val backupExport: String
+    val backupImport: String
+    val backupOk: String
+    val backupRestored: String
+    val backupFailed: String
 }
 
 object EnStrings : Strings {
@@ -978,6 +1014,44 @@ object EnStrings : Strings {
     override val freeStatTime = "Time"
     override val freeStatUp = "Upload"
     override val freeStatDown = "Download"
+
+    // ── v2.17 ──
+    override val liveSpeed = "Live speed"
+    override val profileNormal = "Normal"
+    override val profileGaming = "Gaming"
+    override val profileStreaming = "Streaming"
+    override val profileDownload = "Download"
+    override val profileApplied = "Mode applied — connection restarts"
+    override val timerTitle = "Connection timer"
+    override val timerCut = "Auto-disconnect after"
+    override val timerOff = "Off"
+    override fun timerMin(m: String) = "$m min"
+    override val timerAt = "Auto-connect daily at (HH:MM) — empty = off"
+    override val timerAtHint = "23:30"
+    override val ipCheckRow = "IP & leak check"
+    override val ipCheckRowSub = "Is your traffic really inside the tunnel?"
+    override val ipCheckTitle = "IP & leak check"
+    override val ipCheckSub =
+        "Two real requests: one through the tunnel, one bound to your underlying network — the comparison is the verdict."
+    override val ipTunnel = "Tunnel IP (what the world sees while VPN is on)"
+    override val ipReal = "Real ISP IP (bypassing the tunnel)"
+    override val ipVerdictOk = "VPN is really on — all traffic goes through the tunnel"
+    override val ipVerdictLeak = "Warning — this request did NOT go through the tunnel!"
+    override val ipVerdictForced = "The direct path didn't open — the tunnel captures all traffic (no leak)"
+    override val ipErr = "The test failed — check the internet connection"
+    override val dnsRow = "Encrypted DNS (DoH) through the tunnel"
+    override val dnsOk = "DNS answers from inside the tunnel"
+    override val dnsFail = "DNS through the tunnel didn't answer"
+    override val retest = "Test again"
+    override val testing = "Testing…"
+    override val backupTitle = "Backup & restore"
+    override val backupSub =
+        "Your settings, servers and token in one JSON file — restore after a reinstall with one tap. Usage stats and the device ID stay on this phone."
+    override val backupExport = "Export"
+    override val backupImport = "Restore"
+    override val backupOk = "Backup file saved"
+    override val backupRestored = "Restored — the app restarts to apply everything"
+    override val backupFailed = "Backup failed — check the file and try again"
 }
 
 object FaStrings : Strings {
@@ -1474,6 +1548,44 @@ object FaStrings : Strings {
     override val freeStatTime = "زمان"
     override val freeStatUp = "ارسال"
     override val freeStatDown = "دریافت"
+
+    // ── v2.17 ──
+    override val liveSpeed = "سرعت زنده"
+    override val profileNormal = "عادی"
+    override val profileGaming = "گیمینگ"
+    override val profileStreaming = "استریم"
+    override val profileDownload = "دانلود"
+    override val profileApplied = "حالت اعمال شد — اتصال دوباره برقرار می‌شود"
+    override val timerTitle = "تایمر اتصال"
+    override val timerCut = "قطع خودکار بعد از"
+    override val timerOff = "خاموش"
+    override fun timerMin(m: String) = "$m دقیقه"
+    override val timerAt = "اتصال خودکار هر روز ساعت (HH:MM) — خالی یعنی خاموش"
+    override val timerAtHint = "23:30"
+    override val ipCheckRow = "بررسی IP و نشتی"
+    override val ipCheckRowSub = "ترافیک واقعاً از تونل می‌گذرد؟"
+    override val ipCheckTitle = "بررسی IP و نشتی"
+    override val ipCheckSub =
+        "دو درخواست واقعی: یکی از داخل تونل، یکی چسبیده به شبکهٔ واقعی — مقایسه‌شان حکم است."
+    override val ipTunnel = "IP تونل (چیزی که وقتی وصل هستی دیده می‌شود)"
+    override val ipReal = "IP واقعی اینترنت (بدون تونل)"
+    override val ipVerdictOk = "VPN واقعاً روشن است — همهٔ ترافیک از تونل می‌گذرد"
+    override val ipVerdictLeak = "هشدار — این ترافیک از تونل نگذشت!"
+    override val ipVerdictForced = "مسیر مستقیم باز نشد — تونل همهٔ ترافیک را می‌گیرد (بدون نشتی)"
+    override val ipErr = "تست شکست خورد — اتصال اینترنت را چک کن"
+    override val dnsRow = "DNS رمز‌شده (DoH) از داخل تونل"
+    override val dnsOk = "DNS از داخل تونل جواب می‌دهد"
+    override val dnsFail = "DNS از داخل تونل جواب نداد"
+    override val retest = "تست دوباره"
+    override val testing = "در حال تست…"
+    override val backupTitle = "پشتیبان‌گیری و بازگردانی"
+    override val backupSub =
+        "تنظیمات، سرورها و توکنت در یک فایل JSON — بعد از نصب دوباره با یک لمس همه‌چیز برمی‌گردد. آمار مصرف و شناسهٔ دستگاه در همین گوشی می‌ماند."
+    override val backupExport = "خروجی"
+    override val backupImport = "بازگردانی"
+    override val backupOk = "فایل پشتیبان ذخیره شد"
+    override val backupRestored = "بازگردانی شد — اپ برای اعمال همه‌چیز دوباره باز می‌شود"
+    override val backupFailed = "پشتیبان‌گیری انجام نشد — فایل را چک کن و دوباره تلاش کن"
 }
 
 fun stringsOf(lang: Lang): Strings = if (lang == Lang.FA) FaStrings else EnStrings

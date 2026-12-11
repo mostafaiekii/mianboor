@@ -90,11 +90,21 @@ fun SettingsScreen(
     setSubAuto: (Boolean) -> Unit = {},
     // ── v2.9.2: بخش اضطراری (مستقل — حذفش بی‌خطر است) ──
     onEmergency: () -> Unit = {},
+    // ── v2.17: ابزارها (IP check) + تایمر اتصال + پشتیبان‌گیری ──
+    onOpenIpCheck: () -> Unit = {},
+    disconnectAfterMin: Int = 0,
+    setDisconnectAfterMin: (Int) -> Unit = {},
+    autoConnectAt: String = "",
+    setAutoConnectAt: (String) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
     val rtl = lang == Lang.FA
     var tetherOpen by remember { mutableStateOf(false) }
+    // v2.17 — فیلد ساعت «اتصال خودکار»؛ مقدار اولیه از pref واقعی می‌آید
+    var atInput by remember { mutableStateOf(autoConnectAt) }
 
     Column(
         Modifier
@@ -433,6 +443,129 @@ fun SettingsScreen(
                 Spacer(Modifier.height(12.dp))
                 SettingSwitchRow(t.livePingSet, t.livePingSetDesc, pingLive) { setPingLive(it) }
                 SettingSwitchRow(t.groupCountry, t.groupCountrySub, groupCountry) { setGroupCountry(it) }
+            }
+        }
+
+        // ── v2.17: ابزار — بررسی IP و نشتی ترافیک (صفحهٔ مستقل) ──
+        PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenIpCheck) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(ic(R.drawable.ic_globe), null, tint = mb.dim, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(t.ipCheckRow, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.ipCheckRowSub, color = mb.dim, fontSize = 13.sp)
+                }
+                FwdChevron(rtl)
+            }
+        }
+
+        // ── v2.17: تایمر اتصال — قطع خودکار + اتصال خودکار در ساعت مشخص ──
+        PanelCard(Modifier.padding(top = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_activity), null, tint = mb.dim, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.timerTitle, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(t.timerCut, color = mb.dim, fontSize = 13.sp)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(0, 15, 30, 60, 120).forEach { mins ->
+                        val active = disconnectAfterMin == mins
+                        Text(
+                            if (mins == 0) t.timerOff else t.timerMin(mins.toString()),
+                            color = if (active) mb.ink else mb.dim,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (active) mb.glow.copy(alpha = 0.16f) else mb.panel)
+                                .border(
+                                    1.dp,
+                                    if (active) mb.glow.copy(alpha = 0.55f) else mb.panelEdge,
+                                    RoundedCornerShape(50),
+                                )
+                                .clickable { setDisconnectAfterMin(mins) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(t.timerAt, color = mb.dim, fontSize = 13.sp)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(mb.night)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    BasicTextField(
+                        value = atInput,
+                        onValueChange = { v ->
+                            // فقط رقم و دونقطه — ساعت وقتی اعمال می‌شود که فرمت کامل درست باشد
+                            val cleaned = v.filter { it.isDigit() || it == ':' }.take(5)
+                            atInput = cleaned
+                            when {
+                                cleaned.isEmpty() -> setAutoConnectAt("")
+                                com.mianboor.vpn.VpnTimer.parse(cleaned) != null -> setAutoConnectAt(cleaned)
+                            }
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(color = mb.ink, fontSize = 14.sp),
+                        modifier = Modifier.fillMaxWidth(),
+                        decorationBox = { inner ->
+                            Box {
+                                if (atInput.isEmpty()) Text(t.timerAtHint, color = mb.dim, fontSize = 13.sp)
+                                inner()
+                            }
+                        },
+                    )
+                }
+            }
+        }
+
+        // ── v2.17: پشتیبان‌گیری تنظیمات — خروجی/بازگردانی فایل JSON ──
+        PanelCard(Modifier.padding(top = 12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_shield_check), null, tint = mb.dim, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.backupTitle, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(t.backupSub, color = mb.dim, fontSize = 12.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 6.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        t.backupExport,
+                        color = mb.glow, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(mb.glow.copy(alpha = 0.14f))
+                            .clickable { onExportBackup() }
+                            .padding(vertical = 10.dp),
+                    )
+                    Text(
+                        t.backupImport,
+                        color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(mb.night)
+                            .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp))
+                            .clickable { onImportBackup() }
+                            .padding(vertical = 10.dp),
+                    )
+                }
             }
         }
 

@@ -407,18 +407,25 @@ class MianboorVpnService : VpnService() {
             if (engineMode) return false  // موتور مستقل — xray اصلاً بالا نمی‌آید
             // v2.8.1: ساخت کانفیگ هم گارد دارد — هر خطای غیرمنتظره پیام مرحله‌دار می‌گیرد
             val confJson = try {
+                // v2.17 — حالت‌های سریع: هر پروفایل تنظیم واقعی هسته را عوض می‌کند
+                // (fragment برای رد شدن از DPI، mux برای دانلود چند-اتصاله)
+                val pf = AppPrefs.profileMode(this@MianboorVpnService)
                 XrayConfigBuilder.buildConfigJson(
                     server,
-                    AppPrefs.blockQuic(this),
-                    stealthOverride ?: AppPrefs.stealth(this),
-                    fragment = AppPrefs.fragment(this), // v2.9.7
-                    AppPrefs.dnsMode(this),
-                    AppPrefs.dnsCustom(this),
+                    AppPrefs.blockQuic(this@MianboorVpnService),
+                    stealthOverride ?: AppPrefs.stealth(this@MianboorVpnService),
+                    fragment = if (pf == "streaming") true else AppPrefs.fragment(this@MianboorVpnService), // v2.9.7 + v2.17
+                    AppPrefs.dnsMode(this@MianboorVpnService),
+                    AppPrefs.dnsCustom(this@MianboorVpnService),
                     tgSocks,
                     mp != null || socks != null,
-                    mux = AppPrefs.mux(this),
-                    guardian = AppPrefs.guardian(this),
-                    blockIr = AppPrefs.blockIr(this),
+                    mux = when (pf) {
+                        "download" -> true
+                        "gaming", "streaming" -> false
+                        else -> AppPrefs.mux(this@MianboorVpnService)
+                    },
+                    guardian = AppPrefs.guardian(this@MianboorVpnService),
+                    blockIr = AppPrefs.blockIr(this@MianboorVpnService),
                     socksPort = socksPort,
                     listenAll = tether,
                     withHttpInbound = tether,
@@ -581,6 +588,24 @@ class MianboorVpnService : VpnService() {
                     }
                 }
                 val st = TProxyService.stats()
+                // v2.17 — تایمر قطع خودکار: پس از X دقیقه، حتی با اپ بسته، اتصال قطع
+                // و نوتیف «زمان تمام شد» می‌آید (نیمهٔ دوم تایمر اتصال).
+                val cutMin = AppPrefs.disconnectAfterMin(this@MianboorVpnService)
+                if (cutMin > 0) {
+                    val at = VpnState.connectedAt.value
+                    if (at > 0L && System.currentTimeMillis() - at >= cutMin * 60_000L) {
+                        val fa = AppPrefs.lang(this@MianboorVpnService) == "fa"
+                        postSystemNotification(
+                            this@MianboorVpnService, "notices", 4110, "Mianboor",
+                            if (fa) "تایمر تمام شد — اتصال قطع شد"
+                            else "Timer finished — VPN disconnected",
+                        )
+                        fullShutdown()
+                        VpnState.phase.value = Phase.IDLE
+                        stopSelf()
+                        break
+                    }
+                }
                 if (proxyOnly) {
                     // حالت پروکسی آمار TUN ندارد — صفر می‌ماند
                     VpnState.txBytes.value = 0L
