@@ -2,7 +2,7 @@ import { createCipheriv, createDecipheriv, createHmac, createHash, randomBytes }
 import { validateTargetUrl } from "@/lib/lab/protocol";
 
 /* ────────────────────────────────────────────────────────────────────────────
- * TgTunnel Bridge — پُل واقعی «وبگردی کامل» روی سرور خود میانپور (بدون نیاز به VPS)
+ * TgTunnel Bridge — پُل واقعی «وبگردی کامل» روی سرور خود میانبر (بدون نیاز به VPS)
  *
  * اپ → [رمز درونی AES-256-GCM روی هر فریم ۱۶KB] → HTTPS → پُل (همین‌جا) → اینترنت
  *

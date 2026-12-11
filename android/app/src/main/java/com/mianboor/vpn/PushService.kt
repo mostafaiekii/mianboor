@@ -41,7 +41,7 @@ class PushService : FirebaseMessagingService() {
             this,
             "notices",
             ((System.currentTimeMillis() / 7) % 100_000L).toInt() + 4200,
-            n.title ?: "Mianboor",
+            n.title ?: "Mianbar",
             n.body ?: "",
             openAppPending(this),
         )
@@ -189,7 +189,7 @@ class NoticePollWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     }
                     val fa = AppPrefs.lang(c) == "fa"
                     postSystemNotification(
-                        c, "updates", 4102, "Mianboor",
+                        c, "updates", 4102, "Mianbar",
                         if (fa) "نسخهٔ جدید ${rel.version} آماده است — برای نصب بزن"
                         else "Version ${rel.version} is ready — tap to install",
                         openAppPending(c),

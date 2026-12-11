@@ -110,7 +110,7 @@ object MianboorApi {
         try {
             when (conn.responseCode) {
                 401 -> throw IllegalStateException("توکن کلاینت نامعتبر است")
-                404 -> throw IllegalStateException("سرور میانپور پیدا نشد؛ آدرس را بررسی کن")
+                404 -> throw IllegalStateException("سرور میانبر پیدا نشد؛ آدرس را بررسی کن")
                 200 -> Unit
                 else -> throw IllegalStateException("سرور پاسخ ${conn.responseCode} داد")
             }
@@ -422,7 +422,7 @@ object MianboorApi {
                 if (channels.isEmpty()) channels.add(if (o.optString("kind") == "popup") "popup" else "inbox")
                 Notice(
                     id = id,
-                    title = o.optString("title").ifBlank { "Mianboor" },
+                    title = o.optString("title").ifBlank { "Mianbar" },
                     body = o.optString("body"),
                     kind = if (channels.contains("popup")) "popup" else "inbox",
                     createdAt = parseEpochMillis(o.opt("createdAt")),

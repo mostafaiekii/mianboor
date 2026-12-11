@@ -80,9 +80,9 @@ export default async function GetPage() {
         </div>
 
         <h1 className="text-3xl font-extrabold tracking-tight">
-          میانپور
+          میانبر
           <span className="mx-2 text-[#f5a623]">·</span>
-          <span className="text-lg font-semibold tracking-wide text-[#b9b4a8]">Mianboor VPN</span>
+          <span className="text-lg font-semibold tracking-wide text-[#b9b4a8]">Mianbar VPN</span>
         </h1>
 
         {latest.version ? (
@@ -126,7 +126,7 @@ export default async function GetPage() {
                 </li>
                 <li>
                   <span className="ml-1 font-bold text-[#f5a623]">۳.</span>
-                  میانپور را باز کن و وصل شو — از این به بعد، نسخه‌های بعدی خودکار داخل خود اپ
+                  میانبر را باز کن و وصل شو — از این به بعد، نسخه‌های بعدی خودکار داخل خود اپ
                   با نوار درصد نصب می‌شوند.
                 </li>
               </ol>
@@ -139,7 +139,7 @@ export default async function GetPage() {
         )}
 
         <p className="mt-8 text-[11px] leading-5 text-[#5d5a52]">
-          دانلود و نصب کاملاً از سرور رسمی میانپور انجام می‌شود — هیچ لینک بیرونی در کار نیست.
+          دانلود و نصب کاملاً از سرور رسمی میانبر انجام می‌شود — هیچ لینک بیرونی در کار نیست.
         </p>
       </div>
     </main>

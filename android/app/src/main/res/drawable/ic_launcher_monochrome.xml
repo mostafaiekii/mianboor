@@ -12,7 +12,7 @@
         android:strokeWidth="7"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"/>
-    <!-- نور میانپور که از دروازه رد می‌شود -->
+    <!-- نور میانبر که از دروازه رد می‌شود -->
     <path
         android:pathData="M54,58 C50,63 58,66 54,71"
         android:strokeColor="#FFFFFFFF"

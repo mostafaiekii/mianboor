@@ -351,8 +351,8 @@ fun SettingsScreen(
                         color = mb.gold, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        if (rtl) "فیلترینگ شدید شد یا اینترنت قطع شد؟ میانپور خودش راه زنده را پیدا می‌کند."
-                        else "Hard filtering or a shutdown? Mianboor finds a live route by itself.",
+                        if (rtl) "فیلترینگ شدید شد یا اینترنت قطع شد؟ میانبر خودش راه زنده را پیدا می‌کند."
+                        else "Hard filtering or a shutdown? Mianbar finds a live route by itself.",
                         color = mb.dim, fontSize = 12.sp, lineHeight = 16.sp, maxLines = 2,
                     )
                 }

@@ -491,7 +491,7 @@ private fun MbAppInner(
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             nm.createNotificationChannel(
-                android.app.NotificationChannel("notices", "Mianboor", android.app.NotificationManager.IMPORTANCE_DEFAULT),
+                android.app.NotificationChannel("notices", "Mianbar", android.app.NotificationManager.IMPORTANCE_DEFAULT),
             )
             val fa = AppPrefs.lang(context) == "fa"
             val pi = android.app.PendingIntent.getActivity(
@@ -500,7 +500,7 @@ private fun MbAppInner(
             )
             val notif = android.app.Notification.Builder(context, "notices")
                 .setSmallIcon(R.drawable.ic_bell)
-                .setContentTitle("Mianboor")
+                .setContentTitle("Mianbar")
                 .setContentText(if (fa) "$unread اعلان جدید داری" else "You have $unread new notice(s)")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
@@ -537,7 +537,7 @@ private fun MbAppInner(
             )
             val notif = android.app.Notification.Builder(context, "updates")
                 .setSmallIcon(R.drawable.ic_git_branch)
-                .setContentTitle("Mianboor")
+                .setContentTitle("Mianbar")
                 .setContentText(
                     if (fa) "نسخهٔ جدید $version آماده است — برای نصب بزن"
                     else "Version $version is ready — tap to install",
@@ -2839,7 +2839,7 @@ private fun LockOverlay(
                 )
             }
             Text(
-                if (rtl) "میانپور" else "Mianboor",
+                if (rtl) "میانبر" else "Mianbar",
                 color = mb.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 14.dp),
             )

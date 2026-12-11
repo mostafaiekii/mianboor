@@ -25,7 +25,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 
 /**
- * سرویس تونل میانپور — نسخهٔ ۲:
+ * سرویس تونل میانبر — نسخهٔ ۲:
  *
  *  - Kill Switch واقعی: اگر موتور تونل وسط کار بمیرد و Kill Switch روشن باشد،
  *    اینترفیس TUN **باز نگه داشته می‌شود** (ترافیک به تونلِ بدون خروجی می‌رود و
@@ -91,7 +91,7 @@ class MianboorVpnService : VpnService() {
 
     /** لینک سرور فعلی — برای تلاش مجدد/تعویض خودکار. */
     private var currentLink: String? = null
-    private var currentName: String = "سرور میانپور"
+    private var currentName: String = "سرور میانبر"
     private var currentCountry: String = "نامشخص"
 
     /** v2.1: آپ‌استریم socks پروکسی تلگرام — اگر ست باشد، outbound عادی با این جایگزین می‌شود. */
@@ -321,7 +321,7 @@ class MianboorVpnService : VpnService() {
         val proxyOnly = AppPrefs.proxyMode(this)
         if (tun == null && !proxyOnly) {
             val builder = Builder()
-                .setSession("Mianboor")
+                .setSession("Mianbar")
                 .setMtu(MTU)
                 .addAddress("198.18.0.2", 32)
                 .addAddress("fdfe:dcba:9876::1", 128)
@@ -596,7 +596,7 @@ class MianboorVpnService : VpnService() {
                     if (at > 0L && System.currentTimeMillis() - at >= cutMin * 60_000L) {
                         val fa = AppPrefs.lang(this@MianboorVpnService) == "fa"
                         postSystemNotification(
-                            this@MianboorVpnService, "notices", 4110, "Mianboor",
+                            this@MianboorVpnService, "notices", 4110, "Mianbar",
                             if (fa) "تایمر تمام شد — اتصال قطع شد"
                             else "Timer finished — VPN disconnected",
                         )
@@ -754,7 +754,7 @@ class MianboorVpnService : VpnService() {
         val nm = getSystemService(NotificationManager::class.java)
         runCatching {
             nm.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, "وضعیت میانپور", NotificationManager.IMPORTANCE_LOW)
+                NotificationChannel(CHANNEL_ID, "وضعیت میانبر", NotificationManager.IMPORTANCE_LOW)
             )
         }
         val pi = PendingIntent.getActivity(

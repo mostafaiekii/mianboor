@@ -129,7 +129,7 @@ fun PlansSheet(
             step = "sent"
             if (via == "telegram") {
                 // خلاصه سفارش برای چسباندن در چت تلگرام ادمین
-                val summary = "Mianboor Order $orderId · ${planStr(PLANS.first { it.id == plan }.key)} · " +
+                val summary = "Mianbar Order $orderId · ${planStr(PLANS.first { it.id == plan }.key)} · " +
                     when (plan) { "p1" -> "200,000"; "p3" -> "400,000"; else -> "700,000" } +
                     " Toman · device ${AppPrefs.deviceId(context)}"
                 val clip = context.getSystemService(android.content.ClipboardManager::class.java)

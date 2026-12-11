@@ -141,5 +141,5 @@ jobs:
           echo "Sending FCM push for v$VER (fails soft when Firebase is not configured yet)…"
           curl -sS -m 25 -X POST "https://mianboor.vercel.app/api/admin/push" \
             -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
-            -d "{\"title\":\"Mianboor\",\"body\":\"نسخهٔ جدید $VER منتشر شد — برای دانلود بزن\",\"topic\":\"mianboor_all\"}" \
+            -d "{\"title\":\"Mianbar\",\"body\":\"نسخهٔ جدید $VER منتشر شد — برای دانلود بزن\",\"topic\":\"mianboor_all\"}" \
             || echo "push failed/not configured — the 15-min poll fallback still notifies users"

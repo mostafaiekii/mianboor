@@ -64,9 +64,9 @@ private class EmgStrings(lang: Lang) {
     val rtl = lang == Lang.FA
     val title = if (rtl) "وضعیت اضطراری" else "Emergency mode"
     val sub = if (rtl)
-        "وقتی فیلترینگ شدید شد یا اینترنت قطع شد — میانپور خودش راه زنده را پیدا می‌کند."
+        "وقتی فیلترینگ شدید شد یا اینترنت قطع شد — میانبر خودش راه زنده را پیدا می‌کند."
     else
-        "When filtering goes hard or the internet is cut — Mianboor finds a live route by itself."
+        "When filtering goes hard or the internet is cut — Mianbar finds a live route by itself."
     val start = if (rtl) "جست‌وجوی راه زنده" else "Find a live route"
     val searching = if (rtl) "در حال جست‌وجو…" else "Searching…"
     val logTitle = if (rtl) "گزارش" else "Log"
@@ -144,7 +144,7 @@ fun EmergencyScreen(
     fun copyCfg(i: Int, link: String) {
         runCatching {
             val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("Mianboor", link))
+            cm.setPrimaryClip(ClipData.newPlainText("Mianbar", link))
             copiedIdx = i
         }
     }
@@ -153,7 +153,7 @@ fun EmergencyScreen(
         runCatching {
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "Mianboor Emergency")
+                putExtra(Intent.EXTRA_SUBJECT, "Mianbar Emergency")
                 putExtra(Intent.EXTRA_TEXT, "$name\n$link")
             }
             ctx.startActivity(Intent.createChooser(intent, t.share))

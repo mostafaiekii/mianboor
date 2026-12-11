@@ -115,8 +115,8 @@ export default async function Page() {
       <header className="border-b border-white/10">
         <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
-            <img src="/logo-512.png" alt="لوگوی میانپور" className="h-8 w-8 rounded-lg" />
-            <span className="text-base font-extrabold">میانپور</span>
+            <img src="/logo-512.png" alt="لوگوی میانبر" className="h-8 w-8 rounded-lg" />
+            <span className="text-base font-extrabold">میانبر</span>
           </div>
           {version ? (
             <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-400">
@@ -138,7 +138,7 @@ export default async function Page() {
             <span className="text-emerald-400"> ساختِ همین ریپو</span>
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-7 text-zinc-400 sm:text-base sm:leading-8">
-            میانپور اپ متن‌باز VPN برای اندروید است: Kotlin و Jetpack Compose با هستهٔ Xray.
+            میانبر اپ متن‌باز VPN برای اندروید است: Kotlin و Jetpack Compose با هستهٔ Xray.
             یک لمس وصل می‌شوی، سریع‌ترین سرور خودکار انتخاب می‌شود و آپدیت‌ها هم بدون گیت‌هاب —
             مستقیم از همین سایت — روی گوشی می‌آیند. این صفحه همیشه مربوط به{" "}
             <b className="text-zinc-200">آخرین نسخهٔ منتشرشده</b> است.
@@ -279,7 +279,7 @@ export default async function Page() {
       {/* ── فوتر چسبان ── */}
       <footer className="mt-auto border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-3 px-4 py-5 text-xs text-zinc-500 sm:flex-row sm:px-6">
-          <span>میانپور — VPN اندروید متن‌باز</span>
+          <span>میانبر — VPN اندروید متن‌باز</span>
           <nav aria-label="پیوندهای فوتر" className="flex items-center gap-5">
             <a href="https://mianboor.vercel.app/get" className="transition hover:text-emerald-400">
               صفحهٔ دانلود

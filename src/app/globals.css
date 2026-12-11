@@ -10,7 +10,7 @@
   --font-display: var(--font-manrope), var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 
-  /* ── Mianboor demo palette (var-based so themes can override at runtime) ── */
+  /* ── Mianbar palette (var-based so themes can override at runtime) ── */
   --color-night: var(--mb-night);
   --color-panel: var(--mb-panel);
   --color-panel-edge: var(--mb-panel-edge);
@@ -57,7 +57,7 @@
 }
 
 :root {
-  /* ── Mianboor demo palette defaults (Midnight theme) ── */
+  /* ── Mianbar palette defaults (Midnight theme) ── */
   --mb-night: oklch(0.17 0.045 270);
   --mb-panel: oklch(0.22 0.05 268);
   --mb-panel-edge: oklch(0.3 0.05 268);
@@ -146,7 +146,7 @@
   }
 }
 
-/* ── Mianboor demo motion ── */
+/* ── Mianbar motion ── */
 /* رفلکس نور شیشه‌ای دکمهٔ پروکسی تلگرام — هر ۵ ثانیه یک نور مورب از روی دکمه می‌گذرد */
 @keyframes tgShine {
   0%, 88% { transform: translateX(-160%) skewX(-18deg); opacity: 0; }

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Mianboor</string>
-    <string name="notif_title">Mianboor فعال است</string>
+    <string name="app_name">Mianbar</string>
+    <string name="notif_title">Mianbar فعال است</string>
     <string name="notif_text">اتصال امن شما برقرار است</string>
     <string name="notif_blocked">اینترنت توسط Kill Switch بسته شده — برای بازگشت اپ را باز کن</string>
-    <string name="tile_label">Mianboor VPN</string>
+    <string name="tile_label">Mianbar VPN</string>
     <string name="qr_scanner">اسکن کد QR</string>
     <string name="widget_connected">متصل</string>
     <string name="widget_disconnected">وصل نیست</string>
