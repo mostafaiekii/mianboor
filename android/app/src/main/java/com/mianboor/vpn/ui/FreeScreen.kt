@@ -42,10 +42,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,7 +83,7 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── میانبر آزاد (بخش اینترنت رایگان) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
+ * ── میانبر آزاد (بخش اینترنت رایگان) — خانه‌های اسمِ شبکه + دکمهٔ پاور ──
  *
  * v2.18 — نام و زبان بصری این بخش کاملاً خانوادگیِ «میانبر» شد؛ بدون حتی یک
  * ارجاع به پروژهٔ بیرونی. گرافیک هم‌تراز منوی اصلی شد: حلقهٔ ضربان‌دار و
@@ -89,7 +91,13 @@ import java.security.MessageDigest
  * بازخورد لمس نرم خانه‌ها و ورود/خروج نرم کارت نشست. هیچ خطی از منطق اتصال
  * تغییر نکرده — این کامیت فقط لایهٔ نمایش است.
  *
- * دو ردیف چهارخانه، هر خانه لوگوی پروتکل + اسمش، انتخاب با قرص درخشان،
+ * v2.19 — پس‌زمینهٔ تونل، هم‌زبان سایت میانبر: حلقه‌های پرسپکتیو با رانش
+ * بسیار آرام رو به نور؛ وقتی اتصال موفق شد حرکت تندتر می‌شود و نور انتهای
+ * تونل بزرگ‌تر و پرنورتر می‌شود («رسیدن به نور»). هالهٔ پاور هم وقتی وصل
+ * پخش‌تر می‌شود. لوگوی پروتکل‌ها حذف شد — فقط اسم‌ها با تایپ کمی بزرگ‌تر.
+ * دوباره: هیچ خطی از منطق اتصال عوض نشده — فقط لایهٔ نمایش.
+ *
+ * دو ردیف چهارخانه، هر خانه اسم پروتکل، انتخاب با قرص درخشان،
  * و دکمهٔ پاور اصلی زیرش.
  *
  * کاربر شبکه را انتخاب می‌کند و پاور را می‌زند؛ اپ خودش در پس‌زمینه کاندیدهای
@@ -104,8 +112,8 @@ private enum class FreeStage { IDLE, WORKING, ERR_FETCH, ERR_NONE }
 /** d>0 = تاخیر سالم؛ d<0 = تست شد و مرد؛ null = هنوز تست نشده. fragPass = فقط با fragment زنده شد. */
 private data class FreeRow(val node: FreeNet.FreeNode, val delay: Long?, val ts: Long, val fragPass: Boolean = false)
 
-/** یک خانهٔ شبکه در گرید — لوگو + اسم. key همزمان کلید کاندیدها هم هست. */
-private data class FreeCell(val key: String, val label: String, val logo: Int)
+/** یک خانهٔ شبکه در گرید — اسم پروتکل (v2.19: بدون لوگو). key همزمان کلید کاندیدها هم هست. */
+private data class FreeCell(val key: String, val label: String)
 
 /** یک سلول آمار کارت نشست — برچسب زیر مقدار، مثل اپ اصلی. */
 @Composable
@@ -124,18 +132,18 @@ private fun FreeStatCell(label: String, value: String, mb: MbColors) {
 
 // fmtBytes از HomeScreen همان بسته استفاده می‌شود — تعریف تکراری ممنوع (v2.13.1)
 
-/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
+/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. v2.19: فقط اسم، بدون لوگو. */
 private val FREE_ROW1 = listOf(
-    FreeCell("masque", "MASQUE", R.drawable.ic_proto_masque),
-    FreeCell("wireguard", "WireGuard", R.drawable.ic_proto_wireguard),
-    FreeCell("wow", "WoW", R.drawable.ic_proto_wow),
-    FreeCell("lantern", "Lantern", R.drawable.ic_proto_lantern),
+    FreeCell("masque", "MASQUE"),
+    FreeCell("wireguard", "WireGuard"),
+    FreeCell("wow", "WoW"),
+    FreeCell("lantern", "Lantern"),
 )
 private val FREE_ROW2 = listOf(
-    FreeCell("psiphon", "Psiphon", R.drawable.ic_proto_psiphon),
-    FreeCell("tor", "Tor", R.drawable.ic_proto_tor),
-    FreeCell("foxy", "Foxy", R.drawable.ic_proto_foxy),
-    FreeCell("shard", "SHARD", R.drawable.ic_proto_shard),
+    FreeCell("psiphon", "Psiphon"),
+    FreeCell("tor", "Tor"),
+    FreeCell("foxy", "Foxy"),
+    FreeCell("shard", "SHARD"),
 )
 private val FREE_TILES = FREE_ROW1 + FREE_ROW2
 private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
@@ -493,13 +501,20 @@ fun FreeScreen(
         label = "gridshinex",
     )
 
-    Column(
+    Box(
         Modifier
             .fillMaxSize()
-            .background(mb.night)
-            .statusBarsPadding()
-            .padding(horizontal = 20.dp),
+            .background(mb.night),
     ) {
+        // ── v2.19: پس‌زمینهٔ تونل — هم‌زبان سایت میانبر؛ رانش آرام، با اتصالِ موفق تندتر ──
+        TunnelBackdrop(fast = ringOn, modifier = Modifier.matchParentSize())
+
+        Column(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 20.dp),
+        ) {
         // ── header ──
         Row(
             Modifier.fillMaxWidth().padding(top = 14.dp),
@@ -667,12 +682,80 @@ fun FreeScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
+        }
+    }
+}
+
+/**
+ * پس‌زمینهٔ تونل — هم‌زبان سایت میانبر (mianboor.vercel.app):
+ * حلقه‌های پرسپکتیو از عمق به سمت بیننده می‌آیند و در انتهای مسیر یک
+ * هالهٔ نور گرم می‌درخشد (نور خروج تونل). حالت عادی: رانش بسیار آرام.
+ * وقتی اتصال موفق شد (`fast`): حرکت نرم تندتر می‌شود و نور انتهای تونل
+ * بزرگ‌تر و پرنورتر می‌شود — «هرچه بیشتر به معنا نزدیک شوی، سریع‌تر به نور
+ * می‌رسی». فقط نقاشی پشت محتواست؛ به هیچ منطق اتصالی دست نمی‌زند و
+ * رویداد لمسی هم نمی‌گیرد.
+ */
+@Composable
+private fun TunnelBackdrop(fast: Boolean, modifier: Modifier = Modifier) {
+    // سرعت رانش و نور خروج — با tween نرم بین حالت آرام و «رو به جلو» جابه‌جا می‌شوند
+    val speed by animateFloatAsState(if (fast) 1f else 0.30f, tween(1600), label = "tunnelSpeed")
+    val glowA by animateFloatAsState(if (fast) 0.34f else 0.13f, tween(1600), label = "tunnelGlowA")
+    val glowR by animateFloatAsState(if (fast) 0.34f else 0.20f, tween(1600), label = "tunnelGlowR")
+    // فاز رانش — با حلقهٔ فریم به‌روز می‌شود؛ خواندنش داخل Canvas فقط «نقاشی» را
+    // دوباره اجرا می‌کند، نه recompose کل صفحه
+    var phase by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        var last = 0L
+        while (true) {
+            withFrameNanos { now ->
+                if (last != 0L) {
+                    val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                    phase = (phase + dt * 0.15f * speed) % 1f
+                }
+                last = now
+            }
+        }
+    }
+    Canvas(modifier) {
+        val cx = size.width / 2f
+        val cy = size.height * 0.42f
+        val minDim = size.minDimension
+        val maxR = minDim * 2.1f
+        // نور خروج تونل — گرم و مایل به سفید، مثل نور روز در انتهای تونلِ سایت
+        val glowRadius = minDim * glowR * 2.2f
+        drawCircle(
+            Brush.radialGradient(
+                colors = listOf(
+                    Color(0xFFFFF1D4).copy(alpha = glowA),
+                    Color(0xFFFFF1D4).copy(alpha = glowA * 0.35f),
+                    Color.Transparent,
+                ),
+                center = Offset(cx, cy),
+                radius = glowRadius,
+            ),
+            radius = glowRadius,
+            center = Offset(cx, cy),
+        )
+        // حلقه‌های تونل — هرچه به بیننده نزدیک‌تر، درشت‌تر و پررنگ‌تر؛
+        // نزدیک صفحهٔ دوربین محو می‌شوند (پرسپکتیو واقعی)
+        val rings = 18
+        for (i in 0 until rings) {
+            val z = (phase + i.toFloat() / rings) % 1f   // 0 = روی دوربین، 1 = دورترین
+            val depth = 0.10f + z * 1.7f
+            val r = (minDim * 0.20f) / depth
+            if (r > maxR) continue
+            val alpha = (1f - z) * (1f - z) * 0.16f * (z * 6f).coerceIn(0f, 1f)
+            if (alpha <= 0.004f) continue
+            val w = 1.2f + (1f - z) * 2.6f
+            drawCircle(Color.White.copy(alpha = alpha), radius = r, style = Stroke(w))
+        }
     }
 }
 
 /** یک ردیف گرید — خانه‌های هم‌عرض با جداکنندهٔ عمودی نازک.
- *  هر خانه: لوگوی پروتکل روی اسم + بازخورد لمس نرم و انتخاب رنگی آرام —
- *  هم‌زبان منوی اصلی. فقط نمایش؛ مسیر اتصال همان pickTile قبلی است. */
+ *  v2.19: هر خانه فقط اسم پروتکل است (لوگو حذف شد) با تایپ کمی بزرگ‌تر —
+ *  بازخورد لمس نرم و انتخاب رنگی آرام، هم‌زبان منوی اصلی.
+ *  فقط نمایش؛ مسیر اتصال همان pickTile قبلی است. */
 @Composable
 private fun FreeProtoRow(
     cells: List<FreeCell>,
@@ -687,7 +770,7 @@ private fun FreeProtoRow(
                 Box(
                     Modifier
                         .width(1.dp)
-                        .height(64.dp)
+                        .height(46.dp)
                         .background(mb.panelEdge),
                 )
             }
@@ -706,10 +789,6 @@ private fun FreeProtoRow(
             val edge by animateColorAsState(
                 if (active) mb.glow else Color.Transparent,
                 tween(250), label = "freetileEdge",
-            )
-            val tint by animateColorAsState(
-                if (active) mb.glow else mb.ink.copy(alpha = 0.70f),
-                tween(250), label = "freetileTint",
             )
             val labelC by animateColorAsState(
                 if (active) Color.White else mb.ink.copy(alpha = 0.72f),
@@ -733,18 +812,13 @@ private fun FreeProtoRow(
                         .clip(RoundedCornerShape(18.dp))
                         .background(bg)
                         .border(1.2.dp, edge, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp, vertical = 12.dp),
                 ) {
-                    Icon(
-                        ic(cell.logo), cell.label,
-                        tint = tint,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.height(5.dp))
+                    // v2.19: فقط اسم — بدون لوگو؛ تایپ کمی بزرگ‌تر (13sp)
                     Text(
                         cell.label,
                         color = labelC,
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
@@ -781,6 +855,11 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
     val ba by breathe.animateFloat(
         0.25f, 0.45f, infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "freeba",
     )
+    // v2.19 — هالهٔ پاور وقتی وصل پخش‌تر می‌شود: شعاع نرم رشد می‌کند (تا ~۳۰۰dp
+    // برای لایهٔ اصلی و ~۴۵۰dp برای لایهٔ بیرونی) — scale/alpha فقط رندر را عوض
+    // می‌کنند و چیدمان ثابت می‌ماند؛ هاله همیشه نقاشی می‌شود تا رشد نرم باشد.
+    val haloScale by animateFloatAsState(if (on) 1.34f else 0.9f, tween(1100), label = "freehaloS")
+    val haloA by animateFloatAsState(if (on) 1f else 0f, tween(700), label = "freehaloA")
     // رفلکس شیشه — هر ۵ ثانیه یک نور مورب آرام از روی قرص مرکزی
     val shine = rememberInfiniteTransition(label = "freeshine")
     val shineX by shine.animateFloat(
@@ -806,6 +885,36 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
     )
 
     Box(modifier, contentAlignment = Alignment.Center) {
+        // هالهٔ تنفس — لایهٔ اصلی؛ وقتی وصل بزرگ‌تر و پخش‌تر می‌شود
+        Box(
+            Modifier
+                .size(224.dp)
+                .scale(haloScale)
+                .alpha(haloA)
+                .drawBehind {
+                    drawCircle(
+                        Brush.radialGradient(
+                            colors = listOf(mb.glow.copy(alpha = ba), Color.Transparent),
+                            radius = size.minDimension / 2f,
+                        ),
+                    )
+                },
+        )
+        // لایهٔ بیرونی‌تر — پراکندگی نرم نور تا اطراف قرص
+        Box(
+            Modifier
+                .size(224.dp)
+                .scale(haloScale * 1.5f)
+                .alpha(haloA * 0.5f)
+                .drawBehind {
+                    drawCircle(
+                        Brush.radialGradient(
+                            colors = listOf(mb.glow.copy(alpha = ba * 0.55f), Color.Transparent),
+                            radius = size.minDimension / 2f,
+                        ),
+                    )
+                },
+        )
         if (on) {
             // حلقهٔ ضربان‌دار پشت دکمه — پالس ملایم بیرون/درون
             Box(
@@ -814,19 +923,6 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
                     .scale(pulseScale)
                     .alpha(pulseAlpha)
                     .border(2.dp, mb.glow, CircleShape),
-            )
-            // هالهٔ تنفس — گرادیان شعاعی زیر دکمه
-            Box(
-                Modifier
-                    .size(224.dp)
-                    .drawBehind {
-                        drawCircle(
-                            Brush.radialGradient(
-                                colors = listOf(mb.glow.copy(alpha = ba), Color.Transparent),
-                                radius = size.minDimension / 2f,
-                            ),
-                        )
-                    },
             )
         }
         Box(
