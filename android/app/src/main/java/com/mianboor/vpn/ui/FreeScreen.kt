@@ -42,12 +42,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,6 +60,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalContext
@@ -95,6 +95,10 @@ import java.security.MessageDigest
  * بسیار آرام رو به نور؛ وقتی اتصال موفق شد حرکت تندتر می‌شود و نور انتهای
  * تونل بزرگ‌تر و پرنورتر می‌شود («رسیدن به نور»). هالهٔ پاور هم وقتی وصل
  * پخش‌تر می‌شود. لوگوی پروتکل‌ها حذف شد — فقط اسم‌ها با تایپ کمی بزرگ‌تر.
+ *
+ * v2.20 — جهت تونل اصلاح شد: حلقه‌ها از نورِ انتهای تونل بیرون می‌زنند و بزرگ
+ * می‌شوند — انگار در حال حرکت به سمت نور خروجیم، نه وارد شدن به تونل. مرکز
+ * تونل هم دقیقاً روی مرکز دکمهٔ پاور همین صفحه می‌نشیند.
  * دوباره: هیچ خطی از منطق اتصال عوض نشده — فقط لایهٔ نمایش.
  *
  * دو ردیف چهارخانه، هر خانه اسم پروتکل، انتخاب با قرص درخشان،
@@ -485,6 +489,17 @@ fun FreeScreen(
     val busy = phase == Phase.CONNECTING || phase == Phase.DISCONNECTING || stage == FreeStage.WORKING
     val ringOn = phase == Phase.CONNECTED
 
+    // v2.20 — مرکز تونل = مرکز دقیق دکمهٔ پاور (نقطهٔ گریز روی خود دکمه می‌نشیند)
+    var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var powerCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val tunnelFocus = remember(selfCoords, powerCoords) {
+        val s = selfCoords
+        val p = powerCoords
+        if (s != null && p != null && p.isAttached) {
+            s.localPositionOf(p, Offset(p.size.width / 2f, p.size.height / 2f))
+        } else null
+    }
+
     // رفلکس ملو — هر ۶ ثانیه یک نور مورب آرام از روی کارت شبکه‌ها می‌گذرد
     val gridShine = rememberInfiniteTransition(label = "gridshine")
     val gridShineX by gridShine.animateFloat(
@@ -504,10 +519,11 @@ fun FreeScreen(
     Box(
         Modifier
             .fillMaxSize()
-            .background(mb.night),
+            .background(mb.night)
+            .onGloballyPositioned { selfCoords = it },
     ) {
-        // ── v2.19: پس‌زمینهٔ تونل — هم‌زبان سایت میانبر؛ رانش آرام، با اتصالِ موفق تندتر ──
-        TunnelBackdrop(fast = ringOn, modifier = Modifier.matchParentSize())
+        // ── v2.20: پس‌زمینهٔ تونل — مرکزش دقیقاً دکمهٔ پاور؛ حلقه‌ها رو به نور خروج ──
+        TunnelBackdrop(fast = ringOn, focus = tunnelFocus, modifier = Modifier.matchParentSize())
 
         Column(
             Modifier
@@ -603,7 +619,8 @@ fun FreeScreen(
             busy = busy,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 26.dp),
+                .padding(top = 26.dp)
+                .onGloballyPositioned { powerCoords = it },
             onTap = { powerTap() },
         )
 
@@ -682,72 +699,6 @@ fun FreeScreen(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
         }
-        }
-    }
-}
-
-/**
- * پس‌زمینهٔ تونل — هم‌زبان سایت میانبر (mianboor.vercel.app):
- * حلقه‌های پرسپکتیو از عمق به سمت بیننده می‌آیند و در انتهای مسیر یک
- * هالهٔ نور گرم می‌درخشد (نور خروج تونل). حالت عادی: رانش بسیار آرام.
- * وقتی اتصال موفق شد (`fast`): حرکت نرم تندتر می‌شود و نور انتهای تونل
- * بزرگ‌تر و پرنورتر می‌شود — «هرچه بیشتر به معنا نزدیک شوی، سریع‌تر به نور
- * می‌رسی». فقط نقاشی پشت محتواست؛ به هیچ منطق اتصالی دست نمی‌زند و
- * رویداد لمسی هم نمی‌گیرد.
- */
-@Composable
-private fun TunnelBackdrop(fast: Boolean, modifier: Modifier = Modifier) {
-    // سرعت رانش و نور خروج — با tween نرم بین حالت آرام و «رو به جلو» جابه‌جا می‌شوند
-    val speed by animateFloatAsState(if (fast) 1f else 0.30f, tween(1600), label = "tunnelSpeed")
-    val glowA by animateFloatAsState(if (fast) 0.34f else 0.13f, tween(1600), label = "tunnelGlowA")
-    val glowR by animateFloatAsState(if (fast) 0.34f else 0.20f, tween(1600), label = "tunnelGlowR")
-    // فاز رانش — با حلقهٔ فریم به‌روز می‌شود؛ خواندنش داخل Canvas فقط «نقاشی» را
-    // دوباره اجرا می‌کند، نه recompose کل صفحه
-    var phase by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        var last = 0L
-        while (true) {
-            withFrameNanos { now ->
-                if (last != 0L) {
-                    val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
-                    phase = (phase + dt * 0.15f * speed) % 1f
-                }
-                last = now
-            }
-        }
-    }
-    Canvas(modifier) {
-        val cx = size.width / 2f
-        val cy = size.height * 0.42f
-        val minDim = size.minDimension
-        val maxR = minDim * 2.1f
-        // نور خروج تونل — گرم و مایل به سفید، مثل نور روز در انتهای تونلِ سایت
-        val glowRadius = minDim * glowR * 2.2f
-        drawCircle(
-            Brush.radialGradient(
-                colors = listOf(
-                    Color(0xFFFFF1D4).copy(alpha = glowA),
-                    Color(0xFFFFF1D4).copy(alpha = glowA * 0.35f),
-                    Color.Transparent,
-                ),
-                center = Offset(cx, cy),
-                radius = glowRadius,
-            ),
-            radius = glowRadius,
-            center = Offset(cx, cy),
-        )
-        // حلقه‌های تونل — هرچه به بیننده نزدیک‌تر، درشت‌تر و پررنگ‌تر؛
-        // نزدیک صفحهٔ دوربین محو می‌شوند (پرسپکتیو واقعی)
-        val rings = 18
-        for (i in 0 until rings) {
-            val z = (phase + i.toFloat() / rings) % 1f   // 0 = روی دوربین، 1 = دورترین
-            val depth = 0.10f + z * 1.7f
-            val r = (minDim * 0.20f) / depth
-            if (r > maxR) continue
-            val alpha = (1f - z) * (1f - z) * 0.16f * (z * 6f).coerceIn(0f, 1f)
-            if (alpha <= 0.004f) continue
-            val w = 1.2f + (1f - z) * 2.6f
-            drawCircle(Color.White.copy(alpha = alpha), radius = r, style = Stroke(w))
         }
     }
 }

@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mianboor.vpn.BuildConfig
 import com.mianboor.vpn.R
 
 /** Load one of the bundled lucide-style vector drawables. */
@@ -49,7 +50,8 @@ import com.mianboor.vpn.R
 fun ic(res: Int): ImageVector = ImageVector.vectorResource(res)
 
 /** Bilingual brand: big word in the active language + the other one underneath —
- *  v2.19: لوگوی آبی تصویری حذف شد — برند فقط با تایپ، هم‌زبان هدر سایت میانبر. */
+ *  v2.19: لوگوی آبی تصویری حذف شد — برند فقط با تایپ، هم‌زبان هدر سایت میانبر.
+ *  v2.20: نسخهٔ اپ با کوچک‌ترین تایپ، زیر خود برند — کاربر بداند کدام نسخه را دارد. */
 @Composable
 fun Brand(lang: Lang) {
     val mb = LocalMb.current
@@ -62,6 +64,14 @@ fun Brand(lang: Lang) {
                 Text("میانبر", color = mb.ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
                 Text("Mianbar", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 1.dp))
             }
+            // v2.20 — نسخهٔ اپ، خیلی ریز، زیر خود برند
+            Text(
+                "v" + BuildConfig.VERSION_NAME,
+                color = mb.dim.copy(alpha = 0.72f),
+                fontSize = 8.sp,
+                letterSpacing = 0.5.sp,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }

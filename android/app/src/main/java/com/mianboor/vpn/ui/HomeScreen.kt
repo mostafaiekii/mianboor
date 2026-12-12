@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -30,6 +31,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +48,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -131,427 +137,465 @@ fun HomeScreen(
         else -> t.notConnected
     }
 
-    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+    // v2.20 — مرکز تونل = مرکز دقیق دکمهٔ اتصال (نقطهٔ گریز روی خود دکمه می‌نشیند)
+    var selfCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var btnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val tunnelFocus = remember(selfCoords, btnCoords) {
+        val s = selfCoords
+        val b = btnCoords
+        if (s != null && b != null && b.isAttached) {
+            s.localPositionOf(b, Offset(b.size.width / 2f, b.size.height / 2f))
+        } else null
+    }
 
-        // ── بنر نسخهٔ جدید ──
-        if (updateTag != null) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onGloballyPositioned { selfCoords = it },
+    ) {
+        // پس‌زمینهٔ تونل — حلقه‌ها رو به نور خروج؛ مرکز دقیقاً دکمهٔ اتصال؛ وصل = تندتر
+        TunnelBackdrop(fast = on, focus = tunnelFocus, modifier = Modifier.matchParentSize())
+
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+
+            // ── بنر نسخهٔ جدید ──
+            if (updateTag != null) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(mb.gold.copy(alpha = 0.1f))
+                        .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
+                        .padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape).background(mb.gold.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ic(R.drawable.ic_crown), null, tint = mb.gold, modifier = Modifier.size(18.dp))
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.updateTitle, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            t.updateSub(updateTag), color = mb.dim, fontSize = 12.sp,
+                            maxLines = 1, modifier = Modifier.padding(top = 2.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            t.updateBtn, color = mb.night, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(mb.gold)
+                                .clickable { onUpdateClick() }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        )
+                        Text(
+                            t.updateLater, color = mb.dim, fontSize = 11.sp,
+                            modifier = Modifier
+                                .padding(top = 3.dp)
+                                .clickable { onDismissUpdate() },
+                        )
+                    }
+                }
+            }
+
+            // ── بنرهای هشدار: مصرف ۸۰٪ و انقضای نزدیک پلن (نسخهٔ ۲) ──
+            if (quotaWarnPct != null || expiryDays != null) {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    if (quotaWarnPct != null) {
+                        HomeWarnBanner(
+                            text = t.quotaWarn(quotaWarnPct), cta = t.quotaWarnCta, onClick = onRenew,
+                        )
+                    }
+                    if (expiryDays != null) {
+                        Box(Modifier.height(8.dp))
+                        HomeWarnBanner(
+                            text = t.expiryWarn(expiryDays), cta = t.expiryWarnCta, onClick = onRenew,
+                        )
+                    }
+                }
+            }
+
+            // ── header ──
+            Row(
+                // v2.1: عنوان کمی پایین‌تر بنشیند — فقط یک پدینگ کوچک بالای هدر
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // v2.9.1: لوگوی مینی‌اپ داخل Brand() هست — شیلد قدیمی حذف شد
+                Brand(lang)
+                Spacer(Modifier.weight(1f))
+                Box {
+                    Icon(
+                        ic(R.drawable.ic_bell), t.inbox,
+                        tint = if (unreadNotices > 0) mb.gold else mb.dim,
+                        modifier = Modifier.size(21.dp).clickable { onOpenInbox() },
+                    )
+                    if (unreadNotices > 0) {
+                        Box(
+                            Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 6.dp, y = (-4).dp)
+                                .size(15.dp)
+                                .clip(CircleShape)
+                                .background(mb.gold),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "$unreadNotices",
+                                color = mb.night,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.width(14.dp))
+                Icon(
+                    ic(R.drawable.ic_send), t.support,
+                    tint = mb.dim, modifier = Modifier.size(20.dp).clickable { onSupport() },
+                )
+                // v2.1: آیکون چرخ‌دنده از هدر حذف شد — تنظیمات حالا در نوار پایین است
+            }
+
+            // ── power ring ──
+            Box(
+                Modifier.fillMaxWidth().padding(top = 26.dp).height(192.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (on) {
+                    // حلقهٔ ضربان‌دار پشت دکمه — پالس ملایم بیرون/درون
+                    val pulse = rememberInfiniteTransition(label = "pulse")
+                    val pulseAlpha by pulse.animateFloat(
+                        0.85f, 0.25f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "pulseA",
+                    )
+                    val pulseScale by pulse.animateFloat(
+                        1f, 1.09f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "pulseS",
+                    )
+                    Box(
+                        Modifier
+                            .size(176.dp)
+                            .scale(pulseScale)
+                            .alpha(pulseAlpha)
+                            .border(2.dp, mb.glow, CircleShape),
+                    )
+                }
+                if (on) {
+                    val breathe = rememberInfiniteTransition(label = "breathe")
+                    val ba by breathe.animateFloat(
+                        0.25f, 0.45f,
+                        infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "ba",
+                    )
+                    Box(
+                        Modifier
+                            .size(224.dp)
+                            .drawBehind {
+                                drawCircle(
+                                    Brush.radialGradient(
+                                        colors = listOf(mb.glow.copy(alpha = ba), Color.Transparent),
+                                        radius = size.minDimension / 2f,
+                                    ),
+                                )
+                            },
+                    )
+                }
+                PowerRing(
+                    on = on, busy = busy, blocked = blocked, onTap = onToggle,
+                    modifier = Modifier
+                        .size(176.dp)
+                        .onGloballyPositioned { btnCoords = it },
+                )
+            }
+
+            // ── status ──
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    label,
+                    color = when {
+                        blocked -> mb.danger
+                        on -> mb.glow
+                        else -> mb.ink
+                    },
+                    fontSize = 24.sp, fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    when {
+                        blocked -> t.blockedSub
+                        on -> fmtTimer(seconds)
+                        else -> t.tapProtect
+                    },
+                    color = mb.dim, fontSize = 15.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+                if (stealthOn && on) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.glow.copy(alpha = 0.10f))
+                            .border(1.dp, mb.glow.copy(alpha = 0.4f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Icon(ic(R.drawable.ic_shield_alert), null, tint = mb.glow, modifier = Modifier.size(13.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(t.stealthBadge, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                if (showFlash && on && server != null) {
+                    // فلش لحظه اتصال: پرچم مبدا → متن → پرچم سرور
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.glow.copy(alpha = 0.10f))
+                            .border(1.dp, mb.glow.copy(alpha = 0.4f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Flag(originCc, 18.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            t.connectFlash(
+                                countryName(originCc, lang),
+                                countryName(server.country, lang),
+                            ),
+                            color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("→", color = mb.dim, fontSize = 12.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Flag(server.country, 18.dp)
+                    }
+                }
+                if (warn != null && !on) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.danger.copy(alpha = 0.1f))
+                            .border(1.dp, mb.danger.copy(alpha = 0.4f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(ic(R.drawable.ic_shield_alert), null, tint = mb.danger, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(warn, color = mb.danger, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
+
+            // ── v2.1+v2.2: زیر دکمهٔ اتصال اصلی — «پروکسی تلگرام» و «وبگردی کامل» کنار هم ──
+            // افکت شیشه‌ای: هر ۵ ثانیه یک رفلکس نور مورب از روی دکمهٔ تلگرام می‌گذرد
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            ) {
+                val shine = rememberInfiniteTransition(label = "tgshine")
+                val shineX by shine.animateFloat(
+                    initialValue = -1.8f,
+                    targetValue = 2.8f,
+                    animationSpec = infiniteRepeatable(
+                        animation = keyframes {
+                            durationMillis = 5000
+                            2.8f at 1600   // سویپ نور در ۱٫۶ ثانیهٔ اول
+                            2.8f at 5000   // بقیهٔ چرخه — خارج از دکمه
+                        },
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "tgshinex",
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(mb.gold.copy(alpha = 0.10f))
+                        .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                        .drawWithContent {
+                            drawContent()
+                            // باند نور مورب — شیشه‌ای که نور به آن می‌خورد
+                            val w = size.width
+                            val h = size.height
+                            val x = shineX * w
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.40f),
+                                        Color.Transparent,
+                                    ),
+                                    start = Offset(x, 0f),
+                                    end = Offset(x + w * 0.42f, h * 1.4f),
+                                ),
+                            )
+                        }
+                        .clickable { onOpenTgProxy() }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                ) {
+                    Icon(ic(R.drawable.ic_send), null, tint = mb.gold, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(t.tgProxy, color = mb.gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // ── current server card ──
+            PanelCard(
+                Modifier.padding(top = 20.dp),
+                onClick = onPickServer,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (server != null) Flag(server.country, 40.dp)
+                    else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (server != null) {
+                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Bars(server.ping)
+                                Spacer(Modifier.width(8.dp))
+                                Text("${server.ping} ms", color = mb.dim, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
+            // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
+            PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenFree) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(mb.glow.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.freeTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(6.dp))
+                            // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
+                            Text(
+                                t.freeBeta,
+                                color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(mb.gold.copy(alpha = 0.14f))
+                                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
+            // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
+
+            // ── v2.17: حالت‌های سریع — هر کدام تنظیم واقعی هسته را عوض می‌کند ──
             Row(
                 Modifier
                     .fillMaxWidth()
                     .padding(top = 10.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(mb.gold.copy(alpha = 0.1f))
-                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(mb.gold.copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(ic(R.drawable.ic_crown), null, tint = mb.gold, modifier = Modifier.size(18.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.updateTitle, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                listOf(
+                    "normal" to t.profileNormal,
+                    "gaming" to t.profileGaming,
+                    "streaming" to t.profileStreaming,
+                    "download" to t.profileDownload,
+                ).forEach { (key, label) ->
+                    val active = profileMode == key
                     Text(
-                        t.updateSub(updateTag), color = mb.dim, fontSize = 12.sp,
-                        maxLines = 1, modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                Spacer(Modifier.width(10.dp))
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        t.updateBtn, color = mb.night, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                        label,
+                        color = if (active) mb.ink else mb.dim,
+                        fontSize = 12.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(mb.gold)
-                            .clickable { onUpdateClick() }
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
-                    )
-                    Text(
-                        t.updateLater, color = mb.dim, fontSize = 11.sp,
-                        modifier = Modifier
-                            .padding(top = 3.dp)
-                            .clickable { onDismissUpdate() },
-                    )
-                }
-            }
-        }
-
-        // ── بنرهای هشدار: مصرف ۸۰٪ و انقضای نزدیک پلن (نسخهٔ ۲) ──
-        if (quotaWarnPct != null || expiryDays != null) {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                if (quotaWarnPct != null) {
-                    HomeWarnBanner(
-                        text = t.quotaWarn(quotaWarnPct), cta = t.quotaWarnCta, onClick = onRenew,
-                    )
-                }
-                if (expiryDays != null) {
-                    Box(Modifier.height(8.dp))
-                    HomeWarnBanner(
-                        text = t.expiryWarn(expiryDays), cta = t.expiryWarnCta, onClick = onRenew,
-                    )
-                }
-            }
-        }
-
-        // ── header ──
-        Row(
-            // v2.1: عنوان کمی پایین‌تر بنشیند — فقط یک پدینگ کوچک بالای هدر
-            Modifier.fillMaxWidth().padding(top = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // v2.9.1: لوگوی مینی‌اپ داخل Brand() هست — شیلد قدیمی حذف شد
-            Brand(lang)
-            Spacer(Modifier.weight(1f))
-            Box {
-                Icon(
-                    ic(R.drawable.ic_bell), t.inbox,
-                    tint = if (unreadNotices > 0) mb.gold else mb.dim,
-                    modifier = Modifier.size(21.dp).clickable { onOpenInbox() },
-                )
-                if (unreadNotices > 0) {
-                    Box(
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = 6.dp, y = (-4).dp)
-                            .size(15.dp)
-                            .clip(CircleShape)
-                            .background(mb.gold),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            "$unreadNotices",
-                            color = mb.night,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(14.dp))
-            Icon(
-                ic(R.drawable.ic_send), t.support,
-                tint = mb.dim, modifier = Modifier.size(20.dp).clickable { onSupport() },
-            )
-            // v2.1: آیکون چرخ‌دنده از هدر حذف شد — تنظیمات حالا در نوار پایین است
-        }
-
-        // ── power ring ──
-        Box(
-            Modifier.fillMaxWidth().padding(top = 26.dp).height(192.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (on) {
-                // حلقهٔ ضربان‌دار پشت دکمه — پالس ملایم بیرون/درون
-                val pulse = rememberInfiniteTransition(label = "pulse")
-                val pulseAlpha by pulse.animateFloat(
-                    0.85f, 0.25f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "pulseA",
-                )
-                val pulseScale by pulse.animateFloat(
-                    1f, 1.09f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "pulseS",
-                )
-                Box(
-                    Modifier
-                        .size(176.dp)
-                        .scale(pulseScale)
-                        .alpha(pulseAlpha)
-                        .border(2.dp, mb.glow, CircleShape),
-                )
-            }
-            if (on) {
-                val breathe = rememberInfiniteTransition(label = "breathe")
-                val ba by breathe.animateFloat(
-                    0.25f, 0.45f,
-                    infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "ba",
-                )
-                Box(
-                    Modifier
-                        .size(224.dp)
-                        .drawBehind {
-                            drawCircle(
-                                Brush.radialGradient(
-                                    colors = listOf(mb.glow.copy(alpha = ba), Color.Transparent),
-                                    radius = size.minDimension / 2f,
-                                ),
+                            .background(if (active) mb.glow.copy(alpha = 0.16f) else mb.panel)
+                            .border(
+                                1.dp,
+                                if (active) mb.glow.copy(alpha = 0.55f) else mb.panelEdge,
+                                RoundedCornerShape(50),
                             )
-                        },
-                )
-            }
-            PowerRing(
-                on = on, busy = busy, blocked = blocked, onTap = onToggle,
-                modifier = Modifier.size(176.dp),
-            )
-        }
-
-        // ── status ──
-        Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(
-                label,
-                color = when {
-                    blocked -> mb.danger
-                    on -> mb.glow
-                    else -> mb.ink
-                },
-                fontSize = 24.sp, fontWeight = FontWeight.Bold,
-            )
-            Text(
-                when {
-                    blocked -> t.blockedSub
-                    on -> fmtTimer(seconds)
-                    else -> t.tapProtect
-                },
-                color = mb.dim, fontSize = 15.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            if (stealthOn && on) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(mb.glow.copy(alpha = 0.10f))
-                        .border(1.dp, mb.glow.copy(alpha = 0.4f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
-                ) {
-                    Icon(ic(R.drawable.ic_shield_alert), null, tint = mb.glow, modifier = Modifier.size(13.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(t.stealthBadge, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            if (showFlash && on && server != null) {
-                // فلش لحظه اتصال: پرچم مبدا → متن → پرچم سرور
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(mb.glow.copy(alpha = 0.10f))
-                        .border(1.dp, mb.glow.copy(alpha = 0.4f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Flag(originCc, 18.dp)
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        t.connectFlash(
-                            countryName(originCc, lang),
-                            countryName(server.country, lang),
-                        ),
-                        color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                            .clickable { onProfile(key) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text("→", color = mb.dim, fontSize = 12.sp)
-                    Spacer(Modifier.width(6.dp))
-                    Flag(server.country, 18.dp)
                 }
             }
-            if (warn != null && !on) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(mb.danger.copy(alpha = 0.1f))
-                        .border(1.dp, mb.danger.copy(alpha = 0.4f), RoundedCornerShape(50))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Icon(ic(R.drawable.ic_shield_alert), null, tint = mb.danger, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(warn, color = mb.danger, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
 
-        // ── v2.1+v2.2: زیر دکمهٔ اتصال اصلی — «پروکسی تلگرام» و «وبگردی کامل» کنار هم ──
-        // افکت شیشه‌ای: هر ۵ ثانیه یک رفلکس نور مورب از روی دکمهٔ تلگرام می‌گذرد
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-        ) {
-            val shine = rememberInfiniteTransition(label = "tgshine")
-            val shineX by shine.animateFloat(
-                initialValue = -1.8f,
-                targetValue = 2.8f,
-                animationSpec = infiniteRepeatable(
-                    animation = keyframes {
-                        durationMillis = 5000
-                        2.8f at 1600   // سویپ نور در ۱٫۶ ثانیهٔ اول
-                        2.8f at 5000   // بقیهٔ چرخه — خارج از دکمه
-                    },
-                    repeatMode = RepeatMode.Restart,
-                ),
-                label = "tgshinex",
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(mb.gold.copy(alpha = 0.10f))
-                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
-                    .drawWithContent {
-                        drawContent()
-                        // باند نور مورب — شیشه‌ای که نور به آن می‌خورد
-                        val w = size.width
-                        val h = size.height
-                        val x = shineX * w
-                        drawRect(
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    Color.White.copy(alpha = 0.40f),
-                                    Color.Transparent,
-                                ),
-                                start = Offset(x, 0f),
-                                end = Offset(x + w * 0.42f, h * 1.4f),
-                            ),
-                        )
+            // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
+            //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──
+            if (favServers.isNotEmpty()) {
+                Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(t.favSection, color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Spacer(Modifier.width(6.dp))
+                        Text("${favServers.size}", color = mb.dim, fontSize = 11.sp)
                     }
-                    .clickable { onOpenTgProxy() }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            ) {
-                Icon(ic(R.drawable.ic_send), null, tint = mb.gold, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(7.dp))
-                Text(t.tgProxy, color = mb.gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
-
-        // ── current server card ──
-        PanelCard(
-            Modifier.padding(top = 20.dp),
-            onClick = onPickServer,
-        ) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (server != null) Flag(server.country, 40.dp)
-                else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                    if (server != null) {
-                        Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Bars(server.ping)
-                            Spacer(Modifier.width(8.dp))
-                            Text("${server.ping} ms", color = mb.dim, fontSize = 13.sp)
-                        }
-                    }
-                }
-                FwdChevron(rtl)
-            }
-        }
-
-        // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
-        PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenFree) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(mb.glow.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(20.dp))
-                }
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(t.freeTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                }
-                FwdChevron(rtl)
-            }
-        }
-
-        // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
-
-        // ── v2.17: حالت‌های سریع — هر کدام تنظیم واقعی هسته را عوض می‌کند ──
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = 10.dp)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            listOf(
-                "normal" to t.profileNormal,
-                "gaming" to t.profileGaming,
-                "streaming" to t.profileStreaming,
-                "download" to t.profileDownload,
-            ).forEach { (key, label) ->
-                val active = profileMode == key
-                Text(
-                    label,
-                    color = if (active) mb.ink else mb.dim,
-                    fontSize = 12.sp,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (active) mb.glow.copy(alpha = 0.16f) else mb.panel)
-                        .border(
-                            1.dp,
-                            if (active) mb.glow.copy(alpha = 0.55f) else mb.panelEdge,
-                            RoundedCornerShape(50),
-                        )
-                        .clickable { onProfile(key) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
-        //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──
-        if (favServers.isNotEmpty()) {
-            Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t.favSection, color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.width(6.dp))
-                    Text("${favServers.size}", color = mb.dim, fontSize = 11.sp)
-                }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    favServers.forEach { f ->
-                        Row(
-                            Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (server?.key == f.key) mb.glow.copy(alpha = 0.14f) else mb.panel)
-                                .border(
-                                    1.dp,
-                                    if (server?.key == f.key) mb.glow.copy(alpha = 0.5f) else mb.panelEdge,
-                                    RoundedCornerShape(50),
-                                )
-                                .clickable { onFavSelect(f.key) }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Flag(f.country, 20.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(f.name, color = mb.ink, fontSize = 11.sp, maxLines = 1)
-                            Spacer(Modifier.width(4.dp))
-                            Text("${f.ping}", color = pingColor(f.ping, mb), fontSize = 10.sp)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        favServers.forEach { f ->
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (server?.key == f.key) mb.glow.copy(alpha = 0.14f) else mb.panel)
+                                    .border(
+                                        1.dp,
+                                        if (server?.key == f.key) mb.glow.copy(alpha = 0.5f) else mb.panelEdge,
+                                        RoundedCornerShape(50),
+                                    )
+                                    .clickable { onFavSelect(f.key) }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Flag(f.country, 20.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text(f.name, color = mb.ink, fontSize = 11.sp, maxLines = 1)
+                                Spacer(Modifier.width(4.dp))
+                                Text("${f.ping}", color = pingColor(f.ping, mb), fontSize = 10.sp)
+                            }
                         }
                     }
                 }
             }
+
+            // ── کارت‌های مصرف — فقط وقتی وصل؛ خاموش، دو کارت خالی «۰ B» زیر
+            // حالت‌های سریع بود که نه کار می‌کرد و نه چیزی نشان می‌داد ──
+            if (on) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    UsageCard(t.download, R.drawable.ic_arrow_down, downBytes, mb.glow, Modifier.weight(1f))
+                    UsageCard(t.upload, R.drawable.ic_arrow_up, upBytes, mb.up, Modifier.weight(1f))
+                }
+            }
+
+            // ── v2.17: نمودار سرعت زنده — از دلتای واقعی آمار تونل (VpnState)، نه عدد تزئینی ──
+            if (on) SpeedChart(t.liveSpeed, histDown, histUp, downBps, upBps)
+
+            // v2.1: نوار «آی‌پی مبدا» حذف شد — گرفتن IP و کش آن در MainActivity سر جایش است
+            Spacer(Modifier.height(4.dp))
         }
-
-        // ── کارت‌های مصرف — حجم دانلود و آپلود این سشن کنار هم ──
-        Row(
-            Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            UsageCard(t.download, R.drawable.ic_arrow_down, if (on) downBytes else 0L, mb.glow, Modifier.weight(1f))
-            UsageCard(t.upload, R.drawable.ic_arrow_up, if (on) upBytes else 0L, mb.up, Modifier.weight(1f))
-        }
-
-        // ── v2.17: نمودار سرعت زنده — از دلتای واقعی آمار تونل (VpnState)، نه عدد تزئینی ──
-        if (on) SpeedChart(t.liveSpeed, histDown, histUp, downBps, upBps)
-
-        // v2.1: نوار «آی‌پی مبدا» حذف شد — گرفتن IP و کش آن در MainActivity سر جایش است
-        Spacer(Modifier.height(4.dp))
     }
 }
 

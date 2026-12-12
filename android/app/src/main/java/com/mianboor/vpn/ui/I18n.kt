@@ -470,6 +470,13 @@ interface Strings {
     // ── اینترنت رایگان (v2.9.9) — شبکه‌ها + دکمهٔ پاور ──
     val freeTitle: String
     val freeSub: String
+    // v2.20 — نشان «آزمایشی» روی کارت بخش رایگان
+    val freeBeta: String
+    // v2.20 — زیرتب‌های تنظیمات (زبان و تم بیرون از تب‌ها هستند)
+    val setTabConn: String
+    val setTabNet: String
+    val setTabTools: String
+    val setTabAbout: String
     val freeBrand: String
     val freeNav: String
     val freeReady: String
@@ -1004,6 +1011,12 @@ object EnStrings : Strings {
     // ── free internet (v2.9.9) ──
     override val freeTitle = "Free Internet"
     override val freeSub = "No personal server — pick a protocol, hit power"
+    // v2.20
+    override val freeBeta = "BETA"
+    override val setTabConn = "Connection"
+    override val setTabNet = "Network & speed"
+    override val setTabTools = "Tools"
+    override val setTabAbout = "About"
     override val freeBrand = "Mianbar Free"
     override val freeNav = "Free"
     override val freeReady = "Pick a protocol, then hit the power button"
@@ -1539,6 +1552,12 @@ object FaStrings : Strings {
     // ── اینترنت رایگان (v2.9.9) ──
     override val freeTitle = "اینترنت رایگان"
     override val freeSub = "بدون سرور شخصی — پروتکل رو انتخاب کن و پاور رو بزن"
+    // v2.20
+    override val freeBeta = "آزمایشی"
+    override val setTabConn = "اتصال"
+    override val setTabNet = "شبکه و سرعت"
+    override val setTabTools = "ابزارها"
+    override val setTabAbout = "درباره"
     override val freeBrand = "میانبر آزاد"
     override val freeNav = "رایگان"
     override val freeReady = "یک پروتکل رو انتخاب کن، بعد دکمهٔ پاور رو بزن"

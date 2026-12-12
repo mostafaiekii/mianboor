@@ -22,8 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,10 +42,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,7 +54,7 @@ import kotlin.math.roundToInt
 const val FREE_QUOTA_GB = 5
 
 /**
- * پنل حساب — عین دمو: کارت هویت دستگاه + کارت پلن + مصرف + کارت «سرور فعلی»
+ * پنل حساب — کارت هویت دستگاه (کد دستگاه؛ v2.20: گذرواژه/حذف حساب حذف شد) + کارت پلن + مصرف + کارت «سرور فعلی»
  * با نوار سگمنتی و آمار ۲×۲ + گزینه‌های بیشتر (سوییچ‌های محافظت، صندوق پیام،
  * دعوت دوستان، پشتیبانی، شناسهٔ دستگاه، حریم خصوصی) + کیف پول + دکمهٔ ارتقا.
  */
@@ -108,8 +103,6 @@ fun AccountScreen(
     var renewOpen by remember { mutableStateOf(false) }
     var showUsage by remember { mutableStateOf(false) }
     var moreOpen by remember { mutableStateOf(false) }
-    var showPass by remember { mutableStateOf(false) }
-    var showDelete by remember { mutableStateOf(false) }
 
     val pct = if (premium) 1f else (usedGb / FREE_QUOTA_GB).toFloat()
     val usedStr = if (premium) "∞" else String.format(java.util.Locale.US, "%.1f", usedGb)
@@ -139,7 +132,8 @@ fun AccountScreen(
         ) {
             Text(t.account, color = mb.ink, fontSize = 24.sp, fontWeight = FontWeight.Bold)
 
-            // ── کارت هویت دستگاه — تایید + تعیین گذرواژه / حذف حساب (مثل دمو) ──
+            // ── کارت هویت دستگاه — فقط کد دستگاه و تایید (v2.20: دکمه‌های گذرواژه و حذف حساب حذف شدند)
+            // چون عملاً کاری نمی‌کردند؛ کد دستگاه برای پشتیبانی سر جایش است ──
             PanelCard(Modifier.padding(top = 12.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -160,43 +154,6 @@ fun AccountScreen(
                                 Icon(ic(R.drawable.ic_badge_check), null, tint = mb.glow, modifier = Modifier.size(14.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text(t.verified, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.night)
-                                .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp))
-                                .clickable { showPass = true }
-                                .padding(vertical = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(ic(R.drawable.ic_key_round), null, tint = mb.dim, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(t.setPass, color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.danger.copy(alpha = 0.1f))
-                                .border(1.dp, mb.danger.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                .clickable { showDelete = true }
-                                .padding(vertical = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(ic(R.drawable.ic_trash_2), null, tint = mb.danger, modifier = Modifier.size(14.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text(t.deleteAcc, color = mb.danger, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
@@ -601,171 +558,6 @@ fun AccountScreen(
             )
         }
 
-        // ── شیت تعیین گذرواژه ──
-        if (showPass) {
-            var pass by remember { mutableStateOf("") }
-            val hasPass = remember { AppPrefs.appPass(context).isNotEmpty() }
-            androidx.compose.ui.window.Dialog(
-                onDismissRequest = { showPass = false },
-                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(mb.night.copy(alpha = 0.75f))
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        ) { showPass = false },
-                    contentAlignment = Alignment.BottomCenter,
-                ) {
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                            .background(mb.panel)
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                    ) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ic(R.drawable.ic_key_round), null, tint = mb.glow, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(10.dp))
-                            Text(t.setPass, color = mb.ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                "✕", color = mb.dim, fontSize = 15.sp,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .clickable { showPass = false }
-                                    .padding(6.dp),
-                            )
-                        }
-                        Text(
-                            t.passPlaceholder, color = mb.dim, fontSize = 13.sp,
-                            modifier = Modifier.padding(top = 10.dp),
-                        )
-                        BasicTextField(
-                            value = pass,
-                            onValueChange = { pass = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = mb.ink, fontSize = 15.sp),
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(mb.glow),
-                            decorationBox = { inner ->
-                                Box {
-                                    if (pass.isEmpty()) Text("••••", color = mb.dim, fontSize = 15.sp)
-                                    inner()
-                                }
-                            },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 12.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.night)
-                                .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 16.dp, vertical = 13.dp),
-                        )
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (hasPass) {
-                                Box(
-                                    Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(mb.danger.copy(alpha = 0.12f))
-                                        .clickable {
-                                            AppPrefs.setAppPass(context, "")
-                                            toast(t.passSaved)
-                                            showPass = false
-                                        }
-                                        .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(t.passClear, color = mb.danger, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                }
-                            }
-                            Box(
-                                Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(mb.glow)
-                                    .clickable {
-                                        val p = pass.trim()
-                                        if (p.length >= 4) {
-                                            AppPrefs.setAppPass(context, p)
-                                            toast(t.passSaved)
-                                            showPass = false
-                                        } else {
-                                            toast(t.passPlaceholder)
-                                        }
-                                    }
-                                    .padding(vertical = 12.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(t.saveBtn, color = mb.onGlow, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ── تأیید حذف حساب ──
-        if (showDelete) {
-            androidx.compose.ui.window.Dialog(onDismissRequest = { showDelete = false }) {
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(mb.panel)
-                        .border(1.dp, mb.panelEdge, RoundedCornerShape(20.dp))
-                        .padding(20.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ic(R.drawable.ic_trash_2), null, tint = mb.danger, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(10.dp))
-                        Text(t.deleteAccAsk, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text(
-                        t.deleteAccWarn, color = mb.dim, fontSize = 13.sp, lineHeight = 19.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Row(
-                        Modifier.fillMaxWidth().padding(top = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.night)
-                                .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp))
-                                .clickable { showDelete = false }
-                                .padding(vertical = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(t.cancel, color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        Box(
-                            Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.danger)
-                                .clickable {
-                                    showDelete = false
-                                    onDeleteAcc()
-                                }
-                                .padding(vertical = 11.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(t.deleteAccYes, color = mb.night, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-        }
     }
 }
 
