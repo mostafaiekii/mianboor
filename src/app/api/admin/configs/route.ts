@@ -40,12 +40,20 @@ export async function POST(req: Request) {
       );
     }
 
-    const valid = lines.filter((l: string) =>
-      /^(vmess|vless|trojan|ss|ssr|hysteria2?|tuic):\/\//i.test(l)
-    );
+    /* فقط پروتکل‌هایی که اپ اندروید واقعاً نمایش می‌دهد و وصل می‌شود.
+     * چیزهایی مثل hysteria2/tuic/ssr قبلاً در سرور ذخیره می‌شدند ولی در اپ
+     * هیچ‌وقت نمایش داده نمی‌شدند — یعنی «منتشر شده» ولی «دیده نشده».
+     * از حالا هر چیزی که اینجا پذیرفته شود، همان لحظه در اپ همهٔ کاربران هم
+     * همان دسته دیده می‌شود؛ بقیه با پیام روشن رد می‌شوند. */
+    const SUPPORTED = /^(vmess|vless|trojan|ss|wg|wg2|tor|psiphon|anytls|aether|wgae|gool|lan):\/\//i;
+    const valid = lines.filter((l: string) => SUPPORTED.test(l));
     if (valid.length === 0) {
       return NextResponse.json(
-        { ok: false, error: "فرمت کانفیگ‌ها معتبر نیست (vmess/vless/trojan/ss/hysteria)" },
+        {
+          ok: false,
+          error:
+            "هیچ لینک معتبری نبود — پروتکل‌های قابل انتشار: vmess، vless، trojan، ss، wg، wg2، tor، psiphon، anytls، aether، wgae، gool، lan (hysteria/tuic/ssr در اپ پشتیبانی نمی‌شوند)",
+        },
         { status: 400 }
       );
     }

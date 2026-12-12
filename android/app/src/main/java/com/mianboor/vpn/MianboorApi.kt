@@ -758,13 +758,19 @@ object MianboorApi {
         country: String,
         link: String,
         premium: Boolean,
+        onErr: (String) -> Unit = {},
     ): String {
         // کلید ممکن است خالی باشد (require داخل adminAddConfig) — اینجا امن بگیر
+        var lastErr = ""
         val keyOk = runCatching {
-            adminAddConfig(serverUrl, adminKey, name, country, link, premium)
+            adminAddConfig(serverUrl, adminKey, name, country, link, premium) { lastErr = it }
         }.getOrDefault(false)
         if (keyOk) return "key"
-        val cookie = cookieFor(serverUrl, adminKey, serverPass) ?: return "none"
+        val cookie = cookieFor(serverUrl, adminKey, serverPass) ?: run {
+            // هر دو مسیر شکست خورد — فقط همین‌جا خطا گزارش می‌شود
+            if (lastErr.isNotBlank()) onErr(lastErr)
+            return "none"
+        }
         val payload = JSONObject()
             .put("name", name)
             .put("country", country)
@@ -773,9 +779,13 @@ object MianboorApi {
         val conn = adminCookieConn(serverUrl, cookie, "/api/admin/configs", "POST")
         return try {
             sendJson(conn, payload)
-            if (readOk(conn)) "cookie" else "none"
+            if (readOk(conn)) "cookie" else {
+                if (lastErr.isNotBlank()) onErr(lastErr)
+                "none"
+            }
         } catch (t: Throwable) {
             runCatching { conn.disconnect() }
+            if (lastErr.isNotBlank()) onErr(lastErr)
             "none"
         }
     }
@@ -900,17 +910,40 @@ object MianboorApi {
         country: String,
         link: String,
         premium: Boolean,
+        onErr: (String) -> Unit = {},
     ): Boolean {
         val payload = JSONObject()
             .put("name", name)
             .put("country", country)
             .put("links", link)
             .put("premium", premium)
-        val conn = adminConn(serverUrl, adminKey, "/api/admin/configs", "POST")
+        val conn = try {
+            adminConn(serverUrl, adminKey, "/api/admin/configs", "POST")
+        } catch (t: Throwable) {
+            // کلید خالی یا آدرس بد — پیام روشن به‌جای شکست بی‌صدا
+            onErr(t.message ?: "")
+            return false
+        }
         return try {
             sendJson(conn, payload)
-            readOk(conn)
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val errBody = runCatching {
+                    conn.errorStream?.bufferedReader()?.use { it.readText() }
+                }.getOrNull()
+                val errMsg = runCatching {
+                    JSONObject(errBody ?: "").optString("error")
+                }.getOrNull().takeIf { !it.isNullOrBlank() }
+                onErr(errMsg ?: "HTTP $code")
+                false
+            } else {
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val ok = JSONObject(body).optBoolean("ok", true)
+                if (!ok) onErr("سرور ok:false داد")
+                ok
+            }
         } catch (t: Throwable) {
+            onErr(t.message ?: "خطای شبکه")
             runCatching { conn.disconnect() }
             false
         }

@@ -43,3 +43,11 @@ export async function isAdminReq(req: Request): Promise<boolean> {
 export function clientToken(): string {
   return process.env.CLIENT_TOKEN ?? "";
 }
+
+/* وضعیت تنظیم‌بودن رازها — فقط boolean، هرگز مقدار (برای /api/health) */
+export function ADMIN_SYNC_KEY_set(): boolean {
+  return ADMIN_SYNC_KEY.length > 0;
+}
+export function ADMIN_PASSWORD_set(): boolean {
+  return ADMIN_PASSWORD.length > 0;
+}

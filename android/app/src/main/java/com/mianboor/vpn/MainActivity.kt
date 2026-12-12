@@ -844,7 +844,23 @@ private fun MbAppInner(
             }.onFailure {
                 withContext(Dispatchers.Main) {
                     AppPrefs.setSyncStatus(context, false)
-                    AppPrefs.setSyncError(context, it.message ?: it.javaClass.simpleName)
+                    // v2.21: پیام خطای همگام‌سازی گویا — مدیر/کاربر می‌فهمد مشکل چیست:
+                    // 401 = توکن اپ با سرور نمی‌خواند؛ خطای شبکه = دامنه در دسترس نیست
+                    val raw = it.message ?: it.javaClass.simpleName
+                    val fa = AppPrefs.lang(context) == "fa"
+                    val friendly = when {
+                        raw.contains("نامعتبر") ->
+                            if (fa) "توکن اپ با سرور نمی‌خواند (۴۰۱) — از صفحهٔ نسخه، اپ را به‌روز کن"
+                            else "App token rejected by server (401) — update the app from the Version screen"
+                        it is java.net.UnknownHostException || raw.contains("Unable to resolve") ->
+                            if (fa) "دامنهٔ سرور پیدا نشد — احتمالاً مسدود است؛ با اینترنت دیگر یا VPN روشن امتحان کن"
+                            else "Server domain unreachable — try another network or with VPN on"
+                        raw.contains("timeout", ignoreCase = true) ->
+                            if (fa) "پاسخ سرور کُند بود — دوباره امتحان کن"
+                            else "Server timed out — try again"
+                        else -> raw
+                    }
+                    AppPrefs.setSyncError(context, friendly)
                     syncOk = false
                     lastSyncAt = System.currentTimeMillis()
                     onDone(false)
@@ -1161,8 +1177,19 @@ private fun MbAppInner(
     fun addAdminTgProxy(link: String, title: String) {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
-        if (!url.startsWith("http") || key.isBlank()) return
         val fa = AppPrefs.lang(context) == "fa"
+        // v2.21: کلید خالی قبلاً بی‌صدا return می‌شد و انگار «هیچی نشد» — حالا پیام روشن
+        if (!url.startsWith("http")) {
+            toast(if (fa) "آدرس سرور تنظیم نیست" else "Server URL not set")
+            return
+        }
+        if (key.isBlank()) {
+            toast(
+                if (fa) "کلید سرور تنظیم نیست — اول در تب Server پنل مدیر ذخیره‌اش کن"
+                else "No server key — save it first in Admin › Server tab"
+            )
+            return
+        }
         scope.launch(Dispatchers.IO) {
             // پیام دقیق سرور گرفته می‌شود — مثلا «لینک پروکسی نامعتبر است»
             var srvErr = ""
@@ -2021,17 +2048,26 @@ private fun MbAppInner(
      * With a server key configured, the config is published to the server so
      * every device in the target category (free/premium) receives it on the
      * next sync. Without a key it stays on this device only.
+     * v2.21: پیام خطای واقعی سرور نشان داده می‌شود — دیگر شکست بی‌صدا نیست.
      */
     fun addConfig(name: String, country: String, link: String, prem: Boolean) {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
         if (url.startsWith("http")) {
+            if (key.isBlank()) {
+                // قبلاً بی‌صدا فقط لوکال ذخیره می‌شد — حالا مدیر می‌فهمد چرا انتشار نشد
+                AppPrefs.addLocalConfig(context, name, country, link, prem)
+                rebuildConfigs()
+                toast(if (AppPrefs.lang(context) == "fa") "کلید سرور تنظیم نیست — فقط روی همین گوشی ذخیره شد (تب Server پنل مدیر)" else "No server key — saved on this device only (Admin › Server tab)")
+                return
+            }
             scope.launch(Dispatchers.IO) {
                 // کلید (سرور جدید) → اگر نشد کوکی با رمز مدیر (سرور قدیمی)
+                var srvErr = ""
                 val how = runCatching {
                     MianboorApi.adminAddConfigAny(
                         url, key, AppPrefs.adminServerPass(context), name, country, link, prem,
-                    )
+                    ) { e -> srvErr = e }
                 }.getOrDefault("none")
                 withContext(Dispatchers.Main) {
                     if (how != "none") {
@@ -2043,7 +2079,21 @@ private fun MbAppInner(
                     } else {
                         AppPrefs.addLocalConfig(context, name, country, link, prem)
                         rebuildConfigs()
-                        toast("Server publish failed — saved locally")
+                        val hint = when {
+                            srvErr.contains("دسترسی غیرمجاز") || srvErr.contains("401") ->
+                                if (AppPrefs.lang(context) == "fa") " — کلید سرور را در تب Server چک/ذخیره کن"
+                                else " — check/save the server key in the Server tab"
+                            srvErr.contains("نامعتبر") || srvErr.contains("400") ->
+                                if (AppPrefs.lang(context) == "fa") " — فرمت لینک پشتیبانی نمی‌شود"
+                                else " — link format not supported"
+                            else -> ""
+                        }
+                        toast(
+                            (if (srvErr.isNotBlank()) srvErr
+                            else if (AppPrefs.lang(context) == "fa") "انتشار روی سرور ناموفق بود" else "Server publish failed") +
+                                hint +
+                                (if (AppPrefs.lang(context) == "fa") " · روی همین گوشی ذخیره شد" else " · saved locally")
+                        )
                     }
                 }
             }

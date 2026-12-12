@@ -30,10 +30,12 @@ object TgProxyManager {
         val l = raw.trim()
         if (l.isEmpty()) return null
         val lower = l.lowercase()
+        // v2.21: حالت بدون اسکیما هم قبول است — خیلی وقت‌ها لینک به شکل
+        // «t.me/proxy?server=…&port=…&secret=…» کپی می‌شود و قبلاً رد می‌شد.
         val isMtproto = lower.startsWith("tg://proxy?") || lower.startsWith("https://t.me/proxy?") ||
-            lower.startsWith("http://t.me/proxy?")
+            lower.startsWith("http://t.me/proxy?") || lower.startsWith("t.me/proxy?")
         val isSocks = lower.startsWith("tg://socks?") || lower.startsWith("https://t.me/socks?") ||
-            lower.startsWith("http://t.me/socks?")
+            lower.startsWith("http://t.me/socks?") || lower.startsWith("t.me/socks?")
         if (!isMtproto && !isSocks) return null
 
         val q = l.substringAfter('?', "")

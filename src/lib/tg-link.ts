@@ -44,7 +44,9 @@ export function parseTgProxyLink(link: string): ParsedTgProxyLink | null {
   if (!l || l.length > 2048) return null;
 
   // نوع لینک را تشخیص بده — فقط proxy/socks تلگرام قبول است
-  const m = l.match(/^(?:tg:\/\/|https?:\/\/t\.me\/)(proxy|socks)\?/i);
+  // نسخهٔ ۲٫۲: حالت بدون اسکیما هم قبول است — خیلی وقت‌ها لینک به شکل
+  // «t.me/proxy?server=…&port=…&secret=…» کپی می‌شود و قبلاً رد می‌شد.
+  const m = l.match(/^(?:tg:\/\/|(?:https?:\/\/)?t\.me\/)(proxy|socks)\?/i);
   if (!m) return null;
   const kind: "mtproto" | "socks" = m[1].toLowerCase() === "socks" ? "socks" : "mtproto";
 
