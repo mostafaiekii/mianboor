@@ -1,16 +1,26 @@
 package com.mianboor.vpn.ui
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,8 +49,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -66,10 +81,16 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 
 /**
- * ── اینترنت رایگان (v2.13) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
+ * ── میانبر آزاد (بخش اینترنت رایگان) — شبکه‌ها با لوگوی خودشان + دکمهٔ پاور ──
  *
- * مثل طرح مرجع: دو ردیف چهارخانه، هر خانه لوگوی پروتکل + اسمش، انتخاب با
- * قرص سبز درخشان، و دکمهٔ پاور اصلی زیرش.
+ * v2.18 — نام و زبان بصری این بخش کاملاً خانوادگیِ «میانبر» شد؛ بدون حتی یک
+ * ارجاع به پروژهٔ بیرونی. گرافیک هم‌تراز منوی اصلی شد: حلقهٔ ضربان‌دار و
+ * هالهٔ تنفس دکمهٔ پاور، رفلکس ملوِ شیشه روی کارت شبکه‌ها و قرص مرکزی،
+ * بازخورد لمس نرم خانه‌ها و ورود/خروج نرم کارت نشست. هیچ خطی از منطق اتصال
+ * تغییر نکرده — این کامیت فقط لایهٔ نمایش است.
+ *
+ * دو ردیف چهارخانه، هر خانه لوگوی پروتکل + اسمش، انتخاب با قرص درخشان،
+ * و دکمهٔ پاور اصلی زیرش.
  *
  * کاربر شبکه را انتخاب می‌کند و پاور را می‌زند؛ اپ خودش در پس‌زمینه کاندیدهای
  * همان شبکه را موج‌موجی با تست واقعی می‌سنجد و بی‌سروصدا به سریع‌ترین زندهٔ
@@ -103,7 +124,7 @@ private fun FreeStatCell(label: String, value: String, mb: MbColors) {
 
 // fmtBytes از HomeScreen همان بسته استفاده می‌شود — تعریف تکراری ممنوع (v2.13.1)
 
-/** ترتیب خانه‌ها دقیقاً مثل طرح مرجع — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
+/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. لوگو = آیکن رسمی هر پروتکل. */
 private val FREE_ROW1 = listOf(
     FreeCell("masque", "MASQUE", R.drawable.ic_proto_masque),
     FreeCell("wireguard", "WireGuard", R.drawable.ic_proto_wireguard),
@@ -456,6 +477,22 @@ fun FreeScreen(
     val busy = phase == Phase.CONNECTING || phase == Phase.DISCONNECTING || stage == FreeStage.WORKING
     val ringOn = phase == Phase.CONNECTED
 
+    // رفلکس ملو — هر ۶ ثانیه یک نور مورب آرام از روی کارت شبکه‌ها می‌گذرد
+    val gridShine = rememberInfiniteTransition(label = "gridshine")
+    val gridShineX by gridShine.animateFloat(
+        initialValue = -1.8f,
+        targetValue = 2.8f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 6000
+                2.8f at 1800   // سویپ نور در ۱٫۸ ثانیهٔ اول
+                2.8f at 6000   // بقیهٔ چرخه — خارج از کارت
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "gridshinex",
+    )
+
     Column(
         Modifier
             .fillMaxSize()
@@ -477,6 +514,20 @@ fun FreeScreen(
             )
             Spacer(Modifier.width(10.dp))
             Text(t.freeTitle, color = mb.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.weight(1f))
+            // نشان برند بخش — «میانبر آزاد»: نام خانوادگیِ خودِ میانبر، بدون هیچ نام بیرونی
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(mb.glow.copy(alpha = 0.10f))
+                    .border(1.dp, mb.glow.copy(alpha = 0.4f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(12.dp))
+                Spacer(Modifier.width(5.dp))
+                Text(t.freeBrand, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Text(
             t.freeSub,
@@ -494,6 +545,24 @@ fun FreeScreen(
                     .padding(top = 18.dp)
                     .background(mb.panel, RoundedCornerShape(30.dp))
                     .border(1.dp, mb.glow.copy(alpha = 0.40f), RoundedCornerShape(30.dp))
+                    .drawWithContent {
+                        drawContent()
+                        // رفلکس نرم شیشه — هم‌زبان چیپ تلگرام در منوی اصلی
+                        val w = size.width
+                        val h = size.height
+                        val x = gridShineX * w
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.18f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(x, 0f),
+                                end = Offset(x + w * 0.42f, h * 1.4f),
+                            ),
+                        )
+                    }
                     .padding(vertical = 8.dp),
             ) {
                 // v2.13: click a network => instant connect (like Mianboor), silent switch while connected
@@ -545,8 +614,12 @@ fun FreeScreen(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
-        // v2.13: گرهٔ فعال وقتی وصل — همان معلول واقعی سرویس
-        if (ringOn) {
+        // v2.13: گرهٔ فعال وقتی وصل — همان معلول واقعی سرویس (ورود/خروج نرم)
+        AnimatedVisibility(
+            visible = ringOn,
+            enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+            exit = fadeOut(tween(200)) + shrinkVertically(tween(200)),
+        ) {
             Text(
                 serverName,
                 color = mb.dim,
@@ -557,7 +630,11 @@ fun FreeScreen(
         }
         // v2.13.1: کارت نشست وقتی وصل — مثل اپ اصلی: زمان + ارسال + دریافت.
         // داده از سرویس واقعی می‌آید (VpnState) — هیچ عدد نمایشی اینجا نیست.
-        if (ringOn) {
+        AnimatedVisibility(
+            visible = ringOn,
+            enter = fadeIn(tween(300)) + expandVertically(tween(300)),
+            exit = fadeOut(tween(200)) + shrinkVertically(tween(200)),
+        ) {
             var nowTick by remember { mutableStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -594,7 +671,8 @@ fun FreeScreen(
 }
 
 /** یک ردیف گرید — خانه‌های هم‌عرض با جداکنندهٔ عمودی نازک.
- *  هر خانه: لوگوی پروتکل روی اسم — مثل طرح مرجع. */
+ *  هر خانه: لوگوی پروتکل روی اسم + بازخورد لمس نرم و انتخاب رنگی آرام —
+ *  هم‌زبان منوی اصلی. فقط نمایش؛ مسیر اتصال همان pickTile قبلی است. */
 @Composable
 private fun FreeProtoRow(
     cells: List<FreeCell>,
@@ -613,35 +691,59 @@ private fun FreeProtoRow(
                         .background(mb.panelEdge),
                 )
             }
+            val isi = remember { MutableInteractionSource() }
+            val pressed by isi.collectIsPressedAsState()
+            val scale by animateFloatAsState(
+                if (pressed) 0.93f else 1f,
+                tween(180),
+                label = "freetileScale",
+            )
+            val active = selected == cell.key
+            val bg by animateColorAsState(
+                if (active) mb.glow.copy(alpha = 0.14f) else Color.Transparent,
+                tween(250), label = "freetileBg",
+            )
+            val edge by animateColorAsState(
+                if (active) mb.glow else Color.Transparent,
+                tween(250), label = "freetileEdge",
+            )
+            val tint by animateColorAsState(
+                if (active) mb.glow else mb.ink.copy(alpha = 0.70f),
+                tween(250), label = "freetileTint",
+            )
+            val labelC by animateColorAsState(
+                if (active) Color.White else mb.ink.copy(alpha = 0.72f),
+                tween(250), label = "freetileLabel",
+            )
             Box(
                 Modifier
                     .weight(1f)
-                    .clickable(enabled = enabled) { onPick(cell) }
+                    .scale(scale)
+                    .clickable(
+                        interactionSource = isi,
+                        indication = null,
+                        enabled = enabled,
+                    ) { onPick(cell) }
                     .padding(vertical = 10.dp, horizontal = 2.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val active = selected == cell.key
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (active) mb.glow.copy(alpha = 0.14f) else Color.Transparent)
-                        .border(
-                            if (active) 1.5.dp else 0.dp,
-                            if (active) mb.glow else Color.Transparent,
-                            RoundedCornerShape(18.dp),
-                        )
+                        .background(bg)
+                        .border(1.2.dp, edge, RoundedCornerShape(18.dp))
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                 ) {
                     Icon(
                         ic(cell.logo), cell.label,
-                        tint = if (active) mb.glow else mb.ink.copy(alpha = 0.70f),
+                        tint = tint,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(Modifier.height(5.dp))
                     Text(
                         cell.label,
-                        color = if (active) Color.White else mb.ink.copy(alpha = 0.72f),
+                        color = labelC,
                         fontSize = 11.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
@@ -654,8 +756,9 @@ private fun FreeProtoRow(
 }
 
 /**
- * دکمهٔ پاور این صفحه — همان زبان بصری دکمهٔ پاور صفحهٔ اصلی:
- * حلقهٔ ساکن وقتی خاموش، حلقهٔ درخشان وقتی وصل، قوس چرخان هنگام کار.
+ * دکمهٔ پاور این صفحه — دقیقاً همان زبان بصری دکمهٔ صفحهٔ اصلی:
+ * حلقهٔ ضربان‌دار + هالهٔ تنفس وقتی وصل، قوس چرخان هنگام کار،
+ * رفلکس نرم شیشه روی قرص مرکزی و بازخورد لمس نرم.
  */
 @Composable
 private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifier: Modifier = Modifier) {
@@ -666,46 +769,126 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
         infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart),
         label = "freeangle",
     )
+    // ضربان و تنفس — همان ثابت‌های دکمهٔ صفحهٔ اصلی
+    val pulse = rememberInfiniteTransition(label = "freepulse")
+    val pulseAlpha by pulse.animateFloat(
+        0.85f, 0.25f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "freepulseA",
+    )
+    val pulseScale by pulse.animateFloat(
+        1f, 1.09f, infiniteRepeatable(tween(1050), RepeatMode.Reverse), label = "freepulseS",
+    )
+    val breathe = rememberInfiniteTransition(label = "freebreathe")
+    val ba by breathe.animateFloat(
+        0.25f, 0.45f, infiniteRepeatable(tween(3200), RepeatMode.Reverse), label = "freeba",
+    )
+    // رفلکس شیشه — هر ۵ ثانیه یک نور مورب آرام از روی قرص مرکزی
+    val shine = rememberInfiniteTransition(label = "freeshine")
+    val shineX by shine.animateFloat(
+        initialValue = -1.8f,
+        targetValue = 2.8f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 5000
+                2.8f at 1600
+                2.8f at 5000
+            },
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "freeshinex",
+    )
+    // لمس نرم پاور
+    val isi = remember { MutableInteractionSource() }
+    val pressed by isi.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        if (pressed) 0.96f else 1f,
+        tween(180),
+        label = "freepress",
+    )
 
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(150.dp)
-                .clickable { onTap() },
-        ) {
-            val r = size.minDimension / 2f - 2.dp.toPx()
-            when {
-                on -> {
-                    drawCircle(mb.glow, radius = r, style = Stroke(4.dp.toPx()))
-                    drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(9.dp.toPx()))
-                }
-                busy -> {
-                    drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(4.dp.toPx()))
-                    rotate(angle, Offset(center.x, center.y)) {
-                        drawArc(
-                            mb.glow, startAngle = 0f, sweepAngle = 96f, useCenter = false,
-                            style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
-                            topLeft = Offset(center.x - r, center.y - r),
-                            size = Size(r * 2, r * 2),
+        if (on) {
+            // حلقهٔ ضربان‌دار پشت دکمه — پالس ملایم بیرون/درون
+            Box(
+                Modifier
+                    .size(176.dp)
+                    .scale(pulseScale)
+                    .alpha(pulseAlpha)
+                    .border(2.dp, mb.glow, CircleShape),
+            )
+            // هالهٔ تنفس — گرادیان شعاعی زیر دکمه
+            Box(
+                Modifier
+                    .size(224.dp)
+                    .drawBehind {
+                        drawCircle(
+                            Brush.radialGradient(
+                                colors = listOf(mb.glow.copy(alpha = ba), Color.Transparent),
+                                radius = size.minDimension / 2f,
+                            ),
                         )
-                    }
-                }
-                else -> drawCircle(mb.panelEdge, radius = r, style = Stroke(4.dp.toPx()))
-            }
+                    },
+            )
         }
         Box(
             Modifier
-                .size(96.dp)
-                .clip(CircleShape)
-                .background(mb.panel),
+                .fillMaxWidth()
+                .height(176.dp)
+                .scale(pressScale)
+                .clickable(interactionSource = isi, indication = null) { onTap() },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                ic(R.drawable.ic_power), null,
-                tint = if (on) mb.glow else mb.dim,
-                modifier = Modifier.size(40.dp),
-            )
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f - 2.dp.toPx()
+                when {
+                    on -> {
+                        drawCircle(mb.glow, radius = r, style = Stroke(4.dp.toPx()))
+                        drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(9.dp.toPx()))
+                    }
+                    busy -> {
+                        drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(4.dp.toPx()))
+                        rotate(angle, Offset(center.x, center.y)) {
+                            drawArc(
+                                mb.glow, startAngle = 0f, sweepAngle = 96f, useCenter = false,
+                                style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
+                                topLeft = Offset(center.x - r, center.y - r),
+                                size = Size(r * 2, r * 2),
+                            )
+                        }
+                    }
+                    else -> drawCircle(mb.panelEdge, radius = r, style = Stroke(4.dp.toPx()))
+                }
+            }
+            // قرص مرکزی + رفلکس نرم شیشه
+            Box(
+                Modifier
+                    .size(128.dp)
+                    .clip(CircleShape)
+                    .background(mb.panel)
+                    .drawWithContent {
+                        drawContent()
+                        val w = size.width
+                        val h = size.height
+                        val x = shineX * w
+                        drawRect(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = if (on) 0.28f else 0.14f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(x, 0f),
+                                end = Offset(x + w * 0.42f, h * 1.4f),
+                            ),
+                        )
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    ic(R.drawable.ic_power), null,
+                    tint = if (on) mb.glow else mb.dim,
+                    modifier = Modifier.size(48.dp),
+                )
+            }
         }
     }
 }

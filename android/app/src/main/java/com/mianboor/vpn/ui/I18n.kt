@@ -470,6 +470,7 @@ interface Strings {
     // ── اینترنت رایگان (v2.9.9) — شبکه‌ها + دکمهٔ پاور ──
     val freeTitle: String
     val freeSub: String
+    val freeBrand: String
     val freeNav: String
     val freeReady: String
     val freeConnecting: String
@@ -1003,6 +1004,7 @@ object EnStrings : Strings {
     // ── free internet (v2.9.9) ──
     override val freeTitle = "Free Internet"
     override val freeSub = "No personal server — pick a protocol, hit power"
+    override val freeBrand = "Mianbar Free"
     override val freeNav = "Free"
     override val freeReady = "Pick a protocol, then hit the power button"
     override val freeConnecting = "Connecting…"
@@ -1537,6 +1539,7 @@ object FaStrings : Strings {
     // ── اینترنت رایگان (v2.9.9) ──
     override val freeTitle = "اینترنت رایگان"
     override val freeSub = "بدون سرور شخصی — پروتکل رو انتخاب کن و پاور رو بزن"
+    override val freeBrand = "میانبر آزاد"
     override val freeNav = "رایگان"
     override val freeReady = "یک پروتکل رو انتخاب کن، بعد دکمهٔ پاور رو بزن"
     override val freeConnecting = "در حال اتصال…"
