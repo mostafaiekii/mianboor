@@ -1,0 +1,60 @@
+name: Send release notice (manual)
+
+# «پیام نسخهٔ جدید» برای ریلیزی که قبلاً منتشر شده — بدون نیاز به Firebase.
+# یک اعلان واقعی در صندوق همهٔ کاربران ساخته می‌شود:
+#   push  ← نوتیف سیستم حداکثر تا ۱۵ دقیقه بعد (پایش دوره‌ای اپ)
+#   popup ← پاپ‌آپ دفعهٔ بعد که اپ باز شود
+#   inbox ← پیام در زنگ صفحهٔ خانه
+# ورژن را از تگ ریلیز می‌خواند و یادداشت‌های واقعی همان ریلیز را می‌فرستد.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to announce, e.g. 2.18.0 (empty = latest release)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  notice:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post in-app notice for a published release
+        env:
+          ADMIN_KEY: ${{ secrets.MIANOOR_ADMIN_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER_IN: ${{ inputs.version }}
+        run: |
+          if [ -n "$VER_IN" ]; then
+            VER="${VER_IN#v}"
+          else
+            VER=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/latest" \
+              | jq -r '.tag_name // ""' | sed 's/^v//')
+          fi
+          if [ -z "$VER" ] || [ "$VER" = "null" ]; then
+            echo "No version resolved — aborting."
+            exit 1
+          fi
+          echo "Announcing v$VER as in-app notice…"
+          NOTES=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
+            | jq -r '.body // ""' || true)
+          # برش تا ۷۰۰ نویسه با jq — مرز یونیکد سالم، نه وسط نویسهٔ فارسی
+          BODY=$(printf '%s' "$NOTES" | jq -j '.[0:700]')
+          if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
+            BODY="نسخهٔ جدید میانبر $VER منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن."
+          fi
+          jq -n --arg t "نسخهٔ جدید میانبر $VER منتشر شد" --arg b "$BODY" \
+            '{title:$t, body:$b, ntype:"update", audience:"all", channels:["push","popup","inbox"]}' > /tmp/notice.json
+          RESULT=$(curl -sS -m 20 -X POST "https://mianboor.vercel.app/api/admin/notices" \
+            -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
+            --data @/tmp/notice.json)
+          echo "$RESULT"
+          echo "$RESULT" | jq -e '.ok == true' > /dev/null || {
+            echo "notice POST failed"
+            exit 1
+          }

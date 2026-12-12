@@ -72,6 +72,12 @@ jobs:
           MB_STORE_PASSWORD: ${{ secrets.MB_STORE_PASSWORD }}
           MB_KEY_ALIAS: ${{ secrets.MB_KEY_ALIAS }}
           MB_KEY_PASSWORD: ${{ secrets.MB_KEY_PASSWORD }}
+          # FCM اختیاری: وقتی این ۴ Secret بعداً تنظیم شوند، همین بیلد پوش فوری را
+          # روشن می‌کند؛ تا آن موقع خالی می‌ماند و اپ fail-soft است
+          MIANOOR_FCM_PROJECT_ID: ${{ secrets.MIANOOR_FCM_PROJECT_ID }}
+          MIANOOR_FCM_APP_ID: ${{ secrets.MIANOOR_FCM_APP_ID }}
+          MIANOOR_FCM_API_KEY: ${{ secrets.MIANOOR_FCM_API_KEY }}
+          MIANOOR_FCM_SENDER_ID: ${{ secrets.MIANOOR_FCM_SENDER_ID }}
         run: |
           chmod +x gradlew
           # Secrets come from repo settings only — no defaults, no fallbacks.
@@ -82,6 +88,10 @@ jobs:
             -PMIANOOR_SERVER_URL="$SERVER_URL" \
             -PMIANOOR_CLIENT_TOKEN="$CLIENT_TOKEN" \
             -PMIANOOR_ADMIN_KEY="${MIANOOR_ADMIN_KEY:-}" \
+            -PMIANOOR_FCM_PROJECT_ID="${MIANOOR_FCM_PROJECT_ID:-}" \
+            -PMIANOOR_FCM_APP_ID="${MIANOOR_FCM_APP_ID:-}" \
+            -PMIANOOR_FCM_API_KEY="${MIANOOR_FCM_API_KEY:-}" \
+            -PMIANOOR_FCM_SENDER_ID="${MIANOOR_FCM_SENDER_ID:-}" \
             -PMB_STORE_FILE="$GITHUB_WORKSPACE/android/keystore/release.jks" \
             -PMB_STORE_PASSWORD="$MB_STORE_PASSWORD" \
             -PMB_KEY_ALIAS="$MB_KEY_ALIAS" \
@@ -132,6 +142,34 @@ jobs:
             --data @/tmp/announce.json \
             || echo "announce failed — the app falls back to checking GitHub Releases directly"
 
+      # «پیام نسخهٔ جدید» بدون گوگل و بدون Firebase: یک اعلان واقعی (ntype=update،
+      # کانال‌های push+popup+inbox) در صندوق همهٔ کاربران ساخته می‌شود؛ پایش ۱۵ دقیقه‌ای
+      # نوتیف سیستم می‌دهد و دفعهٔ بعدِ باز کردن اپ پاپ‌آپ پیام را نشان می‌دهد —
+      # روی همهٔ نسخه‌های موجود کار می‌کند، حتی وقتی FCM تنظیم نشده است.
+      - name: In-app notice for new release (works without Firebase)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          ADMIN_KEY: ${{ secrets.MIANOOR_ADMIN_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          KEY="${ADMIN_KEY:-}"
+          NOTES=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
+            | jq -r '.body // ""' || true)
+          # برش تا ۷۰۰ نویسه با jq — مرز یونیکد سالم، نه وسط نویسهٔ فارسی
+          BODY=$(printf '%s' "$NOTES" | jq -j '.[0:700]')
+          if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
+            BODY="نسخهٔ جدید میانبر $VER منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن."
+          fi
+          jq -n --arg t "نسخهٔ جدید میانبر $VER منتشر شد" --arg b "$BODY" \
+            '{title:$t, body:$b, ntype:"update", audience:"all", channels:["push","popup","inbox"]}' > /tmp/notice.json
+          echo "Posting in-app notice for v$VER…"
+          curl -sS -m 20 -X POST "https://mianboor.vercel.app/api/admin/notices" \
+            -H "x-admin-key: $KEY" -H "Content-Type: application/json" \
+            --data @/tmp/notice.json \
+            || echo "notice failed — banner/poll paths still announce the version"
+
       - name: Push notification for new release (FCM if configured)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -142,4 +180,4 @@ jobs:
           curl -sS -m 25 -X POST "https://mianboor.vercel.app/api/admin/push" \
             -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
             -d "{\"title\":\"Mianbar\",\"body\":\"نسخهٔ جدید $VER منتشر شد — برای دانلود بزن\",\"topic\":\"mianboor_all\"}" \
-            || echo "push failed/not configured — the 15-min poll fallback still notifies users"
+            || echo "push failed/not configured — the in-app notice + 15-min poll fallback still notify users"

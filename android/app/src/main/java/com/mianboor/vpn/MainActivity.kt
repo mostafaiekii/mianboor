@@ -1537,14 +1537,17 @@ private fun MbAppInner(
 
     // ── v2.13.1: چکر نسخهٔ جدید — اول سرور خودمان (در ایران هم بدون VPN جواب می‌دهد) ──
     //    قبلاً این چکر فقط گیت‌هاب را می‌پرسید که فیلتر است و عملاً هرگز جواب نمی‌گرفت؛
-    //    حالا: لحظهٔ باز شدن اپ + هر ۲۰ دقیقه تلاش، جواب موفق ۱ ساعت کش می‌شود،
-    //    و هر نسخهٔ جدید یک نوتیف سیستم می‌گیرد (مسیر handleNewerRelease).
+    //    v2.18.1: کش ۱ ساعته حذف شد — «پیام نسخهٔ جدید» باید بعد از هر ریلیز سریع
+    //    برسد، نه یک ساعت بعد. حالا: لحظهٔ باز شدن اپ چک می‌شود (و در همان اجرا
+    //    حداکثر هر ۵ دقیقه یک تلاش)؛ فقط جواب موفقِ ۳ دقیقهٔ اخیر رد می‌شود تا
+    //    باز و بستن پشت‌سرهم، درخواست اضافه نسازد. هر نسخهٔ جدید بنر خانه +
+    //    یک نوتیف سیستم می‌گیرد (مسیر handleNewerRelease).
     var lastUpdAttempt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
             val now = System.currentTimeMillis()
-            if (now - lastUpdAttempt >= 20 * 60_000L &&
-                now - AppPrefs.lastUpdateCheck(context) >= 60 * 60_000L
+            if (now - lastUpdAttempt >= 5 * 60_000L &&
+                now - AppPrefs.lastUpdateCheck(context) >= 3 * 60_000L
             ) {
                 lastUpdAttempt = now
                 val rel = withContext(Dispatchers.IO) {
