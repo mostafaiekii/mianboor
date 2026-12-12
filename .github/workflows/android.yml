@@ -141,6 +141,18 @@ jobs:
             -H "x-admin-key: $KEY" -H "Content-Type: application/json" \
             --data @/tmp/announce.json \
             || echo "announce failed — the app falls back to checking GitHub Releases directly"
+          # v2.19 — بدنهٔ ریلیز گیت‌هاب هم همان یادداشت‌ها باشد تا سایت، اپ و ریلیز
+          # همیشه از یک منبع می‌خوانند (softprops پیام تگ را خودکار در بدنه نمی‌گذارد)
+          REL_ID=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" | jq -r '.id')
+          if [ -n "$REL_ID" ] && [ "$REL_ID" != "null" ]; then
+            jq -n --arg b "$NOTES" '{body:$b}' > /tmp/relbody.json
+            curl -sS -m 20 -X PATCH \
+              -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+              --data @/tmp/relbody.json > /dev/null \
+              || echo "release body patch failed — notes are still saved on the server"
+          fi
 
       # «پیام نسخهٔ جدید» بدون گوگل و بدون Firebase: یک اعلان واقعی (ntype=update،
       # کانال‌های push+popup+inbox) در صندوق همهٔ کاربران ساخته می‌شود؛ پایش ۱۵ دقیقه‌ای

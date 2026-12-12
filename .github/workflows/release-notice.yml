@@ -1,19 +1,23 @@
 name: Send release notice (manual)
 
 # «پیام نسخهٔ جدید» برای ریلیزی که قبلاً منتشر شده — بدون نیاز به Firebase.
-# یک اعلان واقعی در صندوق همهٔ کاربران ساخته می‌شود:
-#   push  ← نوتیف سیستم حداکثر تا ۱۵ دقیقه بعد (پایش دوره‌ای اپ)
-#   popup ← پاپ‌آپ دفعهٔ بعد که اپ باز شود
-#   inbox ← پیام در زنگ صفحهٔ خانه
+# کاربردها:
+#   ۱) ارسال اعلان درون‌اپ برای ریلیز (push + popup + inbox)
+#   ۲) تعریف مجدد نسخه/یادداشت‌ها روی سرور (announce — idempotent و بی‌ضرر)
 # ورژن را از تگ ریلیز می‌خواند و یادداشت‌های واقعی همان ریلیز را می‌فرستد.
+# اگر یادداشت‌ها خالی باشند، یک متن پیش‌فرض صادقانه جای آن می‌نشیند.
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Version to announce, e.g. 2.18.0 (empty = latest release)'
+        description: 'Version to announce, e.g. 2.19.0 (empty = latest release)'
         required: false
         default: ''
+      send_notice:
+        description: 'Also post the in-app notice (skip = false if one was already sent)'
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -22,11 +26,12 @@ jobs:
   notice:
     runs-on: ubuntu-latest
     steps:
-      - name: Post in-app notice for a published release
+      - name: Announce release (and optionally post the in-app notice)
         env:
           ADMIN_KEY: ${{ secrets.MIANOOR_ADMIN_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VER_IN: ${{ inputs.version }}
+          SEND_NOTICE: ${{ inputs.send_notice }}
         run: |
           if [ -n "$VER_IN" ]; then
             VER="${VER_IN#v}"
@@ -39,7 +44,7 @@ jobs:
             echo "No version resolved — aborting."
             exit 1
           fi
-          echo "Announcing v$VER as in-app notice…"
+          echo "Announcing v$VER…"
           NOTES=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
             | jq -r '.body // ""' || true)
@@ -48,13 +53,34 @@ jobs:
           if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
             BODY="نسخهٔ جدید میانبر $VER منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن."
           fi
-          jq -n --arg t "نسخهٔ جدید میانبر $VER منتشر شد" --arg b "$BODY" \
-            '{title:$t, body:$b, ntype:"update", audience:"all", channels:["push","popup","inbox"]}' > /tmp/notice.json
-          RESULT=$(curl -sS -m 20 -X POST "https://mianboor.vercel.app/api/admin/notices" \
+          # ── announce: نسخه + کد + لینک + یادداشت‌ها روی سرور (idempotent) ──
+          CODE=$(curl -sS -m 15 "https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/android/app/build.gradle.kts" \
+            | grep -oP 'versionCode\s*=\s*\K\d+' | head -1)
+          [ -n "$CODE" ] || CODE=0
+          jq -n --arg v "$VER" --arg c "$CODE" \
+            --arg u "https://mianboor.vercel.app/api/client/update/download/$VER/Mianboor-v$VER.apk" \
+            --arg n "$NOTES" \
+            '{latestVersion:$v, latestCode:($c|tonumber), latestUrl:$u, latestNotes:$n}' > /tmp/announce.json
+          RESULT=$(curl -sS -m 20 -X PUT "https://mianboor.vercel.app/api/admin/settings" \
             -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
-            --data @/tmp/notice.json)
-          echo "$RESULT"
+            --data @/tmp/announce.json)
+          echo "announce: $RESULT"
           echo "$RESULT" | jq -e '.ok == true' > /dev/null || {
-            echo "notice POST failed"
+            echo "announce PUT failed"
             exit 1
           }
+          # ── اعلان درون‌اپ (اختیاری — اگر قبلاً فرستاده شده، ردش کن) ──
+          if [ "$SEND_NOTICE" = "true" ]; then
+            jq -n --arg t "نسخهٔ جدید میانبر $VER منتشر شد" --arg b "$BODY" \
+              '{title:$t, body:$b, ntype:"update", audience:"all", channels:["push","popup","inbox"]}' > /tmp/notice.json
+            RESULT=$(curl -sS -m 20 -X POST "https://mianboor.vercel.app/api/admin/notices" \
+              -H "x-admin-key: ${ADMIN_KEY:-}" -H "Content-Type: application/json" \
+              --data @/tmp/notice.json)
+            echo "notice: $RESULT"
+            echo "$RESULT" | jq -e '.ok == true' > /dev/null || {
+              echo "notice POST failed"
+              exit 1
+            }
+          else
+            echo "send_notice=false — notice skipped (one was already posted)"
+          fi
