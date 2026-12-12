@@ -44,7 +44,7 @@ jobs:
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
             | jq -r '.body // ""' || true)
           # برش تا ۷۰۰ نویسه با jq — مرز یونیکد سالم، نه وسط نویسهٔ فارسی
-          BODY=$(printf '%s' "$NOTES" | jq -j '.[0:700]')
+          BODY=$(printf '%s' "$NOTES" | jq -jRs '.[0:700]')
           if [ -z "$(printf '%s' "$BODY" | tr -d '[:space:]')" ]; then
             BODY="نسخهٔ جدید میانبر $VER منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن."
           fi
