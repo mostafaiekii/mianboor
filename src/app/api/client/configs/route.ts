@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { clientToken } from "@/lib/admin-auth";
+import { syncRev } from "@/lib/sync-rev";
 
 /**
  * نقطه اتصال اپ اندروید (و سایر کلاینت‌ها)
@@ -75,14 +76,19 @@ export async function GET(req: Request) {
     ? { code: latestCode, name: get("latest_name"), url: get("latest_url") }
     : null;
 
+  // v2.3 — اثر وضعیت توزیع: اپ آن را ذخیره می‌کند و در پایش بعدیِ
+  // /api/client/rev مقایسه می‌کند؛ تغییرِ آن یعنی سنک کامل بعدی.
+  const rev = await syncRev().catch(() => "");
+
   return NextResponse.json(
     {
       ok: true,
       configs,
       plan,
       premiumUntil,
+      rev,
       serverTime: Date.now(),
-      serverBuild: "2.2.0",
+      serverBuild: "2.3.0",
       latest,
       pay: {
         card: get("pay_card") || "6037-9977-XXXX-XXXX",

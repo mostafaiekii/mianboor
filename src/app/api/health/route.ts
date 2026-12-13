@@ -16,7 +16,7 @@ import { clientToken, ADMIN_SYNC_KEY_set, ADMIN_PASSWORD_set, CLIENT_TOKEN_sha8,
  *
  * اگر build قدیمی بود یعنی Vercel هنوز آپدیت نکرده.
  */
-const BUILD = "2.2.0";
+const BUILD = "2.3.0";
 
 export async function GET() {
   const out: Record<string, unknown> = {

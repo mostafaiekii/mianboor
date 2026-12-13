@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { isAdminReq } from "@/lib/admin-auth";
-
+import { fcmKickSync } from "@/lib/fcm";
+import { syncRev } from "@/lib/sync-rev";
 /** لیست همه کانفیگ‌ها — فقط مدیر (کوکی وب یا هدر x-admin-key اپ) */
 export async function GET(req: Request) {
   if (!(await isAdminReq(req))) {
@@ -73,6 +74,12 @@ export async function POST(req: Request) {
         link,
         premium: premium === true,
       })),
+    });
+
+    // v2.3 — انتشار → رسیدن فوری: پوش بی‌صدای «سنک کن» به همهٔ اپ‌های آنلاین
+    // (بعد از پاسخ؛ اگر FCM تنظیم نباشد بی‌صدا رد می‌شود و پایش rev پوشش می‌دهد)
+    after(async () => {
+      fcmKickSync(await syncRev().catch(() => ""));
     });
 
     return NextResponse.json({ ok: true, added: created.count });

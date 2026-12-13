@@ -6,7 +6,9 @@ import android.content.Intent
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -36,6 +38,13 @@ import java.util.concurrent.TimeUnit
 class PushService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
+        // v2.24 — پوش بی‌صدای «سنک کن»: سرور بعد از هر انتشار کانفیگ/پروکسی
+        // یک data-message بدون نوتیف می‌فرستد؛ اپ همان لحظه سنک کامل را
+        // اجرا می‌کند — کانفیگ جدید در چند ثانیه روی همهٔ اپ‌های آنلاین است.
+        if (message.data["type"] == "sync") {
+            PushInit.syncNow(this)
+            return
+        }
         val n = message.notification ?: return
         postSystemNotification(
             this,
@@ -136,6 +145,81 @@ object PushInit {
             )
         }
     }
+
+    /**
+     * v2.24 — سنک فوری: یک کارگر یک‌باری؛ دو مسیر آن را صدا می‌زنند:
+     *  ۱) پوش بی‌صدای سرور بعد از انتشار کانفیگ/پروکسی (data.type == "sync")
+     *  ۲) حلقهٔ خودکار اپ وقتی سنک قبلی شکست خورده بود
+     * REPLACE یعنی اگر چند پوش پشت‌سرهم برسد، فقط یک سنک اجرا می‌شود.
+     */
+    fun syncNow(context: Context) {
+        runCatching {
+            val req = OneTimeWorkRequestBuilder<ConfigSyncWorker>()
+                .setConstraints(
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
+                )
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "mianboor_config_sync_now", ExistingWorkPolicy.REPLACE, req,
+            )
+        }
+    }
+}
+
+/**
+ * v2.24 — هستهٔ مشترک سنک کامل پس‌زمینه — بدون UI، فقط prefs:
+ * کانفیگ‌های منتشرشدهٔ مدیر + وضعیت پرمیوم دستگاه از سرور می‌آید و در
+ * کش سرور ذخیره می‌شود؛ NoticePollWorker، ConfigSyncWorker و حلقهٔ
+ * خودکار اپ همه از همین‌جا سنک می‌گیرند تا یک منطقِ واحد داشته باشیم.
+ */
+object SyncCore {
+
+    /** سنک کامل یک‌باره؛ خروجی = موفقیت (کش به‌روز شد) یا شکست. */
+    fun fullSync(context: Context): Boolean {
+        val c = context.applicationContext
+        val base = AppPrefs.serverUrl(c)
+        val token = AppPrefs.clientToken(c)
+        if (!base.startsWith("http") || token.isBlank()) return false
+        return runCatching {
+            val result = MianboorApi.sync(base, token, AppPrefs.deviceId(c), AppPrefs.plan(c))
+            AppPrefs.setServerCache(
+                c,
+                result.configs.map {
+                    AppPrefs.CachedConfig(it.id, it.name, it.country, it.link, it.premium, it.active)
+                },
+            )
+            AppPrefs.setSyncStatus(c, true)
+            AppPrefs.setSyncError(c, "")
+            if (result.rev.isNotBlank()) AppPrefs.setServerRev(c, result.rev)
+            // وضعیت پرمیوم مرجع سرور — فقط ذخیره می‌شود؛ اعمال واقعی موقع
+            // باز شدن اپ از همین prefs خوانده می‌شود
+            if (result.plan != null) {
+                val isPremium = result.plan == "premium" &&
+                    result.premiumUntil > System.currentTimeMillis()
+                AppPrefs.setPlan(
+                    c,
+                    if (isPremium) "premium" else "free",
+                    if (isPremium) result.premiumUntil else 0L,
+                )
+            }
+            true
+        }.getOrElse {
+            AppPrefs.setSyncStatus(c, false)
+            AppPrefs.setSyncError(c, (it.message ?: it.javaClass.simpleName).take(160))
+            false
+        }
+    }
+}
+
+/** v2.24 — کارگر یک‌باری سنک فوری (پوش انتشار / تلاش دوبارهٔ اپ). */
+class ConfigSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    override suspend fun doWork(): Result {
+        withContext(Dispatchers.IO) {
+            SyncCore.fullSync(applicationContext)
+        }
+        return Result.success() // شکست شبکه پایان دنیا نیست — تیک بعدی دوباره امتحان می‌کند
+    }
 }
 
 /**
@@ -147,37 +231,8 @@ class NoticePollWorker(context: Context, params: WorkerParameters) : CoroutineWo
 
     override suspend fun doWork(): Result {
         withContext(Dispatchers.IO) {
-            // ── v2.23 — سینک کامل پس‌زمینه (هر ۱۵ دقیقه، فقط روی شبکه) ──
-            // کانفیگ‌های منتشرشدهٔ مدیر + وضعیت پرمیوم دستگاه، بدون باز کردن اپ روی
-            // همهٔ دستگاه‌ها می‌آید — همان «وقتی منتشر می‌کنم همه آنلاین ببینند».
-            // فقط خواندن/نوشتن prefs است؛ هیچ تماسی با سرویس VPN یا منطق اتصال ندارد.
-            runCatching {
-                val c = applicationContext
-                val base = AppPrefs.serverUrl(c)
-                val token = AppPrefs.clientToken(c)
-                if (base.startsWith("http") && token.isNotBlank()) {
-                    val result = MianboorApi.sync(base, token, AppPrefs.deviceId(c), AppPrefs.plan(c))
-                    AppPrefs.setServerCache(
-                        c,
-                        result.configs.map {
-                            AppPrefs.CachedConfig(it.id, it.name, it.country, it.link, it.premium, it.active)
-                        },
-                    )
-                    AppPrefs.setSyncStatus(c, true)
-                    AppPrefs.setSyncError(c, "")
-                    // وضعیت پرمیوم مرجع سرور — فقط ذخیره می‌شود؛ اعمال واقعی موقع
-                    // باز شدن اپ از همین prefs خوانده می‌شود
-                    if (result.plan != null) {
-                        val isPremium = result.plan == "premium" &&
-                            result.premiumUntil > System.currentTimeMillis()
-                        AppPrefs.setPlan(
-                            c,
-                            if (isPremium) "premium" else "free",
-                            if (isPremium) result.premiumUntil else 0L,
-                        )
-                    }
-                }
-            }
+            // ── سینک کامل پس‌زمینه (هر ۱۵ دقیقه، فقط روی شبکه) — منطق مشترک در SyncCore ──
+            SyncCore.fullSync(applicationContext)
 
             runCatching {
                 val c = applicationContext

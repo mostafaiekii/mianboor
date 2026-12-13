@@ -42,6 +42,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -75,6 +76,7 @@ import com.mianboor.vpn.FreeNet
 import com.mianboor.vpn.MianboorVpnService
 import com.mianboor.vpn.Phase
 import com.mianboor.vpn.R
+import com.mianboor.vpn.RealPing
 import com.mianboor.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,6 +120,31 @@ private data class FreeRow(val node: FreeNet.FreeNode, val delay: Long?, val ts:
 
 /** یک خانهٔ شبکه در گرید — اسم پروتکل (v2.19: بدون لوگو). key همزمان کلید کاندیدها هم هست. */
 private data class FreeCell(val key: String, val label: String)
+
+/**
+ * v2.24 — وضعیت پینگ زندهٔ هر خانهٔ پروتکل.
+ *  ms = null (هنوز سنجیده نشده) | >0 (تاخیر واقعی از دل تونل) | -1 (مرده)
+ *  ts = زمان آخرین سنجش واقعی؛ testing = هستهٔ موقت الان در حال سنجش است («…»)
+ *  engine = خانهٔ موتوردار — تست زندهٔ ارزان ندارد؛ فقط «زنده/موتور واقعی»
+ */
+private data class TilePing(
+    val ms: Long? = null,
+    val ts: Long = 0L,
+    val testing: Boolean = false,
+    val engine: Boolean = false,
+)
+
+/** هر خانهٔ قابل‌تست حداکثر هر ۲۰ ثانیه یک‌بار با تونل واقعی از نو سنجیده می‌شود. */
+private const val TILE_PING_REFRESH_MS = 20_000L
+
+/** سقف انتظار پاسخ واقعی هر کاندید در پینگ زنده — مرده‌ها زود قضاوت می‌شوند. */
+private const val TILE_PING_TIMEOUT_MS = 5_000
+
+/** حداکثر ۳ هستهٔ موقت همزمان — همان سقف RealPing؛ گوشی نفس می‌کشد. */
+private const val TILE_PING_PARALLEL = 3
+
+/** فقط پروتکل‌هایی که هستهٔ Xray موقت می‌تواند واقعاً بسازد و بسنجد. */
+private val TILE_PROBEABLE = setOf("vless", "vmess", "trojan", "ss")
 
 /** یک سلول آمار کارت نشست — برچسب زیر مقدار، مثل اپ اصلی. */
 @Composable
@@ -197,6 +224,22 @@ fun FreeScreen(
 
     var stage by remember { mutableStateOf(FreeStage.IDLE) }
 
+    // v2.24 — متن مرحلهٔ واقعی خط لوله — نه متن تزئینی:
+    // هر چیزی که اینجا نمایش داده می‌شود همان است که همین الان واقعاً دارد
+    // اتفاق می‌افتد (گرفتن استخر، تست موجی، راه‌اندازی موتور).
+    var stageMsg by remember { mutableStateOf<String?>(null) }
+
+    // v2.24 — چرخش متن‌های واقعی هنگام CONNECTING سرویس (ساخت تونل + تأیید
+    // عبور ترافیک واقعی — همان چیزی که سرویس در این فاز واقعاً انجام می‌دهد)
+    var busyRotate by remember { mutableStateOf("") }
+    LaunchedEffect(phase, lang) {
+        while (phase == Phase.CONNECTING) {
+            busyRotate = t.connectingMsgs.random()
+            kotlinx.coroutines.delay(1400)
+        }
+        busyRotate = ""
+    }
+
     val savedProto = AppPrefs.freeProtocol(ctx)
     val savedActiveFamily = AppPrefs.freeActiveFamily(ctx)
     // v2.13: اگر نشست رایگان فعلی متصل است، همان شبکهٔ وصل‌شده پیش‌فرض است
@@ -226,6 +269,93 @@ fun FreeScreen(
 
     val delayCache = remember {
         runCatching { org.json.JSONObject(AppPrefs.freeDelays(ctx)) }.getOrDefault(org.json.JSONObject())
+    }
+
+    // ── v2.24 — پینگ زندهٔ واقعی زیر هر پروتکل ──
+    // تیک هر ۵ ثانیه؛ هر خانهٔ قابل‌تست حداکثر هر ۲۰ ثانیه یک‌بار با هستهٔ
+    // Xray موقت و یک درخواست HTTPS واقعی از دل تونل سنجیده می‌شود (همان
+    // RealPing «Real Delay» — نه فقط TCP). اگر عدد سبز دیدی، همان پروتکل
+    // همین الان ترافیک واقعی رد کرده و می‌شود به آن وصل شد. خانه‌های
+    // موتوردار تست زندهٔ ارزان ندارند — برایشان فقط واقعی‌ها نمایش داده
+    // می‌شود: «زنده» (اتصال موفق واقعیِ کمتر از ۴۸ ساعت پیش) یا «موتور
+    // واقعی». هیچ عدد ساختگی این صفحه وجود ندارد.
+    val tilePings = remember { mutableStateMapOf<String, TilePing>() }
+    var familyTick by remember { mutableStateOf(0L) }
+    LaunchedEffect(Unit) {
+        familyTick = System.currentTimeMillis()
+        val probeLinks = HashMap<String, List<String>>()
+        val cursor = HashMap<String, Int>()
+        // کاندیدهای قابل‌تست هر خانه — یک‌بار در طول باز بودن صفحه
+        for (key in FREE_KEYS) {
+            val links = withContext(Dispatchers.IO) {
+                runCatching {
+                    FreeNet.candidates(ctx, key)
+                        .filter { it.protocol in TILE_PROBEABLE }
+                        .map { it.link }
+                        .distinct()
+                }.getOrDefault(emptyList())
+            }
+            probeLinks[key] = links
+            tilePings[key] = if (links.isEmpty()) TilePing(engine = true) else TilePing()
+        }
+        while (true) {
+            familyTick = System.currentTimeMillis()
+            val now = System.currentTimeMillis()
+            var running = tilePings.values.count { it.testing }
+            for (key in FREE_KEYS) {
+                if (running >= TILE_PING_PARALLEL) break
+                val st = tilePings[key] ?: continue
+                if (st.engine || st.testing) continue
+                if (st.ts > 0L && now - st.ts < TILE_PING_REFRESH_MS) continue
+                val links = probeLinks[key].orEmpty()
+                if (links.isEmpty()) continue
+                // انتخاب کاندید: تا وقتی کاندیدِ قبلی زنده است همان دوباره سنجیده
+                // می‌شود (عددِ تازه می‌دهد)؛ به‌محض مرگش چرخش روی کاندیدهای بعدی —
+                // هیچ کاندید مرده‌ای دو بار پشت‌سرهم سنجیده نمی‌شود
+                fun cachedD(l: String): Long {
+                    val a = delayCache.optJSONArray(linkKey(l))
+                    return a?.optLong(0) ?: 0L
+                }
+                val preferred = if ((st.ms ?: 1L) > 0) {
+                    links.minByOrNull { cachedD(it) }?.takeIf { cachedD(it) > 0 }
+                } else null
+                val best = preferred ?: links[cursor.getOrDefault(key, 0) % links.size]
+                if (preferred == null) {
+                    cursor[key] = (cursor.getOrDefault(key, 0) + 1) % links.size
+                }
+                tilePings[key] = st.copy(testing = true)
+                running++
+                launch(Dispatchers.IO) {
+                    val ms = runCatching {
+                        RealPing.test(ctx, best, timeoutMs = TILE_PING_TIMEOUT_MS)
+                    }.getOrNull()
+                    // کش تأخیرها هم به‌روز می‌شود تا «یک کلیک» از همین نتایج استفاده کند
+                    if (ms != null) {
+                        runCatching {
+                            val j = org.json.JSONObject(AppPrefs.freeDelays(ctx))
+                            val old = j.optJSONArray(linkKey(best))
+                            j.put(
+                                linkKey(best),
+                                org.json.JSONArray()
+                                    .put(ms)
+                                    .put(System.currentTimeMillis())
+                                    .put(old?.optBoolean(2) ?: false),
+                            )
+                            AppPrefs.setFreeDelays(ctx, j.toString())
+                        }
+                    }
+                    withContext(Dispatchers.Main) {
+                        tilePings[key] = TilePing(
+                            ms = ms ?: -1L,
+                            ts = System.currentTimeMillis(),
+                            testing = false,
+                        )
+                    }
+                }
+                cursor[key] = (cursor.getOrDefault(key, 0) + 1) % links.size
+            }
+            kotlinx.coroutines.delay(5_000)
+        }
     }
 
     /** کاندیدهای یک شبکه + تاخیر کش‌شدهٔ هر کدام. روی ترد IO صدا زده می‌شود. */
@@ -284,6 +414,7 @@ fun FreeScreen(
     fun cancelPipeline() {
         pipelineJob?.cancel()
         pipelineJob = null
+        stageMsg = null
         if (stage == FreeStage.WORKING) stage = FreeStage.IDLE
         if (phase == Phase.CONNECTED) {
             // سوییچ شبکه لغو شد — تونل فعلی حفظ می‌شود و شبکهٔ اصلی انتخاب می‌ماند
@@ -315,6 +446,7 @@ fun FreeScreen(
         previousKey = null
         pipelineJob = scope.launch {
             stage = FreeStage.WORKING
+            stageMsg = t.freeStepPool
             // تونل اشتراک فعلی؟ اول قطع — و تا خاموشی کامل صبر
             if (phase == Phase.CONNECTED && !VpnState.freeSession.value) {
                 ctx.startService(
@@ -332,11 +464,45 @@ fun FreeScreen(
             // خانه‌های موتوردار قبل از این نقطه وصل می‌شوند و نردبان واقعی خودشان
             // را در سرویس اجرا می‌کنند؛ کاربر فقط «در حال اتصال…» می‌بیند.
             val deadline = startedAt + PIPELINE_DEADLINE_MS
+            // v2.24 — سرعت: کش استخر فوراً خوانده می‌شود؛ مسیرهای اتصالِ بی‌درنگ
+            // قبل از هر دریافت شبکه‌ای اجرا می‌شوند — نه حتی یک میلی‌ثانیه انتظار.
+            var list = withContext(Dispatchers.IO) { computeRows(key) }
+            // اولویت مطلق موتور واقعی (v2.15.0) — حتی روی کشِ همین اول کار
+            val engineRowNow = list.firstOrNull { r ->
+                r.node.link.startsWith("psiphon://") ||
+                    r.node.link.startsWith("tor://") ||
+                    r.node.link.startsWith("aether://") ||
+                    r.node.link.startsWith("wgae://") ||
+                    r.node.link.startsWith("gool://") ||
+                    r.node.link.startsWith("lan://") ||
+                    r.node.link.startsWith("anytls://")
+            }
+            if (key in ENGINE_TILES && engineRowNow != null) {
+                stageMsg = t.freeStepEngine
+                stage = FreeStage.IDLE
+                pipelineJob = null
+                connect(engineRowNow)
+                return@launch
+            }
+            // قول یک کلیک: نتایج تازهٔ کش → اتصال بی‌درنگ، قبل از هر دریافت شبکه‌ای
+            if (!force && list.isNotEmpty()) {
+                val freshBest = list
+                    .filter { (it.delay ?: 0) > 0 && System.currentTimeMillis() - it.ts < FRESH_MS }
+                    .minByOrNull { it.delay ?: Long.MAX_VALUE }
+                if (freshBest != null) {
+                    stageMsg = null
+                    stage = FreeStage.IDLE
+                    pipelineJob = null
+                    connect(freshBest)
+                    return@launch
+                }
+            }
             // استخر برای همهٔ خانه‌ها تازه می‌شود — نودهای anytls هم از همین
             // استخر خوراک می‌گیرند.
             val fetched = withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
-            var list = withContext(Dispatchers.IO) { computeRows(key) }
+            if (list.isEmpty() || fetched) list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
+                stageMsg = null
                 stage = if (fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
                 pipelineJob = null
                 return@launch
@@ -358,17 +524,21 @@ fun FreeScreen(
                     r.node.link.startsWith("anytls://")
             }
             if (key in ENGINE_TILES && engineRow != null) {
+                stageMsg = t.freeStepEngine
                 stage = FreeStage.IDLE
                 pipelineJob = null
                 connect(engineRow)
                 return@launch
             }
             // قول یک کلیک: نتایج تازهٔ همین شبکه → اتصال بی‌درنگ
+            // (در v2.24 این چک قبل از دریافت استخر هم انجام شده — اینجا فقط
+            // برای مسیر force تکرار می‌شود که نتایج تازه از دست نروند)
             if (!force) {
                 val freshBest = list
                     .filter { (it.delay ?: 0) > 0 && System.currentTimeMillis() - it.ts < FRESH_MS }
                     .minByOrNull { it.delay ?: Long.MAX_VALUE }
                 if (freshBest != null) {
+                    stageMsg = null
                     stage = FreeStage.IDLE
                     pipelineJob = null
                     connect(freshBest)
@@ -389,6 +559,8 @@ fun FreeScreen(
                 if (System.currentTimeMillis() >= deadline) break
                 val wave = toTest.drop(cursor).take(waveSize)
                 cursor += wave.size
+                // متن واقعی مرحله — شمارهٔ موج واقعی، نه متن تزئینی
+                stageMsg = t.freeStepWave("${(cursor + waveSize - 1) / waveSize}")
                 val tested = withContext(Dispatchers.IO) {
                     FreeNet.testNodes(ctx, wave.map { it.node }, limit = wave.size, timeoutMs = timeout) { _, _ -> }
                 }
@@ -404,6 +576,7 @@ fun FreeScreen(
             }
             val picked = best
             if (picked != null) {
+                stageMsg = null
                 stage = FreeStage.IDLE
                 pipelineJob = null
                 connect(picked)
@@ -426,6 +599,7 @@ fun FreeScreen(
                 // نمایشی‌ای وجود ندارد.
                 stage = FreeStage.IDLE
                 pipelineJob = null
+                stageMsg = t.freeStepEngine
                 connect(
                     FreeRow(
                         FreeNet.FreeNode("aether://v1#Masque", "Masque", "", "aether", fm = false),
@@ -434,6 +608,7 @@ fun FreeScreen(
                     ),
                 )
             } else {
+                stageMsg = null
                 stage = FreeStage.ERR_NONE
                 pipelineJob = null
             }
@@ -569,6 +744,26 @@ fun FreeScreen(
 
         // ── شبکه‌ها — گرید دو ردیفی دقیقاً مثل طرح مرجع ──
         // جهت کارت همیشه LTR است تا ترتیب خانه‌ها در فارسی و انگلیسی یکی باشد.
+        // v2.24 — زیرنویس هر خانه = پینگ زندهٔ واقعی: عدد سبز یعنی همان
+        // پروتکل همین الان با تونل واقعی ترافیک رد کرده؛ «…» یعنی در حال
+        // سنجش؛ «—» یعنی سنجیده شد و مرد؛ خانه‌های موتوردار فقط
+        // «زنده» (اتصال موفق واقعی اخیر) یا «موتور واقعی».
+        val tileSubs = FREE_TILES.associate { cell ->
+            val st = tilePings[cell.key]
+            val line: Pair<String, Color>? = when {
+                st == null -> null
+                st.testing -> "…" to mb.dim
+                st.engine -> {
+                    val okAt = AppPrefs.freeFamilyOkAt(ctx, cell.key)
+                    if (okAt > 0L && familyTick - okAt < 48L * 3_600_000L) t.freePingAlive to mb.glow
+                    else t.freePingEngine to mb.dim
+                }
+                (st.ms ?: 0L) > 0 -> "${st.ms}ms" to mb.glow
+                st.ms != null -> "—" to mb.dim
+                else -> null
+            }
+            cell.key to line
+        }.filterValues { it != null }.mapValues { it.value!! }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
                 Modifier
@@ -597,7 +792,7 @@ fun FreeScreen(
                     .padding(vertical = 8.dp),
             ) {
                 // v2.13: click a network => instant connect (like Mianboor), silent switch while connected
-                FreeProtoRow(FREE_ROW1, cellKey, mb, enabled = !busy) { picked ->
+                FreeProtoRow(FREE_ROW1, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
                 Box(
@@ -607,7 +802,7 @@ fun FreeScreen(
                         .height(1.dp)
                         .background(mb.panelEdge),
                 )
-                FreeProtoRow(FREE_ROW2, cellKey, mb, enabled = !busy) { picked ->
+                FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
             }
@@ -625,11 +820,12 @@ fun FreeScreen(
         )
 
         // ── وضعیت — تنها چیزی که کاربر می‌بیند ──
-        // v2.13.1: مرحلهٔ جستجو هم «در حال اتصال…» می‌دهد — پیش‌تر حلقه می‌چرخید
-        // ولی متن «آماده» می‌ماند و کاربر فکر می‌کرد هیچ کارمان نشده است.
+        // v2.24: متن‌های مرحلهٔ واقعی — هر چیزی که نمایش داده می‌شود همان است
+        // که همین لحظه واقعاً در جریان است؛ هیچ متن تزئینی‌ای نیست.
         Text(
             when {
-                stage == FreeStage.WORKING || phase == Phase.CONNECTING -> t.freeConnecting
+                stage == FreeStage.WORKING -> stageMsg ?: t.freeConnecting
+                phase == Phase.CONNECTING -> busyRotate.ifBlank { t.freeConnecting }
                 phase == Phase.DISCONNECTING -> t.freeDisconnecting
                 ringOn -> t.freeConnected
                 stage == FreeStage.ERR_FETCH -> t.freeErrFetch
@@ -706,12 +902,14 @@ fun FreeScreen(
 /** یک ردیف گرید — خانه‌های هم‌عرض با جداکنندهٔ عمودی نازک.
  *  v2.19: هر خانه فقط اسم پروتکل است (لوگو حذف شد) با تایپ کمی بزرگ‌تر —
  *  بازخورد لمس نرم و انتخاب رنگی آرام، هم‌زبان منوی اصلی.
+ *  v2.24: زیرنویس پینگ زندهٔ واقعی زیر اسم هر خانه (عدد سبز / … / —).
  *  فقط نمایش؛ مسیر اتصال همان pickTile قبلی است. */
 @Composable
 private fun FreeProtoRow(
     cells: List<FreeCell>,
     selected: String,
     mb: MbColors,
+    subs: Map<String, Pair<String, Color>> = emptyMap(),
     enabled: Boolean,
     onPick: (FreeCell) -> Unit,
 ) {
@@ -763,7 +961,7 @@ private fun FreeProtoRow(
                         .clip(RoundedCornerShape(18.dp))
                         .background(bg)
                         .border(1.2.dp, edge, RoundedCornerShape(18.dp))
-                        .padding(horizontal = 8.dp, vertical = 12.dp),
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                 ) {
                     // v2.19: فقط اسم — بدون لوگو؛ تایپ کمی بزرگ‌تر (13sp)
                     Text(
@@ -774,6 +972,18 @@ private fun FreeProtoRow(
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                     )
+                    // v2.24 — زیرنویس پینگ زندهٔ واقعی (فقط نتایج حقیقی)
+                    subs[cell.key]?.let { (txt, col) ->
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            txt,
+                            color = col,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
         }

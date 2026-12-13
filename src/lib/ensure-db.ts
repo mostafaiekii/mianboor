@@ -22,6 +22,7 @@ const POSTGRES_DDL = [
      "active" BOOLEAN NOT NULL DEFAULT true,
      "premium" BOOLEAN NOT NULL DEFAULT false,
      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
      CONSTRAINT "VpnConfig_pkey" PRIMARY KEY ("id")
    )`,
   `CREATE TABLE IF NOT EXISTS "Device" (
@@ -73,6 +74,9 @@ const POSTGRES_DDL = [
   // ستون‌هایی که ممکن است در نسخه‌های قدیمی دیتابیس نباشند
   `ALTER TABLE "VpnConfig" ADD COLUMN IF NOT EXISTS "premium" BOOLEAN NOT NULL DEFAULT false`,
   `ALTER TABLE "VpnConfig" ADD COLUMN IF NOT EXISTS "country" TEXT NOT NULL DEFAULT 'نامشخص'`,
+  // v2.3 — ستون به‌روزرسانی برای «rev توزیع» (تغییر هر ردیف → اثرِ عوض می‌شود)
+  `ALTER TABLE "VpnConfig" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
+  `ALTER TABLE "TgProxy" ADD COLUMN IF NOT EXISTS "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP`,
   // رفرال — دعوت دوستان و روزهای هدیه
   `ALTER TABLE "Device" ADD COLUMN IF NOT EXISTS "refCode" TEXT NOT NULL DEFAULT ''`,
   `ALTER TABLE "Device" ADD COLUMN IF NOT EXISTS "referredBy" TEXT NOT NULL DEFAULT ''`,
@@ -121,6 +125,7 @@ const POSTGRES_DDL = [
      "country" TEXT,
      "active" BOOLEAN NOT NULL DEFAULT true,
      "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
      CONSTRAINT "TgProxy_pkey" PRIMARY KEY ("id")
    )`,
 ];
@@ -133,7 +138,8 @@ const SQLITE_DDL = [
      "country" TEXT NOT NULL DEFAULT 'نامشخص',
      "active" BOOLEAN NOT NULL DEFAULT true,
      "premium" BOOLEAN NOT NULL DEFAULT false,
-     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
    )`,
   `CREATE TABLE IF NOT EXISTS "Device" (
      "id" TEXT NOT NULL PRIMARY KEY,
@@ -207,7 +213,8 @@ const SQLITE_DDL = [
      "secret" TEXT,
      "country" TEXT,
      "active" BOOLEAN NOT NULL DEFAULT true,
-     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+     "createdAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+     "updatedAt" DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
    )`,
 ];
 

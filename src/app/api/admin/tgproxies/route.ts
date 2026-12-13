@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { isAdminReq } from "@/lib/admin-auth";
@@ -89,6 +89,11 @@ export async function POST(req: Request) {
     const created = await db.tgProxy.create({
       data: { title, server, port, kind, secret, country },
     });
+    after(async () => {
+      const { fcmKickSync } = await import("@/lib/fcm");
+      const { syncRev } = await import("@/lib/sync-rev");
+      fcmKickSync(await syncRev().catch(() => ""));
+    });
     return NextResponse.json({ ok: true, proxy: created });
   } catch {
     return NextResponse.json({ ok: false, error: "خطای سرور" }, { status: 500 });
@@ -107,6 +112,11 @@ export async function DELETE(req: Request) {
   await ensureDb();
   try {
     await db.tgProxy.delete({ where: { id } });
+    after(async () => {
+      const { fcmKickSync } = await import("@/lib/fcm");
+      const { syncRev } = await import("@/lib/sync-rev");
+      fcmKickSync(await syncRev().catch(() => ""));
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false, error: "پروکسی پیدا نشد" }, { status: 404 });

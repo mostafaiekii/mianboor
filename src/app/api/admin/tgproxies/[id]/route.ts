@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { isAdminReq } from "@/lib/admin-auth";
@@ -47,6 +47,11 @@ export async function PATCH(
 
   try {
     const updated = await db.tgProxy.update({ where: { id }, data });
+    after(async () => {
+      const { fcmKickSync } = await import("@/lib/fcm");
+      const { syncRev } = await import("@/lib/sync-rev");
+      fcmKickSync(await syncRev().catch(() => ""));
+    });
     return NextResponse.json({ ok: true, proxy: updated });
   } catch {
     return NextResponse.json({ ok: false, error: "پروکسی پیدا نشد" }, { status: 404 });

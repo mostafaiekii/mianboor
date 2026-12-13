@@ -807,6 +807,9 @@ private fun MbAppInner(
                     AppPrefs.setSyncStatus(context, true)
                     AppPrefs.setSyncError(context, "")
                     AppPrefs.setServerBuild(context, result.serverBuild ?: "")
+                    // v2.24 — اثر وضعیت توزیع ذخیره می‌شود؛ پایش سبک هر ۳۰ ثانیه
+                    // فقط وقتی این اثر عوض شده باشد سنک کامل می‌گیرد
+                    if (result.rev.isNotBlank()) AppPrefs.setServerRev(context, result.rev)
                     // نسخهٔ جدید اعلام‌شده از سرور — اولویت با سرور، گیت‌هاب فقط fallback
                     // v2.13.1: حالا نوتیف سیستم هم می‌فرستد (یک‌بار برای هر نسخه)
                     if (result.latestCode > BuildConfig.VERSION_CODE) {
@@ -1417,6 +1420,29 @@ private fun MbAppInner(
         }
     }
 
+    // ── v2.24 — حلقهٔ همگام‌سازی خودکار وقتی اپ باز است ──
+    // دو کار با یک تیک ۳۰ ثانیه‌ای:
+    //  ۱) سنک قبلی شکست خورده؟ → همان لحظه تلاش دوباره (دامنه‌هایی که
+    //     روی بعضی اپراتورها گرم می‌شوند، معمولاً بار دوم جواب می‌دهند)
+    //  ۲) سنک سالم؟ → فقط «اثر وضعیت» (~۱۰۰ بایت) می‌پرسد؛ عوض شده بود
+    //     یعنی مدیر کانفیگ/پروکسی جدید منتشر کرده — سنک کامل بلافاصله.
+    // نتیجه: کانفیگ منتشرشده حداکثر ~۳۰ ثانیه بعد روی اپ‌های باز است و
+    // کاربر دیگر «انگار افلاین» نمی‌بیند.
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(30_000L)
+            if (!AppPrefs.isConfigured(context)) continue
+            if (AppPrefs.lastSyncAt(context) > 0L && !AppPrefs.lastSyncOk(context)) {
+                refreshRemote()
+                continue
+            }
+            val r = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                MianboorApi.rev(AppPrefs.serverUrl(context), AppPrefs.clientToken(context))
+            }
+            if (r != null && r != AppPrefs.serverRev(context)) refreshRemote()
+        }
+    }
+
     // ── live ping engine: v2.9.5 — پینگ واقعی (Real Delay) به‌جای TCP ──
     //    عدد پینگ فقط از تونل واقعی می‌آید: هستهٔ موقت + درخواست اینترنتی واقعی.
     //    یعنی اگر پینگ عدد داد، همان کانفیگ واقعاً ترافیک رد کرده — مثل ویتوری.
@@ -1767,6 +1793,9 @@ private fun MbAppInner(
     // فقط لایهٔ نمایش: رخداد CONNECTED را در UI می‌شمارد و به AdManager (تپسل)
     // می‌دهد. هیچ تماسی با سرویس VPN یا خط لولهٔ اتصال ندارد؛ بدون کلید تپسل
     // همه‌چیز بی‌صدا رد می‌شود و اپ دقیقاً مثل قبل کار می‌کند.
+    // v2.24 — همان رخداد، «آخرین اتصال موفق واقعی هر خانوادهٔ رایگان» را هم
+    // ثبت می‌کند (فقط زمان واقعی) تا خانه‌های موتوردار بخش رایگان صادقانه
+    // «آخرین بار وصل شد» نشان بدهند — بدون هیچ عدد ساختگی.
     LaunchedEffect(Unit) {
         AdManager.init(context)
         var prevPhase: Phase? = null
@@ -1776,6 +1805,7 @@ private fun MbAppInner(
             // فقط گذارِ تازه به CONNECTED شمرده می‌شود + نشست باید رایگان باشد
             if (ph == Phase.CONNECTED && !wasConnected && VpnState.freeSession.value) {
                 (context as? Activity)?.let { AdManager.onFreeConnected(it) }
+                AppPrefs.markFreeFamilyOk(context, AppPrefs.freeActiveFamily(context))
             }
         }
     }

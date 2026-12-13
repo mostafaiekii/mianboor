@@ -53,6 +53,7 @@ data class SyncResult(
     val latestCode: Int = 0,
     val latestName: String? = null,
     val latestUrl: String? = null,
+    val rev: String = "",
 )
 
 /** ردیف دستگاه برای پنل مدیر (تب Users). */
@@ -125,6 +126,32 @@ object MianboorApi {
     fun fetchConfigs(serverUrl: String, clientToken: String, plan: String = "free"): List<RemoteConfig> =
         sync(serverUrl, clientToken, "", plan).configs
 
+    /**
+     * v2.24 — پایش سبک توزیع: فقط «اثر وضعیت» را می‌پرسد (پاسخ ~۱۰۰ بایت).
+     * اگر با اثرِ ذخیره‌شده فرق داشت، سنک کامل لازم است؛ کانفیگ منتشرشدهٔ
+     * مدیر حداکثر ~۳۰ ثانیه بعد روی اپ‌های باز می‌رسد. null = نرسید/خراب —
+     * هیچ تصمیمی با null گرفته نمی‌شود (فقط صبر تا تیک بعدی).
+     */
+    fun rev(serverUrl: String, clientToken: String): String? {
+        val base = serverUrl.trim().trimEnd('/')
+        if (!base.startsWith("http") || clientToken.isBlank()) return null
+        return runCatching {
+            val url = "$base/api/client/rev?token=" + URLEncoder.encode(clientToken, "UTF-8")
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 6000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Accept", "application/json")
+            conn.requestMethod = "GET"
+            try {
+                if (conn.responseCode != 200) return null
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                JSONObject(body).optString("rev").takeIf { it.isNotBlank() }
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrNull()
+    }
+
     private fun parseSyncConfigs(arr: JSONArray): List<RemoteConfig> =
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.getJSONObject(i)
@@ -156,6 +183,7 @@ object MianboorApi {
             latestCode = latest?.optInt("code", 0) ?: 0,
             latestName = latest?.optString("name")?.takeIf { it.isNotBlank() },
             latestUrl = latest?.optString("url")?.takeIf { it.isNotBlank() },
+            rev = obj.optString("rev").orEmpty(),
         )
     }
 

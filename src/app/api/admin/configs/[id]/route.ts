@@ -1,7 +1,9 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { isAdminReq } from "@/lib/admin-auth";
+import { fcmKickSync } from "@/lib/fcm";
+import { syncRev } from "@/lib/sync-rev";
 
 /** فعال/غیرفعال کردن کانفیگ (و تغییر پرچم premium یا کشور — مثلاً "gift") */
 export async function PATCH(
@@ -26,6 +28,9 @@ export async function PATCH(
       where: { id },
       data,
     });
+    after(async () => {
+      fcmKickSync(await syncRev().catch(() => ""));
+    });
     return NextResponse.json({ ok: true, config: updated });
   } catch {
     return NextResponse.json({ ok: false, error: "کانفیگ پیدا نشد" }, { status: 404 });
@@ -44,6 +49,9 @@ export async function DELETE(
   await ensureDb();
   try {
     await db.vpnConfig.delete({ where: { id } });
+    after(async () => {
+      fcmKickSync(await syncRev().catch(() => ""));
+    });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ ok: false, error: "کانفیگ پیدا نشد" }, { status: 404 });

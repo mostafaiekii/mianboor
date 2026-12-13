@@ -485,6 +485,12 @@ interface Strings {
     val freeDisconnecting: String
     val freeErrFetch: String
     val freeErrNone: String
+    // ── v2.24: متن‌های مرحله‌به‌مرحلهٔ واقعی اتصال رایگان + پینگ زندهٔ خانه‌ها ──
+    val freeStepPool: String
+    fun freeStepWave(n: String): String
+    val freeStepEngine: String
+    val freePingEngine: String
+    val freePingAlive: String
     val freeStatTime: String
     val freeStatUp: String
     val freeStatDown: String
@@ -1026,6 +1032,11 @@ object EnStrings : Strings {
     override val freeErrFetch =
         "Couldn't fetch configs — either the internet is off or the sources are unreachable right now."
     override val freeErrNone = "No alive node found right now — try again later."
+    override val freeStepPool = "Refreshing the server pool…"
+    override fun freeStepWave(n: String) = "Real-testing configs — wave $n…"
+    override val freeStepEngine = "Starting the real engine…"
+    override val freePingEngine = "engine"
+    override val freePingAlive = "alive"
     override val freeStatTime = "Time"
     override val freeStatUp = "Upload"
     override val freeStatDown = "Download"
@@ -1567,6 +1578,11 @@ object FaStrings : Strings {
     override val freeErrFetch =
         "دریافت کانفیگ‌ها شکست خورد — یا اینترنت قطع است یا سورس‌ها الان در دسترس نیستن."
     override val freeErrNone = "الان هیچ گرهٔ سالمی پیدا نشد — بعداً دوباره امتحان کن."
+    override val freeStepPool = "در حال گرفتن تازه‌ترین استخر سرورها…"
+    override fun freeStepWave(n: String) = "تست واقعی کانفیگ‌ها — موج $n…"
+    override val freeStepEngine = "در حال راه‌اندازی موتور واقعی…"
+    override val freePingEngine = "موتور واقعی"
+    override val freePingAlive = "زنده"
     override val freeStatTime = "زمان"
     override val freeStatUp = "ارسال"
     override val freeStatDown = "دریافت"

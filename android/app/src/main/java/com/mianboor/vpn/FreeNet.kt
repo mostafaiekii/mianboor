@@ -180,7 +180,14 @@ object FreeNet {
                 if (extractLinks(combined.toString()).size >= 400) break   // استخر کافی است
             }
         }
-        if (got) runCatching { cache.writeText(combined.toString()) }
+        if (got) runCatching {
+            // v2.24 — نوشتن اتمی (tmp + rename): خواننده‌های همزمان (پینگ زندهٔ
+            // خانه‌ها، خط لوله) هیچ‌وقت فایل نیمه‌نوشته نمی‌بینند — یا نسخهٔ
+            // کامل قبلی است یا کامل جدید.
+            val tmp = File(cache.parentFile, cache.name + ".tmp")
+            tmp.writeText(combined.toString())
+            if (!tmp.renameTo(cache)) runCatching { cache.writeText(combined.toString()) }
+        }
         return got   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
     }
 

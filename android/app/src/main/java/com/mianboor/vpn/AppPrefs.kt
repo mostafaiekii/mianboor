@@ -503,6 +503,37 @@ object AppPrefs {
     fun serverBuild(c: Context): String = p(c).getString("server_build", "") ?: ""
     fun setServerBuild(c: Context, v: String) { ed(c).putString("server_build", v.take(24)).apply() }
 
+    /** v2.24 — اثر وضعیت توزیع سرور («rev») که آخرین سنک کامل از آن آمد؛
+     *  در پایش سبک هر ۳۰ ثانیه مقایسه می‌شود — تغییرش یعنی سنک کامل لازم است. */
+    fun serverRev(c: Context): String = p(c).getString("server_rev", "") ?: ""
+    fun setServerRev(c: Context, v: String) { ed(c).putString("server_rev", v.take(32)).apply() }
+
+    // ── v2.24 — آخرین اتصال واقعیِ موفق هر خانوادهٔ بخش رایگان ─────
+    // فقط زمان واقعیِ اتصال موفق ذخیره می‌شود (هیچ عدد ساختگی)؛ خانه‌های
+    // موتوردار که تست زندهٔ ارزان ندارند، همین را نشان می‌دهند: «آخرین بار
+    // واقعاً وصل شد» یا «موتور».
+
+    /** JSON { "masque": 1730000000000, ... } — زمان آخرین اتصال موفق واقعی هر خانواده. */
+    fun freeFamilyOk(c: Context): String = p(c).getString("free_family_ok", "") ?: ""
+    fun setFreeFamilyOk(c: Context, v: String) { ed(c).putString("free_family_ok", v.take(900)).apply() }
+
+    /** ثبت اتصال موفق خانوادهٔ فعال بخش رایگان — فقط زمان واقعی. */
+    fun markFreeFamilyOk(c: Context, key: String) {
+        if (key.isBlank()) return
+        val j = runCatching { org.json.JSONObject(freeFamilyOk(c)) }.getOrDefault(org.json.JSONObject())
+        j.put(key, System.currentTimeMillis())
+        // سقف ۱۲ خانواده — قدیمی‌ترها حذف می‌شوند
+        val keys = j.keys().asSequence().toList()
+        if (keys.size > 12) {
+            keys.sortedBy { j.optLong(it) }.take(keys.size - 12).forEach { j.remove(it) }
+        }
+        setFreeFamilyOk(c, j.toString())
+    }
+
+    /** آخرین اتصال موفق واقعی خانواده (ms) یا 0. */
+    fun freeFamilyOkAt(c: Context, key: String): Long =
+        runCatching { org.json.JSONObject(freeFamilyOk(c)).optLong(key, 0L) }.getOrDefault(0L)
+
     // ── origin IP cache (fetched BEFORE connecting, so it is the user's real IP) ──
 
     fun ipInfo(c: Context): Pair<String, String>? {

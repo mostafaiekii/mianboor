@@ -16,6 +16,7 @@ model VpnConfig {
   active    Boolean  @default(true)
   premium   Boolean  @default(false)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt @default(now())
 }
 
 // دستگاه‌های نصب‌شده — با هر sync ثبت/به‌روز می‌شوند؛ پرمیوم بودن اینجا تعیین می‌شود
@@ -113,4 +114,5 @@ model TgProxy {
   country   String?
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt @default(now())
 }
