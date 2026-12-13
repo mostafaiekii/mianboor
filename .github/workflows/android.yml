@@ -78,6 +78,10 @@ jobs:
           MIANOOR_FCM_APP_ID: ${{ secrets.MIANOOR_FCM_APP_ID }}
           MIANOOR_FCM_API_KEY: ${{ secrets.MIANOOR_FCM_API_KEY }}
           MIANOOR_FCM_SENDER_ID: ${{ secrets.MIANOOR_FCM_SENDER_ID }}
+          # تپسل اختیاری: وقتی این ۲ Secret تنظیم شوند، تبلیغ بعد از هر ۲ اتصال
+          # موفق رایگان روشن می‌شود؛ تا آن موقع خالی می‌ماند و تبلیغ غیرفعال است
+          MIANOOR_TAPSELL_KEY: ${{ secrets.MIANOOR_TAPSELL_KEY }}
+          MIANOOR_TAPSELL_ZONE: ${{ secrets.MIANOOR_TAPSELL_ZONE }}
         run: |
           chmod +x gradlew
           # Secrets come from repo settings only — no defaults, no fallbacks.
@@ -92,6 +96,8 @@ jobs:
             -PMIANOOR_FCM_APP_ID="${MIANOOR_FCM_APP_ID:-}" \
             -PMIANOOR_FCM_API_KEY="${MIANOOR_FCM_API_KEY:-}" \
             -PMIANOOR_FCM_SENDER_ID="${MIANOOR_FCM_SENDER_ID:-}" \
+            -PMIANOOR_TAPSELL_KEY="${MIANOOR_TAPSELL_KEY:-}" \
+            -PMIANOOR_TAPSELL_ZONE="${MIANOOR_TAPSELL_ZONE:-}" \
             -PMB_STORE_FILE="$GITHUB_WORKSPACE/android/keystore/release.jks" \
             -PMB_STORE_PASSWORD="$MB_STORE_PASSWORD" \
             -PMB_KEY_ALIAS="$MB_KEY_ALIAS" \

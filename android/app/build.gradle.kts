@@ -41,8 +41,8 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 52
-        versionName = "2.21.0"
+        versionCode = 53
+        versionName = "2.22.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -64,6 +64,9 @@ android {
         val fcmAppId = (project.findProperty("MIANOOR_FCM_APP_ID") as String?)?.trim() ?: ""
         val fcmApiKey = (project.findProperty("MIANOOR_FCM_API_KEY") as String?)?.trim() ?: ""
         val fcmSenderId = (project.findProperty("MIANOOR_FCM_SENDER_ID") as String?)?.trim() ?: ""
+        // v2.22 — تبلیغ کوتاه رایگان (تپسل پلاس): خالی = تبلیغ غیرفعال و بی‌صدا
+        val tapsellKey = (project.findProperty("MIANOOR_TAPSELL_KEY") as String?)?.trim() ?: ""
+        val tapsellZone = (project.findProperty("MIANOOR_TAPSELL_ZONE") as String?)?.trim() ?: ""
         if (clientToken.isBlank() || adminKey.isBlank()) {
             logger.warn("MIANOOR_CLIENT_TOKEN / MIANOOR_ADMIN_KEY not provided — sync tokens will be empty in this build.")
         }
@@ -74,6 +77,8 @@ android {
         buildConfigField("String", "FCM_APP_ID", "\"$fcmAppId\"")
         buildConfigField("String", "FCM_API_KEY", "\"$fcmApiKey\"")
         buildConfigField("String", "FCM_SENDER_ID", "\"$fcmSenderId\"")
+        buildConfigField("String", "TAPSELL_KEY", "\"$tapsellKey\"")
+        buildConfigField("String", "TAPSELL_ZONE", "\"$tapsellZone\"")
     }
 
     buildTypes {
@@ -157,5 +162,10 @@ dependencies {
     // v2.14.0: موتورهای واقعی بخش اینترنت رایگان
     // psiphon.aar — هستهٔ رسمی سایفون (حالت پروکسی، سوکس لوکال)
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+
+    // v2.22 — تپسل پلاس (تبلیغ بین‌رجی بعد از هر ۲ اتصال موفق رایگان) —
+    // روی Maven Central است، مخزن جداگانه لازم ندارد. فقط لایهٔ نمایش:
+    // هیچ وابستگی‌ای به سرویس VPN یا منطق اتصال ندارد.
+    implementation("ir.tapsell.plus:tapsell-plus-sdk-android:2.3.3")
 
 }

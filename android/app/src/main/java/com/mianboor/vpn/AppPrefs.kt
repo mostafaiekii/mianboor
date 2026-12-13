@@ -160,6 +160,17 @@ object AppPrefs {
     fun freeLastWinner(c: Context): String = p(c).getString("free_last_winner", "") ?: ""
     fun setFreeLastWinner(c: Context, v: String) { ed(c).putString("free_last_winner", v.trim()).apply() }
 
+    // ── v2.22: شمارندهٔ اتصال موفق رایگان برای تبلیغ — فقط لایهٔ نمایش،
+    //    هیچ ربطی به منطق اتصال ندارد؛ عدد پایدار در prefs می‌ماند.
+    fun freeConnectCount(c: Context): Int = p(c).getInt("free_connect_count", 0)
+
+    /** یکی بالا می‌برد و شمارهٔ جدید را برمی‌گرداند. */
+    fun bumpFreeConnectCount(c: Context): Int {
+        val n = freeConnectCount(c) + 1
+        ed(c).putInt("free_connect_count", n).apply()
+        return n
+    }
+
     /** قفل اپ — موقع باز شدن، اثر انگشت یا گذرواژهٔ قفل خواسته می‌شود. */
     fun bioLock(c: Context): Boolean = p(c).getBoolean("bio_lock", false)
     fun setBioLock(c: Context, v: Boolean) { ed(c).putBoolean("bio_lock", v).apply() }

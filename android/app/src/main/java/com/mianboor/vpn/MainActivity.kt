@@ -1763,6 +1763,23 @@ private fun MbAppInner(
         }
     }
 
+    // ── v2.22 — تبلیغ کوتاه بعد از هر ۲ اتصال موفق بخش اینترنت رایگان ──
+    // فقط لایهٔ نمایش: رخداد CONNECTED را در UI می‌شمارد و به AdManager (تپسل)
+    // می‌دهد. هیچ تماسی با سرویس VPN یا خط لولهٔ اتصال ندارد؛ بدون کلید تپسل
+    // همه‌چیز بی‌صدا رد می‌شود و اپ دقیقاً مثل قبل کار می‌کند.
+    LaunchedEffect(Unit) {
+        AdManager.init(context)
+        var prevPhase: Phase? = null
+        VpnState.phase.collect { ph ->
+            val wasConnected = prevPhase == Phase.CONNECTED
+            prevPhase = ph
+            // فقط گذارِ تازه به CONNECTED شمرده می‌شود + نشست باید رایگان باشد
+            if (ph == Phase.CONNECTED && !wasConnected && VpnState.freeSession.value) {
+                (context as? Activity)?.let { AdManager.onFreeConnected(it) }
+            }
+        }
+    }
+
     /**
      * تونل وصل را با تنظیمات تازه (استلث/DNS/QUIC) دوباره برپا می‌کند.
      *
