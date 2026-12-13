@@ -229,17 +229,6 @@ fun FreeScreen(
     // اتفاق می‌افتد (گرفتن استخر، تست موجی، راه‌اندازی موتور).
     var stageMsg by remember { mutableStateOf<String?>(null) }
 
-    // v2.24 — چرخش متن‌های واقعی هنگام CONNECTING سرویس (ساخت تونل + تأیید
-    // عبور ترافیک واقعی — همان چیزی که سرویس در این فاز واقعاً انجام می‌دهد)
-    var busyRotate by remember { mutableStateOf("") }
-    LaunchedEffect(phase, lang) {
-        while (phase == Phase.CONNECTING) {
-            busyRotate = t.connectingMsgs.random()
-            kotlinx.coroutines.delay(1400)
-        }
-        busyRotate = ""
-    }
-
     val savedProto = AppPrefs.freeProtocol(ctx)
     val savedActiveFamily = AppPrefs.freeActiveFamily(ctx)
     // v2.13: اگر نشست رایگان فعلی متصل است، همان شبکهٔ وصل‌شده پیش‌فرض است
@@ -266,6 +255,17 @@ fun FreeScreen(
     val tx by VpnState.txBytes.collectAsState()
     val rx by VpnState.rxBytes.collectAsState()
     val connectedAt by VpnState.connectedAt.collectAsState()
+
+    // v2.24 — چرخش متن‌های واقعی هنگام CONNECTING سرویس (ساخت تونل + تأیید
+    // عبور ترافیک واقعی — همان چیزی که سرویس در این فاز واقعاً انجام می‌دهد)
+    var busyRotate by remember { mutableStateOf("") }
+    LaunchedEffect(phase, lang) {
+        while (phase == Phase.CONNECTING) {
+            busyRotate = t.connectingMsgs.random()
+            kotlinx.coroutines.delay(1400)
+        }
+        busyRotate = ""
+    }
 
     val delayCache = remember {
         runCatching { org.json.JSONObject(AppPrefs.freeDelays(ctx)) }.getOrDefault(org.json.JSONObject())
