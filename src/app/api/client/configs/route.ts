@@ -82,7 +82,7 @@ export async function GET(req: Request) {
       plan,
       premiumUntil,
       serverTime: Date.now(),
-      serverBuild: "2.0.0",
+      serverBuild: "2.2.0",
       latest,
       pay: {
         card: get("pay_card") || "6037-9977-XXXX-XXXX",

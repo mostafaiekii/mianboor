@@ -139,19 +139,52 @@ object PushInit {
 }
 
 /**
- * کارگر پس‌زمینه: ۱) اعلان‌های «push» خوانده‌نشده → نوتیف سیستم؛ ۲) چک نسخهٔ جدید
- * با همان آستانهٔ اپ — حتی وقتی اپ اصلاً باز نشده است.
+ * کارگر پس‌زمینه: ۰) سینک کامل کانفیگ‌ها + وضعیت پرمیوم از سرور (هر ۱۵ دقیقه —
+ * کانفیگ منتشرشدهٔ مدیر بدون باز کردن اپ به همه می‌رسد)؛ ۱) اعلان‌های «push»
+ * خوانده‌نشده → نوتیف سیستم؛ ۲) چک نسخهٔ جدید — حتی وقتی اپ اصلاً باز نشده است.
  */
 class NoticePollWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         withContext(Dispatchers.IO) {
+            // ── v2.23 — سینک کامل پس‌زمینه (هر ۱۵ دقیقه، فقط روی شبکه) ──
+            // کانفیگ‌های منتشرشدهٔ مدیر + وضعیت پرمیوم دستگاه، بدون باز کردن اپ روی
+            // همهٔ دستگاه‌ها می‌آید — همان «وقتی منتشر می‌کنم همه آنلاین ببینند».
+            // فقط خواندن/نوشتن prefs است؛ هیچ تماسی با سرویس VPN یا منطق اتصال ندارد.
+            runCatching {
+                val c = applicationContext
+                val base = AppPrefs.serverUrl(c)
+                val token = AppPrefs.clientToken(c)
+                if (base.startsWith("http") && token.isNotBlank()) {
+                    val result = MianboorApi.sync(base, token, AppPrefs.deviceId(c), AppPrefs.plan(c))
+                    AppPrefs.setServerCache(
+                        c,
+                        result.configs.map {
+                            AppPrefs.CachedConfig(it.id, it.name, it.country, it.link, it.premium, it.active)
+                        },
+                    )
+                    AppPrefs.setSyncStatus(c, true)
+                    AppPrefs.setSyncError(c, "")
+                    // وضعیت پرمیوم مرجع سرور — فقط ذخیره می‌شود؛ اعمال واقعی موقع
+                    // باز شدن اپ از همین prefs خوانده می‌شود
+                    if (result.plan != null) {
+                        val isPremium = result.plan == "premium" &&
+                            result.premiumUntil > System.currentTimeMillis()
+                        AppPrefs.setPlan(
+                            c,
+                            if (isPremium) "premium" else "free",
+                            if (isPremium) result.premiumUntil else 0L,
+                        )
+                    }
+                }
+            }
+
             runCatching {
                 val c = applicationContext
                 val base = AppPrefs.serverUrl(c)
                 if (!base.startsWith("http")) return@runCatching
-                // اگر کاربر نوتیف را کلاً بسته، چیزی نوتیف نمی‌گیریم — تا بعداً که باز
-                // کرد دوباره تلاش شود (dedupe فقط وقتی نوتیف واقعاً ساخته می‌شود ثبت می‌شود)
+                // اگر کاربر نوتیف را کلاً بسته، فقط بخش اعلان‌ها رد می‌شود — سینک
+                // کانفیگ‌ها بالا همیشه اجرا شده است
                 val nm = c.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
                 if (!nm.areNotificationsEnabled()) return@runCatching
 

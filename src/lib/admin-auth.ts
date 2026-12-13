@@ -51,3 +51,19 @@ export function ADMIN_SYNC_KEY_set(): boolean {
 export function ADMIN_PASSWORD_set(): boolean {
   return ADMIN_PASSWORD.length > 0;
 }
+
+/**
+ * اثر انگشت امن رازها — ۸ حرف اول sha256؛ برای مقایسهٔ توکن اپ (لاگ CI) با
+ * توکن سرور بدون افشای هیچ مقداری. مقدار برابر ⇒ اثر برابر؛ راز هرگز لاگ نمی‌شود.
+ */
+function sha8(v: string): string | null {
+  return v.length > 0 ? crypto.createHash("sha256").update(v).digest("hex").slice(0, 8) : null;
+}
+
+export function CLIENT_TOKEN_sha8(): string | null {
+  return sha8(clientToken());
+}
+
+export function ADMIN_SYNC_KEY_sha8(): string | null {
+  return sha8(ADMIN_SYNC_KEY);
+}

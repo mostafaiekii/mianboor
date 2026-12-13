@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
-import { clientToken, ADMIN_SYNC_KEY_set, ADMIN_PASSWORD_set } from "@/lib/admin-auth";
+import { clientToken, ADMIN_SYNC_KEY_set, ADMIN_PASSWORD_set, CLIENT_TOKEN_sha8, ADMIN_SYNC_KEY_sha8 } from "@/lib/admin-auth";
 
 /**
  * نقطهٔ تشخیص سلامت + وضعیت زنجیرهٔ آنلاین — بدون افشای هیچ رازی:
@@ -16,7 +16,7 @@ import { clientToken, ADMIN_SYNC_KEY_set, ADMIN_PASSWORD_set } from "@/lib/admin
  *
  * اگر build قدیمی بود یعنی Vercel هنوز آپدیت نکرده.
  */
-const BUILD = "2.1.0";
+const BUILD = "2.2.0";
 
 export async function GET() {
   const out: Record<string, unknown> = {
@@ -30,6 +30,14 @@ export async function GET() {
     clientTokenSet: clientToken().length > 0,
     adminKeySet: ADMIN_SYNC_KEY_set(),
     adminPasswordSet: ADMIN_PASSWORD_set(),
+  };
+
+  // اثر انگشت توکن‌ها (۸ حرف اول sha256) — برای مقایسه با لاگ CI بدون افشای راز:
+  // اگر client_token_sha8 در لاگ بیلد اپ با این مقدار برابر نبود، همان نسخه‌های
+  // اپ ۴۰۱ می‌گیرند و کانفیگ‌ها را نمی‌بینند (ریشهٔ «انگار افلاینه»)
+  out.fingerprint = {
+    clientTokenSha8: CLIENT_TOKEN_sha8(),
+    adminKeySha8: ADMIN_SYNC_KEY_sha8(),
   };
 
   try {
