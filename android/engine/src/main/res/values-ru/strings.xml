@@ -1,0 +1,17 @@
+<resources>
+    <string name="app_name">Mianboor Engine</string>
+    <string name="eng_app_name">Mianboor Engine</string>
+    <string name="vpn_channel_name">Mianboor Engine</string>
+    <string name="vpn_notification">Mianboor Engine работает</string>
+
+    <!-- Quick Tile strings -->
+    <string name="vpn_tile_label">Mianboor Engine</string>
+    <string name="vpn_connected">Подключено</string>
+    <string name="vpn_disconnected">Отключено</string>
+    <string name="vpn_connecting">Подключение…</string>
+    <string name="vpn_disconnect">Отключить</string>
+
+    <!-- Upload/Download notification labels -->
+    <string name="vpn_upload">Отправка</string>
+    <string name="vpn_download">Загрузка</string>
+</resources>
