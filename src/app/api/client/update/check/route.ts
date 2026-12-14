@@ -7,6 +7,29 @@ export const dynamic = "force-dynamic";
 const GITHUB_REPO = "mostafaiekii/mianboor";
 
 /**
+ * یادداشت‌های ریلیز را از گیت‌هاب (از سمت سرور، بدون فیلتر ایران) می‌گیرد.
+ * فقط وقتی صدا زده می‌شود که latest_notes خالی باشد؛ با کش ۵ دقیقه‌ای تا
+ * هر درخواست، یک کال به api.github.com نزند.
+ */
+async function fetchReleaseNotes(ver: string): Promise<string> {
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${GITHUB_REPO}/releases/tags/v${encodeURIComponent(ver)}`,
+      {
+        headers: { Accept: "application/vnd.github+json" },
+        next: { revalidate: 300 },
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return "";
+    const j = (await res.json()) as { body?: string };
+    return (j.body ?? "").slice(0, 1500);
+  } catch {
+    return "";
+  }
+}
+
+/**
  * بررسی نسخهٔ جدید — کاملاً از سرور خودمان، بدون نیاز به دسترسی کاربر به گیت‌هاب.
  *
  * چرا این مسیر؟ api.github.com و github.com در ایران بدون VPN فیلتر است؛
@@ -27,6 +50,9 @@ export async function GET() {
   const name = get("latest_name").trim();
 
   if (code > 0 && name) {
+    let notes = get("latest_notes");
+    // یادداشت خالی؟ از خود ریلیز گیت‌هاب (سمت سرور) پر کن — اپ همیشه متن نسخه را ببیند
+    if (!notes.trim()) notes = await fetchReleaseNotes(name);
     return NextResponse.json(
       {
         ok: true,
@@ -34,7 +60,7 @@ export async function GET() {
         latestCode: code,
         apkUrl: `/api/client/update/download?v=${encodeURIComponent(name)}`,
         sizeBytes: -1,
-        notes: get("latest_notes"),
+        notes,
         source: "server",
       },
       { headers: { "Cache-Control": "no-store" } },

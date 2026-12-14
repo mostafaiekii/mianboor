@@ -122,11 +122,23 @@ jobs:
           name: Mianboor-APK
           path: ${{ env.APK_NAME }}
 
+      # پیام تگِ انوتیت‌شده = بدنهٔ ریلیز؛ تا صفحهٔ گیت‌هاب و یادداشت‌های اپ خالی نمانند
+      - name: Prepare release notes (annotated tag message)
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ "$(git cat-file -t "refs/tags/$TAG" 2>/dev/null || true)" = "tag" ]; then
+            git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG" > release-notes.md
+          else
+            echo "Release ${GITHUB_REF_NAME#v}" > release-notes.md
+          fi
+          cat release-notes.md
+
       - name: Create GitHub Release (on v* tags)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ env.APK_NAME }}
+          body_path: release-notes.md
 
       - name: Announce in-app update (sets latest version on the server)
         if: startsWith(github.ref, 'refs/tags/v')
