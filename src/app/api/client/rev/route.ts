@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { syncRev } from "@/lib/sync-rev";
 import { clientToken } from "@/lib/admin-auth";
+import { readFlags } from "@/lib/flags";
 
 /**
  * v2.3 — پایش سبک توزیع: اپ هر ۳۰ ثانیه فقط «اثر وضعیت» را می‌پرسد؛
@@ -22,8 +23,11 @@ export async function GET(req: Request) {
     return NextResponse.json({ ok: false, error: "توکن نامعتبر" }, { status: 401 });
   }
   const rev = await syncRev().catch(() => "");
+  // v2.4 — پرچم‌ها هم با همین پایش سبک منتقل می‌شوند؛ تغییر حالت رایگان/فروش
+  // حداکثر ~۳۰ ثانیه بعد روی اپ‌های باز اعمال می‌شود
+  const flags = await readFlags();
   return NextResponse.json(
-    { ok: true, rev },
+    { ok: true, rev, flags },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

@@ -844,6 +844,11 @@ private fun ServerTab(
     toast: (String) -> Unit,
     modifier: Modifier = Modifier,
     serverOld: Boolean = false,
+    // v2.25 — کلیدهای دسترس‌پذیری اپ (از سمت مدیریت، بدون هیچ ردی برای کاربر)
+    sellFlag: Boolean = true,
+    freeNetFlag: Boolean = true,
+    onSetFlags: (sell: Boolean, freeNet: Boolean) -> Unit = { _, _ -> },
+    flagsBusy: Boolean = false,
 ) {
     val mb = LocalMb.current
     val context = LocalContext.current
@@ -957,6 +962,66 @@ private fun ServerTab(
                             color = mb.glow, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                         )
                     }
+                }
+            }
+        }
+        // ── v2.25 — app availability switches (تنظیم شکل اپ برای همهٔ کاربران) ──
+        item {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(mb.panel)
+                    .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp))
+                    .padding(16.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_settings), null, tint = mb.glow, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("App availability", color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text(
+                    "Shape the app for every user. Sell VIP OFF = everything-free mode: VIP configs are served to everyone and every sales UI (plans, wallet, upgrade) is silently removed — users never see it. Turning it back on restores the store instantly (open apps pick it up within ~30s).",
+                    color = mb.dim, fontSize = 12.sp, lineHeight = 17.sp,
+                    modifier = Modifier.padding(top = 6.dp),
+                )
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Sell VIP configs", color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (sellFlag) "Store visible — premium stays premium"
+                            else "Everything-free — sales UI fully hidden",
+                            color = if (sellFlag) mb.dim else mb.glow,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    MbSwitch(sellFlag, onChange = { v -> onSetFlags(v, freeNetFlag) })
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Free internet section", color = mb.ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (freeNetFlag) "Visible — public protocols with live ping"
+                            else "Hidden — users cannot see or open it",
+                            color = if (freeNetFlag) mb.dim else mb.glow,
+                            fontSize = 11.sp,
+                        )
+                    }
+                    MbSwitch(freeNetFlag, onChange = { v -> onSetFlags(sellFlag, v) })
+                }
+                if (flagsBusy) {
+                    Text(
+                        "Saving…",
+                        color = mb.dim, fontSize = 11.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
                 }
             }
         }
@@ -1144,6 +1209,12 @@ fun AdminPanel(
     serverKey: String,
     payInfo: PayInfo,
     adminBusy: Boolean,
+    // v2.25 — خطای صادقانهٔ دریافت داده + کلیدهای حالت اپ
+    adminError: Boolean = false,
+    onRetryAdmin: () -> Unit = {},
+    sellFlag: Boolean = true,
+    freeNetFlag: Boolean = true,
+    onSetFlags: (sell: Boolean, freeNet: Boolean) -> Unit = { _, _ -> },
     onServerKey: (String) -> Unit,
     onTestKey: (String, (Boolean) -> Unit) -> Unit,
     onSavePayInfo: (PayInfo) -> Unit,
@@ -1219,6 +1290,37 @@ fun AdminPanel(
                 StatCard(active.toString(), "Live", Modifier.weight(1f))
                 StatCard(pending.toString(), "Pending", Modifier.weight(1f))
                 StatCard(premiumDevices.toString(), "Premium", Modifier.weight(1f))
+            }
+
+            // v2.25 — به‌جای «خالیِ بی‌دلیل» وقتی هیچ داده‌ای نرسید، نوار خطای
+            // صادقانه با تلاش دوباره — تایم‌اوت سرور سرد دیگر پنل را کور نمی‌کند
+            if (adminError && !adminBusy) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(mb.danger.copy(alpha = 0.12f))
+                        .border(1.dp, mb.danger.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                        .clickable { onRetryAdmin() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("⚠", color = mb.danger, fontSize = 16.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Could not load data from the server (timeout or key rejected) — tap to retry",
+                        color = mb.danger, fontSize = 12.sp, lineHeight = 16.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else if (adminBusy) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Loading server data…", color = mb.dim, fontSize = 12.sp)
+                }
             }
 
             // tabs
@@ -1849,6 +1951,11 @@ fun AdminPanel(
                     payInfo, onSavePayInfo, toast,
                     Modifier.fillMaxWidth().weight(1f),
                     serverOld = serverOld,
+                    // v2.25 — کلیدهای حالت اپ (فروش VIP / اینترنت رایگان)
+                    sellFlag = sellFlag,
+                    freeNetFlag = freeNetFlag,
+                    onSetFlags = onSetFlags,
+                    flagsBusy = adminBusy,
                 )
             }
         }

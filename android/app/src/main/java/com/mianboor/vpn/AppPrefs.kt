@@ -508,6 +508,19 @@ object AppPrefs {
     fun serverRev(c: Context): String = p(c).getString("server_rev", "") ?: ""
     fun setServerRev(c: Context, v: String) { ed(c).putString("server_rev", v.take(32)).apply() }
 
+    // ── v2.25 — پرچم‌های دسترس‌پذیری از سرور (پنل مدیر کنترل می‌کند) ──────
+    // srv_app_mode: "sell" (پیش‌فرض) | "free_all" — حالت «همه‌چیز رایگان»:
+    //   سرور همهٔ کانفیگ‌های فعال (حتی VIP) را می‌دهد و اپ UIهای فروش را مخفی می‌کند.
+    // srv_free_net: بخش «اینترنت رایگان» دیده شود (true پیش‌فرض) یا نه.
+    // هیچ‌وقت با مقادیر پیش‌فرضِ محلی قفل نمی‌شویم: مقدار نامعتبر = پیش‌فرض.
+    fun serverAppMode(c: Context): String =
+        p(c).getString("srv_app_mode", "sell")?.takeIf { it == "free_all" || it == "sell" } ?: "sell"
+    fun setServerAppMode(c: Context, v: String) {
+        ed(c).putString("srv_app_mode", if (v == "free_all") "free_all" else "sell").apply()
+    }
+    fun serverFreeNet(c: Context): Boolean = p(c).getBoolean("srv_free_net", true)
+    fun setServerFreeNet(c: Context, v: Boolean) { ed(c).putBoolean("srv_free_net", v).apply() }
+
     // ── v2.24 — آخرین اتصال واقعیِ موفق هر خانوادهٔ بخش رایگان ─────
     // فقط زمان واقعیِ اتصال موفق ذخیره می‌شود (هیچ عدد ساختگی)؛ خانه‌های
     // موتوردار که تست زندهٔ ارزان ندارند، همین را نشان می‌دهند: «آخرین بار

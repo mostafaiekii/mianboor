@@ -477,6 +477,10 @@ private fun MbAppInner(
     var serverOrders by remember { mutableStateOf<List<RemoteOrder>>(emptyList()) }
     var serverDevices by remember { mutableStateOf<List<RemoteDevice>>(emptyList()) }
     var adminBusy by remember { mutableStateOf(false) }
+    // v2.25 — پرچم‌های دسترس‌پذیری از سرور (پنل مدیر کنترل می‌کند) + خطای پنل
+    var appMode by remember { mutableStateOf(AppPrefs.serverAppMode(context)) }
+    var freeNetOn by remember { mutableStateOf(AppPrefs.serverFreeNet(context)) }
+    var adminError by remember { mutableStateOf(false) }
 
     var plansReason by remember { mutableStateOf<String?>(null) }
     var showSetup by remember { mutableStateOf(false) }
@@ -484,14 +488,18 @@ private fun MbAppInner(
     var toastKey by remember { mutableLongStateOf(0L) }
 
     val premium = entitlement.plan != "free" && entitlement.expiresAt > System.currentTimeMillis()
-    val trialLocked = trialUsed || (!premium && usedGb >= FREE_QUOTA_GB)
+    // v2.25 — حالت «همه‌چیز رایگان»: سرور همهٔ کانفیگ‌های فعال را می‌دهد و اپ
+    // تمام UIهای فروش را مخفی می‌کند؛ کاربر هیچ ردی از VIP دیدن نمی‌کند.
+    val freeAll = appMode == "free_all"
+    val effectivePremium = premium || freeAll
+    val trialLocked = trialUsed || (!effectivePremium && usedGb >= FREE_QUOTA_GB)
 
     /** نوتیف سیستم — اعلان جدید در نوار وضعیت گوشی. */
     fun postNoticeNotification(unread: Int) {
         try {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
             nm.createNotificationChannel(
-                android.app.NotificationChannel("notices", "Mianbar", android.app.NotificationManager.IMPORTANCE_DEFAULT),
+                android.app.NotificationChannel("notices", "Mianboor", android.app.NotificationManager.IMPORTANCE_DEFAULT),
             )
             val fa = AppPrefs.lang(context) == "fa"
             val pi = android.app.PendingIntent.getActivity(
@@ -500,7 +508,7 @@ private fun MbAppInner(
             )
             val notif = android.app.Notification.Builder(context, "notices")
                 .setSmallIcon(R.drawable.ic_bell)
-                .setContentTitle("Mianbar")
+                .setContentTitle("Mianboor")
                 .setContentText(if (fa) "$unread اعلان جدید داری" else "You have $unread new notice(s)")
                 .setContentIntent(pi)
                 .setAutoCancel(true)
@@ -537,7 +545,7 @@ private fun MbAppInner(
             )
             val notif = android.app.Notification.Builder(context, "updates")
                 .setSmallIcon(R.drawable.ic_git_branch)
-                .setContentTitle("Mianbar")
+                .setContentTitle("Mianboor")
                 .setContentText(
                     if (fa) "نسخهٔ جدید $version آماده است — برای نصب بزن"
                     else "Version $version is ready — tap to install",
@@ -810,6 +818,15 @@ private fun MbAppInner(
                     // v2.24 — اثر وضعیت توزیع ذخیره می‌شود؛ پایش سبک هر ۳۰ ثانیه
                     // فقط وقتی این اثر عوض شده باشد سنک کامل می‌گیرد
                     if (result.rev.isNotBlank()) AppPrefs.setServerRev(context, result.rev)
+                    // v2.25 — پرچم‌های دسترس‌پذیری ذخیره و اعمال می‌شوند
+                    if (result.appMode != AppPrefs.serverAppMode(context)) {
+                        AppPrefs.setServerAppMode(context, result.appMode)
+                        appMode = result.appMode
+                    }
+                    if (result.freeNet != AppPrefs.serverFreeNet(context)) {
+                        AppPrefs.setServerFreeNet(context, result.freeNet)
+                        freeNetOn = result.freeNet
+                    }
                     // نسخهٔ جدید اعلام‌شده از سرور — اولویت با سرور، گیت‌هاب فقط fallback
                     // v2.13.1: حالا نوتیف سیستم هم می‌فرستد (یک‌بار برای هر نسخه)
                     if (result.latestCode > BuildConfig.VERSION_CODE) {
@@ -1264,28 +1281,72 @@ private fun MbAppInner(
         }
     }
 
-    /** بارگذاری داده‌های پنل مدیر از سرور (سفارش‌ها + دستگاه‌ها). */
+    /** بارگذاری داده‌های پنل مدیر از سرور (سفارش‌ها + دستگاه‌ها).
+     *  v2.25 — همهٔ درخواست‌ها موازی (قبلاً پشت‌سرهم بود و روی سرورِ سرد
+     *  تا ~۱ دقیقه طول می‌کشید و پنل خالی می‌ماند) + هر کدام یک‌بار تلاش
+     *  دوباره. اگر همه ناموفق بود، پنل به‌جای «خالیِ بی‌دلیل» یک نوار
+     *  خطای صادقانه با دکمهٔ تلاش دوباره نشان می‌دهد. */
     fun loadAdminData() {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
         if (!url.startsWith("http") || key.isBlank()) return
         adminBusy = true
+        adminError = false
         scope.launch(Dispatchers.IO) {
-            val orders = runCatching { MianboorApi.adminListOrders(url, key) }.getOrDefault(emptyList())
-            val devices = runCatching { MianboorApi.adminListDevices(url, key) }.getOrDefault(emptyList())
-            val noticesList = runCatching { MianboorApi.adminNotices(url, key) }.getOrDefault(emptyList())
-            val codesList = runCatching { MianboorApi.adminCodes(url, key) }.getOrDefault(emptyList())
-            val tgList = runCatching { MianboorApi.adminListTgProxies(url, key) }.getOrDefault(emptyList())
-            val settings = runCatching { MianboorApi.adminGetSettings(url, key) }.getOrNull()
+            // یک‌بار تلاش دوباره با فاصلهٔ ۱٫۵ ثانیه — سرورِ سرد معمولاً بار دوم جواب می‌دهد
+            suspend fun <T> fetch(f: () -> T): T? {
+                repeat(2) { attempt ->
+                    runCatching { return f() }
+                    if (attempt == 0) delay(1500)
+                }
+                return null
+            }
+            // همهٔ درخواست‌ها هم‌زمان شروع می‌شوند — سرد بودن سرور دیگر ۶ برابر
+            // طول نمی‌کشد؛ بدترین حالت = کندترین درخواست، نه مجموع همه
+            var orders: List<RemoteOrder>? = null
+            var devices: List<RemoteDevice>? = null
+            var noticesList: List<Notice>? = null
+            var codesList: List<AdminCode>? = null
+            var tgList: List<TgProxy>? = null
+            var settings: AdminSettings? = null
+            coroutineScope {
+                val o = async { fetch { MianboorApi.adminListOrders(url, key) } }
+                val d = async { fetch { MianboorApi.adminListDevices(url, key) } }
+                val n = async { fetch { MianboorApi.adminNotices(url, key) } }
+                val c = async { fetch { MianboorApi.adminCodes(url, key) } }
+                val g = async { fetch { MianboorApi.adminListTgProxies(url, key) } }
+                val s = async { fetch { MianboorApi.adminGetSettings(url, key) } }
+                orders = o.await()
+                devices = d.await()
+                noticesList = n.await()
+                codesList = c.await()
+                tgList = g.await()
+                settings = s.await()
+            }
+            val allEmpty = orders == null && devices == null && noticesList == null &&
+                codesList == null && tgList == null && settings == null
             withContext(Dispatchers.Main) {
-                serverOrders = orders
-                serverDevices = devices
-                adminNotices = noticesList
+                serverOrders = orders ?: emptyList()
+                serverDevices = devices ?: emptyList()
+                adminNotices = noticesList ?: emptyList()
                 adminLatest = settings
-                adminCodes = codesList
-                adminTgProxies = tgList
+                adminCodes = codesList ?: emptyList()
+                adminTgProxies = tgList ?: emptyList()
                 adminBusy = false
-                val pending = orders.count { it.status == "pending" }
+                adminError = allEmpty
+                // پرچم‌های واقعی سرور هم با همین GET به‌روز می‌شوند تا سوئیچ‌ها
+                // همیشه مقدار واقعی را نشان دهند
+                settings?.appMode?.takeIf { it != AppPrefs.serverAppMode(context) }?.let {
+                    AppPrefs.setServerAppMode(context, it)
+                    appMode = it
+                }
+                settings?.freeNet?.let {
+                    if (it != AppPrefs.serverFreeNet(context)) {
+                        AppPrefs.setServerFreeNet(context, it)
+                        freeNetOn = it
+                    }
+                }
+                val pending = (orders ?: emptyList()).count { it.status == "pending" }
                 if (pending > 0) toast(t.pendingOrders(pending))
             }
         }
@@ -1307,7 +1368,8 @@ private fun MbAppInner(
     val liveConfigs = configs.map { it.copy(ping = pings[it.key] ?: it.ping) }
     val enabledConfigs = liveConfigs.filter { it.enabled }
     val freeEnabled = enabledConfigs.filter { !it.premium }
-    val smartPool = if (premium || freeEnabled.isEmpty()) enabledConfigs else freeEnabled
+    // v2.25 — در حالت «همه‌چیز رایگان» استخرِ انتخاب شامل کانفیگ‌های VIP هم هست
+    val smartPool = if (premium || freeAll || freeEnabled.isEmpty()) enabledConfigs else freeEnabled
     val bestConfig = smartPool.minByOrNull { it.ping }
     val selectedConfig = enabledConfigs.find { it.key == selectedKey } ?: bestConfig
 
@@ -1439,7 +1501,17 @@ private fun MbAppInner(
             val r = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 MianboorApi.rev(AppPrefs.serverUrl(context), AppPrefs.clientToken(context))
             }
-            if (r != null && r != AppPrefs.serverRev(context)) refreshRemote()
+            if (r == null) continue
+            if (r.rev != AppPrefs.serverRev(context)) { refreshRemote(); continue }
+            // v2.25 — پرچم‌ها حتی بدون تغییر rev تا سقف ۳۰ ثانیه به‌روز می‌شوند
+            if (r.appMode != null && r.appMode != AppPrefs.serverAppMode(context)) {
+                AppPrefs.setServerAppMode(context, r.appMode)
+                appMode = r.appMode
+            }
+            if (r.freeNet != null && r.freeNet != AppPrefs.serverFreeNet(context)) {
+                AppPrefs.setServerFreeNet(context, r.freeNet)
+                freeNetOn = r.freeNet
+            }
         }
     }
 
@@ -2029,8 +2101,47 @@ private fun MbAppInner(
     fun testServerKey(key: String, onResult: (Boolean) -> Unit) {
         val url = AppPrefs.serverUrl(context)
         scope.launch(Dispatchers.IO) {
-            val ok = MianboorApi.adminTestAny(url, key, AppPrefs.adminServerPass(context))
+            // v2.25 — روی سرورِ سرد اولین تلاش ممکن است تایم‌اوت شود؛
+            // یک‌بار بعد از ۱٫۵ ثانیه دوباره امتحان می‌شود
+            var ok = MianboorApi.adminTestAny(url, key, AppPrefs.adminServerPass(context))
+            if (!ok) {
+                kotlinx.coroutines.delay(1500)
+                ok = MianboorApi.adminTestAny(url, key, AppPrefs.adminServerPass(context))
+            }
             withContext(Dispatchers.Main) { onResult(ok) }
+        }
+    }
+
+    // ── v2.25 — کلیدهای دسترس‌پذیری اپ از پنل مدیر ──────────────────
+    // فروش VIP روشن/خاموش (app_mode) + بخش اینترنت رایگان روشن/خاموش.
+    // روی سرور ذخیره می‌شود؛ همهٔ اپ‌های باز تا ~۳۰ ثانیه بعد خودشان می‌گیرند.
+    fun setAppFlags(sell: Boolean, freeNet: Boolean) {
+        val url = AppPrefs.serverUrl(context)
+        val key = AppPrefs.adminServerKey(context)
+        val fa = AppPrefs.lang(context) == "fa"
+        if (!url.startsWith("http") || key.isBlank()) {
+            toast(if (fa) "اول کلید سرور را در همین تب ذخیره کن" else "Save the server key first")
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            val ok = runCatching { MianboorApi.adminSetFlags(url, key, sell, freeNet) }.getOrDefault(false)
+            withContext(Dispatchers.Main) {
+                if (ok) {
+                    AppPrefs.setServerAppMode(context, if (sell) "sell" else "free_all")
+                    AppPrefs.setServerFreeNet(context, freeNet)
+                    appMode = if (sell) "sell" else "free_all"
+                    freeNetOn = freeNet
+                    toast(
+                        when {
+                            !sell && freeNet -> if (fa) "حالت همه‌رایگان فعال شد — فروش VIP مخفی شد" else "Everything-free mode is ON — VIP sales hidden"
+                            !sell -> if (fa) "حالت همه‌رایگان فعال شد (رایگان هم خاموش است)" else "Everything-free mode is ON (free net also off)"
+                            else -> if (fa) "ذخیره شد" else "Saved"
+                        }
+                    )
+                } else {
+                    toast(if (fa) "ذخیره نشد — اتصال سرور را چک کن" else "Save failed — check server connection")
+                }
+            }
         }
     }
 
@@ -2265,7 +2376,7 @@ private fun MbAppInner(
                         seconds = seconds,
                         warn = when {
                             errorMessage != null -> errorMessage
-                            !premium && trialLocked -> t.trialOverUpsell
+                            !effectivePremium && trialLocked -> t.trialOverUpsell
                             else -> null
                         },
                         onPickServer = { screen = Screen.SERVERS },
@@ -2279,18 +2390,20 @@ private fun MbAppInner(
                         updateTag = updateTag,
                         onUpdateClick = { downloadAndInstallUpdate() },
                         onDismissUpdate = { updateTag = null },
-                        quotaWarnPct = if (!premium && !trialLocked && usedGb >= FREE_QUOTA_GB * 0.8)
+                        quotaWarnPct = if (!effectivePremium && !trialLocked && usedGb >= FREE_QUOTA_GB * 0.8)
                             ((usedGb / FREE_QUOTA_GB) * 100).toInt().coerceIn(80, 99) else null,
                         expiryDays = if (premium) {
                             val d = ((entitlement.expiresAt - System.currentTimeMillis()) / 86_400_000L).toInt()
                             if (d in 0..3) d else null
                         } else null,
-                        onRenew = { plansReason = "renew" },
+                        onRenew = { if (!freeAll) plansReason = "renew" },
                         stealthOn = stealth == "strict",
                         onOpenTgProxy = { tgOpen = true },
                         // v2.9.8: وقتی تونل رایگان فعاله، کارت سرور باید همان را نشان بدهد
                         server = if (VpnState.freeSession.value) freeActiveConfig else selectedConfig,
-                        onOpenFree = { screen = Screen.FREE },
+                        // v2.25 — بخش رایگان فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
+                        freeVisible = freeNetOn,
+                        onOpenFree = { if (freeNetOn) screen = Screen.FREE else toast(t.freeDisabled) },
                         favServers = favorites
                             .mapNotNull { key -> liveConfigs.firstOrNull { it.key == key } },
                         onFavSelect = { key ->
@@ -2307,6 +2420,20 @@ private fun MbAppInner(
                             if (m != profileMode) {
                                 profileMode = m
                                 AppPrefs.setProfileMode(context, m)
+                                // v2.25 — با هر تغییر حالت، پینگ واقعی کاندیدها همین حالا
+                                // دوباره سنجیده می‌شود تا «بهترین» با عدد تازه انتخاب شود
+                                scope.launch(Dispatchers.IO) {
+                                    val targets = enabledConfigs.take(6)
+                                    if (targets.isNotEmpty()) {
+                                        val res = runCatching {
+                                            RealPing.testAll(context, targets.map { it.link }, parallel = 3)
+                                        }.getOrDefault(emptyList())
+                                        val fresh = targets.mapIndexed { i, c ->
+                                            c.key to (res.getOrNull(i)?.toInt() ?: 999)
+                                        }.toMap()
+                                        pings.putAll(fresh)
+                                    }
+                                }
                                 reconnectWithPrefs(t.profileApplied)
                             }
                         },
@@ -2337,7 +2464,7 @@ private fun MbAppInner(
                         lang = lang,
                         configs = liveConfigs,
                         selectedKey = selectedKey,
-                        premiumUser = premium,
+                        premiumUser = effectivePremium,
                         syncing = syncing,
                         syncOk = syncOk,
                         lastSyncAt = lastSyncAt,
@@ -2358,7 +2485,7 @@ private fun MbAppInner(
                             AppPrefs.setSelectedKey(context, key)
                             screen = Screen.HOME
                         },
-                        onPremiumTap = { plansReason = "premium-lock" },
+                        onPremiumTap = { if (!freeAll) plansReason = "premium-lock" },
                         onBack = { screen = Screen.HOME },
                         groupCountry = groupCountry,
                         sortMode = sortMode,
@@ -2376,7 +2503,9 @@ private fun MbAppInner(
                     )
                     Screen.ACCOUNT -> AccountScreen(
                         lang = lang,
-                        premium = premium,
+                        premium = effectivePremium,
+                        // v2.25 — در حالت «همه‌چیز رایگان» تمام UIهای فروش مخفی می‌شوند
+                        freeAll = freeAll,
                         planId = entitlement.plan,
                         expiresAt = entitlement.expiresAt,
                         trialLocked = trialLocked,
@@ -2677,6 +2806,12 @@ private fun MbAppInner(
                         serverKey = AppPrefs.adminServerKey(context),
                         payInfo = payInfo,
                         adminBusy = adminBusy,
+                        // v2.25 — خطای صادقانهٔ پنل + نوار تلاش دوباره، و کلیدهای حالت اپ
+                        adminError = adminError,
+                        onRetryAdmin = { loadAdminData() },
+                        sellFlag = appMode != "free_all",
+                        freeNetFlag = freeNetOn,
+                        onSetFlags = { sell, free -> setAppFlags(sell, free) },
                         onServerKey = { k ->
                             AppPrefs.setAdminServerKey(context, k)
                             if (k.isNotBlank()) { refreshRemote(); loadAdminData() }
@@ -2750,9 +2885,11 @@ private fun MbAppInner(
                     BottomNav(
                         lang = lang,
                         screen = screen,
+                        // v2.25 — دکمهٔ اینترنت رایگان فقط وقتی از پنل مدیر خاموش نشده
+                        showFree = freeNetOn,
                         onHome = { screen = Screen.HOME },
                         onServers = { screen = Screen.SERVERS },
-                        onFree = { screen = Screen.FREE },
+                        onFree = { if (freeNetOn) screen = Screen.FREE else toast(t.freeDisabled) },
                         onSettings = { screen = Screen.SETTINGS },
                         onAccountTap = { screen = Screen.ACCOUNT },
                         onAdminHold = {
@@ -2939,7 +3076,7 @@ private fun LockOverlay(
                 )
             }
             Text(
-                if (rtl) "میانبر" else "Mianbar",
+                if (rtl) "میانبر" else "Mianboor",
                 color = mb.ink, fontSize = 18.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 14.dp),
             )
@@ -3049,6 +3186,8 @@ private fun PassUnlockDialog(
 private fun BottomNav(
     lang: Lang,
     screen: Screen,
+    // v2.25 — دکمهٔ بخش رایگان فقط وقتی از پنل مدیر خاموش نشده باشد
+    showFree: Boolean = true,
     onHome: () -> Unit,
     onServers: () -> Unit,
     onFree: () -> Unit,
@@ -3104,13 +3243,16 @@ private fun BottomNav(
             onClick = onServers,
         )
         // ── v2.13: بخش «اینترنت رایگان» — یک بخش کامل مخصوص خودش (مثل تنظیمات/حساب/سرورها) ──
-        NavBtn(
-            iconRes = com.mianboor.vpn.R.drawable.ic_wifi,
-            label = t.freeNav,
-            active = screen == Screen.FREE,
-            modifier = Modifier.weight(1f),
-            onClick = onFree,
-        )
+        // v2.25: وقتی از پنل مدیر خاموش شده، دکمه هم کاملاً حذف می‌شود — کاربر هیچ ردی نمی‌بیند
+        if (showFree) {
+            NavBtn(
+                iconRes = com.mianboor.vpn.R.drawable.ic_wifi,
+                label = t.freeNav,
+                active = screen == Screen.FREE,
+                modifier = Modifier.weight(1f),
+                onClick = onFree,
+            )
+        }
         Box(Modifier.weight(1f)) {
             NavBtn(
                 iconRes = com.mianboor.vpn.R.drawable.ic_user,

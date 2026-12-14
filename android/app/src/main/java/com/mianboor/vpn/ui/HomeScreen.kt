@@ -123,6 +123,8 @@ fun HomeScreen(
     histUp: List<Long> = emptyList(),
     profileMode: String = "normal",
     onProfile: (String) -> Unit = {},
+    // v2.25 — بخش «اینترنت رایگان» فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
+    freeVisible: Boolean = true,
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
@@ -349,6 +351,25 @@ fun HomeScreen(
                         Text(t.stealthBadge, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
+                // v2.25 — کشور مقصد همیشه زیر وضعیت اتصال دیده می‌شود (گرافیکی و ریز)
+                if (on && server != null && !showFlash) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.panel)
+                            .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                    ) {
+                        Flag(server.country, 15.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            countryName(server.country, lang),
+                            color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
                 if (showFlash && on && server != null) {
                     // فلش لحظه اتصال: پرچم مبدا → متن → پرچم سرور
                     Row(
@@ -472,33 +493,36 @@ fun HomeScreen(
             }
 
             // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
-            PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenFree) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(mb.glow.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.freeTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(6.dp))
-                            // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
-                            Text(
-                                t.freeBeta,
-                                color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(mb.gold.copy(alpha = 0.14f))
-                                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
+            // v2.25: فقط وقتی از پنل مدیر خاموش نشده باشد
+            if (freeVisible) {
+                PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenFree) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape).background(mb.glow.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(20.dp))
                         }
-                        Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(t.freeTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                                Spacer(Modifier.width(6.dp))
+                                // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
+                                Text(
+                                    t.freeBeta,
+                                    color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(mb.gold.copy(alpha = 0.14f))
+                                        .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                            Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                        }
+                        FwdChevron(rtl)
                     }
-                    FwdChevron(rtl)
                 }
             }
 
@@ -537,6 +561,17 @@ fun HomeScreen(
                     )
                 }
             }
+            // v2.25 — توضیح صادقانهٔ هر حالت: کاربر می‌داند این دکمه واقعاً چه چیزی را عوض می‌کند
+            Text(
+                when (profileMode) {
+                    "gaming" -> t.modeHintGaming
+                    "streaming" -> t.modeHintStreaming
+                    "download" -> t.modeHintDownload
+                    else -> t.modeHintNormal
+                },
+                color = mb.dim, fontSize = 10.sp, lineHeight = 14.sp,
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+            )
 
             // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
             //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──

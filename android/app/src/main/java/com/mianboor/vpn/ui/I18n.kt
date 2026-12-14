@@ -502,6 +502,12 @@ interface Strings {
     val profileStreaming: String
     val profileDownload: String
     val profileApplied: String
+    // v2.25 — توضیح واقعی هر حالت + پیام بخش خاموش‌شده از پنل
+    val modeHintNormal: String
+    val modeHintGaming: String
+    val modeHintStreaming: String
+    val modeHintDownload: String
+    val freeDisabled: String
     val timerTitle: String
     val timerCut: String
     val timerOff: String
@@ -552,7 +558,7 @@ object EnStrings : Strings {
     override val passSaved = "Password saved"
     override val deleteAcc = "Wipe app data"
     override val deleteAccAsk = "Wipe app data?"
-    override val deleteAccWarn = "All Mianbar data on this phone is wiped (servers, settings, token). Your plan on the server is not touched. This cannot be undone."
+    override val deleteAccWarn = "All Mianboor data on this phone is wiped (servers, settings, token). Your plan on the server is not touched. This cannot be undone."
     override val deleteAccYes = "Yes, wipe"
     override val deleteAccDone = "App data wiped from this device"
     override val svCurrent = "Current server"
@@ -681,7 +687,7 @@ object EnStrings : Strings {
     override val blockQuic = "Faster browsing (block QUIC)"
     override val blockQuicSub = "Forces browsers onto fast HTTP/2-over-TCP inside the tunnel. Recommended ON."
     override val about = "About"
-    override fun aboutLine(v: String) = "Mianbar VPN · v$v"
+    override fun aboutLine(v: String) = "Mianboor VPN · v$v"
     override val noKey = "No key, no sign-up — install & connect."
     override val noServers = "No servers available yet — the admin hasn't published any."
     override val syncRefresh = "Refresh"
@@ -704,12 +710,12 @@ object EnStrings : Strings {
     )
     override val errPermission = "VPN permission was not granted"
     override val errNoConfig = "No active configs available"
-    override val errSetup = "Enter the Mianbar server settings first"
-    override val errServer = "Mianbar server not found — check the address"
+    override val errSetup = "Enter the Mianboor server settings first"
+    override val errServer = "Mianboor server not found — check the address"
     override val errNetwork = "Can't reach the server — check your internet"
     override val errGeneric = "Connection failed; try again"
     override val setupTitle = "First-time setup"
-    override val setupDesc = "Enter the Mianbar server address and client token once."
+    override val setupDesc = "Enter the Mianboor server address and client token once."
     override val saveBtn = "Save"
     override val savedToast = "Saved"
     override val yourIp = "Your IP"
@@ -721,7 +727,7 @@ object EnStrings : Strings {
     override val usageByServer = "By server"
     override val usageSrvSub = "Data routed through each server"
     override val updateTitle = "New version available"
-    override fun updateSub(v: String) = "Mianbar v$v is out — updated servers & fixes."
+    override fun updateSub(v: String) = "Mianboor v$v is out — updated servers & fixes."
     override val updateBtn = "Update now"
     override val updateLater = "Later"
     override fun pendingOrders(n: Int) = "You have $n pending orders"
@@ -743,7 +749,7 @@ object EnStrings : Strings {
     override fun daysShort(days: Int) = "+$days days"
     override val inviteHow = "How it works"
     override val invStep1 = "Share your code with friends"
-    override val invStep2 = "They install Mianbar and enter your code"
+    override val invStep2 = "They install Mianboor and enter your code"
     override val invStep3 = "You both get 3 days — 7 more if they go Premium"
     override val enterCodeTitle = "Have a friend's code?"
     override val enterCodeSub = "Enter their referral code — you both get 3 gift days"
@@ -759,7 +765,7 @@ object EnStrings : Strings {
     override val supportSubChat = "AI chat · 24/7"
     override val chatWith = "Support Chat"
     override val aiOnline = "AI assistant · online"
-    override val chatWelcome = "Hi 👋 I'm the Mianbar assistant. Ask me anything — connection, plans, or your account."
+    override val chatWelcome = "Hi 👋 I'm the Mianboor assistant. Ask me anything — connection, plans, or your account."
     override val chatPlaceholder = "Write a message…"
     override val quick1 = "How do I connect?"
     override val quick2 = "Speed is slow"
@@ -903,7 +909,7 @@ object EnStrings : Strings {
     override val tgInAppToast =
         "Connecting inside the app — nothing is added to your Telegram"
     override val tgNote =
-        "The proxy connects inside Mianbar and is never saved into your Telegram app — when your plan ends, access is fully revoked. Only Telegram goes through this tunnel; for Instagram and the rest of the internet, use the Configs section."
+        "The proxy connects inside Mianboor and is never saved into your Telegram app — when your plan ends, access is fully revoked. Only Telegram goes through this tunnel; for Instagram and the rest of the internet, use the Configs section."
 
     // ── v2.7 ──
     override val tgEmpty =
@@ -950,7 +956,7 @@ object EnStrings : Strings {
     override val sortPing = "By lowest ping"
     override val sortAz = "A-Z"
     override val versionRow = "Version"
-    override val verUpToDate = "Perfect! Mianbar is up to date"
+    override val verUpToDate = "Perfect! Mianboor is up to date"
     override val verReady = "You are ready for a fast and stable connection!"
     override val verChecking = "Checking for a new version…"
     override val verNewAvailable = { v: String -> "New version v$v is ready" }
@@ -962,7 +968,7 @@ object EnStrings : Strings {
     override val verPermNeeded = "Allow installing once — then updates happen fully inside the app"
     override val verCheckFail = "Could not check for updates — try again"
     override val verStaleRe = "The downloaded file was outdated — downloading the new version again…"
-    override val verInAppNote = "Checking, downloading and installing updates all happen inside Mianbar — no browser, no GitHub."
+    override val verInAppNote = "Checking, downloading and installing updates all happen inside Mianboor — no browser, no GitHub."
     override val favSection = "Added"
     override val blockIr = "Iran sites go direct"
     override val blockIrSub = "Iranian domains and IPs stay out of the tunnel — faster and quota-free"
@@ -972,7 +978,7 @@ object EnStrings : Strings {
     override val fragmentSub = "Splits the TLS hello into small pieces to slip through heavy DPI filtering"
     override val bioLock = "App lock (fingerprint)"
     override val bioLockSub = "Ask for fingerprint or the lock password when opening the app"
-    override val bioPromptTitle = "Unlock Mianbar"
+    override val bioPromptTitle = "Unlock Mianboor"
     override val bioPromptSub = "Verify it’s you"
     override val bioNeedPass = "No fingerprint on this phone — set the lock password first"
     override val bioWrongPass = "Wrong password"
@@ -989,7 +995,7 @@ object EnStrings : Strings {
 
     // ── TgTunnel — Full browsing (v2.2) ──
     override val ttTitle = "Full browsing"
-    override val ttSub = "The destination page loads through Mianbar's own encrypted bridge — no VPS, no browser."
+    override val ttSub = "The destination page loads through Mianboor's own encrypted bridge — no VPS, no browser."
     override val ttHint = "https://example.com"
     override val ttChipExample = "example.com"
     override val ttChipWiki = "Wikipedia"
@@ -1023,7 +1029,7 @@ object EnStrings : Strings {
     override val setTabNet = "Network & speed"
     override val setTabTools = "Tools"
     override val setTabAbout = "About"
-    override val freeBrand = "Mianbar Free"
+    override val freeBrand = "Mianboor Free"
     override val freeNav = "Free"
     override val freeReady = "Pick a protocol, then hit the power button"
     override val freeConnecting = "Connecting…"
@@ -1048,6 +1054,12 @@ object EnStrings : Strings {
     override val profileStreaming = "Streaming"
     override val profileDownload = "Download"
     override val profileApplied = "Mode applied — connection restarts"
+    // v2.25 — توضیح واقعی هر حالت (همان تنظیماتی که واقعاً به هسته می‌رود)
+    override val modeHintNormal = "Default core settings — the usual balance of speed and stability"
+    override val modeHintGaming = "Fragment & mux off — lowest latency for online games; auto-picks the lowest real ping"
+    override val modeHintStreaming = "Fragment on to slip past filtering — smooth video without stalls"
+    override val modeHintDownload = "Multi-connection mux on — higher throughput on big downloads"
+    override val freeDisabled = "This section is disabled right now"
     override val timerTitle = "Connection timer"
     override val timerCut = "Auto-disconnect after"
     override val timerOff = "Off"
@@ -1594,6 +1606,12 @@ object FaStrings : Strings {
     override val profileStreaming = "استریم"
     override val profileDownload = "دانلود"
     override val profileApplied = "حالت اعمال شد — اتصال دوباره برقرار می‌شود"
+    // v2.25 — توضیح واقعی هر حالت (همان تنظیماتی که واقعاً به هسته می‌رود)
+    override val modeHintNormal = "تنظیمات پیش‌فرض هسته — همان تعادل همیشگی سرعت و پایداری"
+    override val modeHintGaming = "Fragment و mux خاموش — کم‌ترین تأخیر برای بازی آنلاین؛ کم‌پینگ‌ترین سرور واقعی خودکار انتخاب می‌شود"
+    override val modeHintStreaming = "Fragment روشن برای رد شدن از فیلترینگ — ویدیو بدون پرش و قطعی"
+    override val modeHintDownload = "Mux چند-اتصاله روشن — سرعت بالاتر در دانلودهای سنگین"
+    override val freeDisabled = "این بخش فعلاً غیرفعال است"
     override val timerTitle = "تایمر اتصال"
     override val timerCut = "قطع خودکار بعد از"
     override val timerOff = "خاموش"

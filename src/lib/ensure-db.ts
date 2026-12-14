@@ -219,11 +219,31 @@ const SQLITE_DDL = [
 ];
 
 let ready: Promise<void> | null = null;
+/** نتیجهٔ پروب سبک — بعد از اولین موفقیت دیگر هرگز DDL اجرا نمی‌شود. */
+let probeOk = false;
 
-/** یک بار در طول عمر پروسه اجرا می‌شود؛ خطای «جدول وجود دارد» نادیده گرفته می‌شود. */
+/**
+ * یک بار در طول عمر پروسه اجرا می‌شود؛ خطای «جدول وجود دارد» نادیده گرفته می‌شود.
+ *
+ * v2.4 — مسیر سریع: اول یک پروب سبک (۱ کوئری) می‌زنیم؛ اگر جدول‌ها و ستون‌های
+ * جدید از قبل موجود باشند، کل زنجیرهٔ DDL رد می‌شود. چرا؟ در هر cold-start
+ * سرور، اجرای ~۲۵ دستور DDL پشت‌سرهم روی دیتابیس راه‌دور، ~۷ ثانیه به اولین
+ * درخواست اضافه می‌کرد و اپ‌های موبایل با تایم‌اوت ۸/۱۲ ثانیه‌ای، پنل مدیر را
+ * «تایم‌اوت» می‌دیدند. با پروب، شروع سرد زیر ~۳ ثانیه می‌آید.
+ */
 export function ensureDb(): Promise<void> {
+  if (probeOk) return Promise.resolve();
   if (!ready) {
     ready = (async () => {
+      // پروب: جدیدترین جدول/ستون زنجیرهٔ DDL (TgProxy.updatedAt) — اگر این
+      // جواب داد، یعنی همهٔ DDL قبلاً یک‌بار کامل اجرا شده و اسکیمای کامل است.
+      try {
+        await db.$queryRawUnsafe(`SELECT "updatedAt" FROM "TgProxy" LIMIT 1`);
+        probeOk = true;
+        return;
+      } catch {
+        // جدول/ستون نیست → زنجیرهٔ کامل DDL اجرا می‌شود
+      }
       const ddl = isSqlite ? SQLITE_DDL : POSTGRES_DDL;
       for (const stmt of ddl) {
         try {
@@ -235,6 +255,14 @@ export function ensureDb(): Promise<void> {
             console.error("[ensure-db]", msg.slice(0, 300));
           }
         }
+      }
+      // بعد از اجرای کامل، پروب دوباره — اگر این‌بار جواب داد، مسیرهای بعدی سبک‌اند
+      try {
+        await db.$queryRawUnsafe(`SELECT "updatedAt" FROM "TgProxy" LIMIT 1`);
+        probeOk = true;
+      } catch {
+        // دیتابیس هنوز ناقص است — دفعهٔ بعد دوباره تلاش می‌شود
+        ready = null;
       }
     })();
   }

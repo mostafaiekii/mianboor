@@ -16,7 +16,7 @@ import crypto from "node:crypto";
  */
 export async function syncRev(): Promise<string> {
   await ensureDb();
-  const [cfgAgg, tgAgg, latest] = await Promise.all([
+  const [cfgAgg, tgAgg, latest, flagRows] = await Promise.all([
     db.vpnConfig
       .aggregate({ _count: true, _max: { updatedAt: true }, where: { active: true } })
       .catch(() => null),
@@ -26,14 +26,20 @@ export async function syncRev(): Promise<string> {
     db.appSetting
       .findMany({ where: { key: { in: ["latest_code", "pay_card"] } } })
       .catch(() => [] as { key: string; value: string }[]),
+    // v2.4 — پرچم‌ها داخل هش هستند: تغییر حالت رایگان/فروش → rev عوض می‌شود → سنک کامل
+    db.appSetting
+      .findMany({ where: { key: { in: ["app_mode", "free_net"] } } })
+      .catch(() => [] as { key: string; value: string }[]),
   ]);
   const cfg = cfgAgg ? `${cfgAgg._count}|${cfgAgg._max.updatedAt?.toISOString() ?? ""}` : "x";
   const tg = tgAgg ? `${tgAgg._count}|${tgAgg._max.updatedAt?.toISOString() ?? ""}` : "x";
   const ver = latest.find((s) => s.key === "latest_code")?.value ?? "";
   const pay = latest.find((s) => s.key === "pay_card")?.value ?? "";
+  const fMode = flagRows.find((s) => s.key === "app_mode")?.value ?? "sell";
+  const fNet = flagRows.find((s) => s.key === "free_net")?.value ?? "1";
   return crypto
     .createHash("sha1")
-    .update(`${cfg}#${tg}#${ver}#${pay}`)
+    .update(`${cfg}#${tg}#${ver}#${pay}#${fMode}#${fNet}`)
     .digest("hex")
     .slice(0, 12);
 }

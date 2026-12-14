@@ -62,7 +62,7 @@ fun Brand(lang: Lang) {
                 Text("میانبر", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 1.dp))
             } else {
                 Text("میانبر", color = mb.ink, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Mianbar", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 1.dp))
+                Text("Mianboor", color = mb.dim, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp, modifier = Modifier.padding(top = 1.dp))
             }
             // v2.20 — نسخهٔ اپ، خیلی ریز، زیر خود برند
             Text(

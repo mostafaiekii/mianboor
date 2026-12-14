@@ -321,7 +321,7 @@ class MianboorVpnService : VpnService() {
         val proxyOnly = AppPrefs.proxyMode(this)
         if (tun == null && !proxyOnly) {
             val builder = Builder()
-                .setSession("Mianbar")
+                .setSession("Mianboor")
                 .setMtu(MTU)
                 .addAddress("198.18.0.2", 32)
                 .addAddress("fdfe:dcba:9876::1", 128)
@@ -414,7 +414,14 @@ class MianboorVpnService : VpnService() {
                     server,
                     AppPrefs.blockQuic(this@MianboorVpnService),
                     stealthOverride ?: AppPrefs.stealth(this@MianboorVpnService),
-                    fragment = if (pf == "streaming") true else AppPrefs.fragment(this@MianboorVpnService), // v2.9.7 + v2.17
+                    // v2.17 + v2.25 — استریم: fragment روشن (رد شدن از DPI)؛
+                    // گیمینگ: fragment قطعاً خاموش — fragment تأخیر اضافه می‌کند و
+                    // برای بازی آنلاین کشنده است؛ عادی: تنظیم کاربر
+                    fragment = when (pf) {
+                        "streaming" -> true
+                        "gaming" -> false
+                        else -> AppPrefs.fragment(this@MianboorVpnService)
+                    },
                     AppPrefs.dnsMode(this@MianboorVpnService),
                     AppPrefs.dnsCustom(this@MianboorVpnService),
                     tgSocks,
@@ -596,7 +603,7 @@ class MianboorVpnService : VpnService() {
                     if (at > 0L && System.currentTimeMillis() - at >= cutMin * 60_000L) {
                         val fa = AppPrefs.lang(this@MianboorVpnService) == "fa"
                         postSystemNotification(
-                            this@MianboorVpnService, "notices", 4110, "Mianbar",
+                            this@MianboorVpnService, "notices", 4110, "Mianboor",
                             if (fa) "تایمر تمام شد — اتصال قطع شد"
                             else "Timer finished — VPN disconnected",
                         )

@@ -62,6 +62,8 @@ const val FREE_QUOTA_GB = 5
 fun AccountScreen(
     lang: Lang,
     premium: Boolean,
+    // v2.25 — حالت «همه‌چیز رایگان»: تمام UIهای فروش (کیف پول، ارتقا، پلن) مخفی می‌شود
+    freeAll: Boolean = false,
     planId: String?,
     expiresAt: Long,
     trialLocked: Boolean,
@@ -515,35 +517,39 @@ fun AccountScreen(
                 }
             }
 
-            // ── کیف پول — همیشه قابل‌مشاهده ──
-            PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenWallet) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ic(R.drawable.ic_credit_card), null, tint = mb.dim, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.wallet, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(t.walletSub, color = mb.dim, fontSize = 13.sp)
+            // ── کیف پول — v2.25: در حالت «همه‌چیز رایگان» مخفی می‌شود ──
+            if (!freeAll) {
+                PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenWallet) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(ic(R.drawable.ic_credit_card), null, tint = mb.dim, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(t.wallet, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Text(t.walletSub, color = mb.dim, fontSize = 13.sp)
+                        }
+                        FwdChevron(rtl)
                     }
-                    FwdChevron(rtl)
                 }
             }
 
-            // ── upgrade CTA ──
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 14.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(mb.glow)
-                    .clickable { onUpgrade() }
-                    .padding(vertical = 14.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (premium) t.renewBtn else t.upgrade,
-                    color = mb.onGlow, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                )
+            // ── upgrade CTA — v2.25: در حالت «همه‌چیز رایگان» هیچ ردی از فروش نمی‌ماند ──
+            if (!freeAll) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 14.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(mb.glow)
+                        .clickable { onUpgrade() }
+                        .padding(vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (premium) t.renewBtn else t.upgrade,
+                        color = mb.onGlow, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             Spacer(Modifier.height(14.dp))
         }

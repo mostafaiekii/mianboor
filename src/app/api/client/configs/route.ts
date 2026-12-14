@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { ensureDb } from "@/lib/ensure-db";
 import { clientToken } from "@/lib/admin-auth";
 import { syncRev } from "@/lib/sync-rev";
+import { readFlags } from "@/lib/flags";
 
 /**
  * نقطه اتصال اپ اندروید (و سایر کلاینت‌ها)
@@ -54,11 +55,17 @@ export async function GET(req: Request) {
 
   const plan = device ? (premium ? "premium" : "free") : planParam || "free";
 
+  // v2.4 — پرچم‌های دسترس‌پذیری؛ در حالت free_all همهٔ کانفیگ‌های فعال به همه
+  // دستگاه‌ها می‌رسد و اپ UI فروش را مخفی می‌کند. نسخه‌های قدیمی اپ فیلد
+  // ناشناختهٔ flags را نادیده می‌گیرند (پس رفتارشان تغییری نمی‌کند).
+  const flags = await readFlags();
+  const everyoneFree = flags.app_mode === "free_all";
+
   const configs = await db.vpnConfig.findMany({
     where: {
       active: true,
-      // دسته‌بندی توزیع: پرمیوم فقط برای پرمیوم‌ها
-      ...(plan === "premium" ? {} : { premium: false }),
+      // دسته‌بندی توزیع: پرمیوم فقط برای پرمیوم‌ها — مگر در حالت «همه‌چیز رایگان»
+      ...(plan === "premium" || everyoneFree ? {} : { premium: false }),
     },
     select: { id: true, name: true, country: true, link: true, premium: true },
     orderBy: { createdAt: "desc" },
@@ -87,8 +94,9 @@ export async function GET(req: Request) {
       plan,
       premiumUntil,
       rev,
+      flags,
       serverTime: Date.now(),
-      serverBuild: "2.3.0",
+      serverBuild: "2.4.0",
       latest,
       pay: {
         card: get("pay_card") || "6037-9977-XXXX-XXXX",

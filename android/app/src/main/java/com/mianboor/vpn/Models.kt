@@ -88,9 +88,12 @@ data class AdminCode(
     val active: Boolean,
 )
 
-/** تنظیمات اعلام نسخه (تب Update پنل مدیر). */
+/** تنظیمات اعلام نسخه (تب Update پنل مدیر) + پرچم‌های دسترس‌پذیری (v2.25). */
 data class AdminSettings(
     val latestVersion: String = "",
     val latestCode: Int = 0,
     val latestUrl: String = "",
+    // null یعنی سرور قدیمی — پرچم‌ها را نمی‌شناسد؛ UI فرض می‌کند مثل قبل است
+    val appMode: String? = null,
+    val freeNet: Boolean? = null,
 )

@@ -54,6 +54,17 @@ data class SyncResult(
     val latestName: String? = null,
     val latestUrl: String? = null,
     val rev: String = "",
+    // v2.25 — پرچم‌های دسترس‌پذیری از سرور؛ سرور قدیمی این فیلد را ندارد →
+    // پیش‌فرض یعنی رفتار همیشگی (فروش فعال + بخش رایگان روشن)
+    val appMode: String = "sell",
+    val freeNet: Boolean = true,
+)
+
+/** v2.25 — پاسخ پایش سبک rev + پرچم‌ها (سرور قدیمی فقط rev دارد). */
+data class RevCheck(
+    val rev: String,
+    val appMode: String?,
+    val freeNet: Boolean?,
 )
 
 /** ردیف دستگاه برای پنل مدیر (تب Users). */
@@ -131,8 +142,9 @@ object MianboorApi {
      * اگر با اثرِ ذخیره‌شده فرق داشت، سنک کامل لازم است؛ کانفیگ منتشرشدهٔ
      * مدیر حداکثر ~۳۰ ثانیه بعد روی اپ‌های باز می‌رسد. null = نرسید/خراب —
      * هیچ تصمیمی با null گرفته نمی‌شود (فقط صبر تا تیک بعدی).
+     * v2.25 — پرچم‌های دسترس‌پذیری هم با همین پایش منتقل می‌شوند.
      */
-    fun rev(serverUrl: String, clientToken: String): String? {
+    fun rev(serverUrl: String, clientToken: String): RevCheck? {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank()) return null
         return runCatching {
@@ -145,7 +157,13 @@ object MianboorApi {
             try {
                 if (conn.responseCode != 200) return null
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
-                JSONObject(body).optString("rev").takeIf { it.isNotBlank() }
+                val o = JSONObject(body)
+                val f = o.optJSONObject("flags")
+                RevCheck(
+                    rev = o.optString("rev").takeIf { it.isNotBlank() } ?: return null,
+                    appMode = f?.optString("app_mode")?.takeIf { it.isNotBlank() },
+                    freeNet = f?.let { if (it.has("free_net")) it.optString("free_net") != "0" else null },
+                )
             } finally {
                 conn.disconnect()
             }
@@ -170,6 +188,7 @@ object MianboorApi {
         val configs = parseSyncConfigs(obj.optJSONArray("configs") ?: JSONArray())
         val pay = obj.optJSONObject("pay")
         val latest = obj.optJSONObject("latest")
+        val flags = obj.optJSONObject("flags")
         return SyncResult(
             configs = configs,
             plan = if (obj.optString("plan") == "premium") "premium" else "free",
@@ -184,6 +203,9 @@ object MianboorApi {
             latestName = latest?.optString("name")?.takeIf { it.isNotBlank() },
             latestUrl = latest?.optString("url")?.takeIf { it.isNotBlank() },
             rev = obj.optString("rev").orEmpty(),
+            // v2.25 — پرچم‌ها؛ سرور قدیمی flags ندارد → پیش‌فرض یعنی مثل قبل
+            appMode = flags?.optString("app_mode")?.takeIf { it == "free_all" || it == "sell" } ?: "sell",
+            freeNet = flags?.let { if (it.has("free_net")) it.optString("free_net") != "0" else true } ?: true,
         )
     }
 
@@ -450,7 +472,7 @@ object MianboorApi {
                 if (channels.isEmpty()) channels.add(if (o.optString("kind") == "popup") "popup" else "inbox")
                 Notice(
                     id = id,
-                    title = o.optString("title").ifBlank { "Mianbar" },
+                    title = o.optString("title").ifBlank { "Mianboor" },
                     body = o.optString("body"),
                     kind = if (channels.contains("popup")) "popup" else "inbox",
                     createdAt = parseEpochMillis(o.opt("createdAt")),
@@ -689,11 +711,35 @@ object MianboorApi {
                 latestVersion = o.optString("latestVersion"),
                 latestCode = o.optInt("latestCode", 0),
                 latestUrl = o.optString("latestUrl"),
+                // v2.25 — پرچم‌های دسترس‌پذیری؛ سرور قدیمی این فیلدها را ندارد → null = نامعلوم
+                appMode = o.optString("appMode").takeIf { it.isNotBlank() },
+                freeNet = if (o.has("freeNet")) o.optString("freeNet") != "0" else null,
             )
         } finally {
             conn.disconnect()
         }
     }.getOrNull()
+
+    /**
+     * v2.25 — کلیدهای دسترس‌پذیری اپ از پنل مدیر:
+     * sellOn = فروش VIP روشن (app_mode=sell) / خاموش یعنی «همه‌چیز رایگان»
+     * freeNetOn = بخش اینترنت رایگان دیده شود یا نه.
+     */
+    fun adminSetFlags(serverUrl: String, adminKey: String, sellOn: Boolean, freeNetOn: Boolean): Boolean =
+        runCatching {
+            val conn = adminConn(serverUrl, adminKey, "/api/admin/settings", "PUT")
+            try {
+                sendJson(
+                    conn,
+                    JSONObject()
+                        .put("appMode", if (sellOn) "sell" else "free_all")
+                        .put("freeNet", if (freeNetOn) "1" else "0"),
+                )
+                readOk(conn)
+            } finally {
+                conn.disconnect()
+            }
+        }.getOrDefault(false)
 
     /** اعلام نسخهٔ جدید به همهٔ کاربران (همان مسیر CI). */
     fun adminSetLatest(serverUrl: String, adminKey: String, version: String, code: Int, url: String): Boolean =

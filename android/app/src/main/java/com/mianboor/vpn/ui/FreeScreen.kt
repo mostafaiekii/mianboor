@@ -134,14 +134,14 @@ private data class TilePing(
     val engine: Boolean = false,
 )
 
-/** هر خانهٔ قابل‌تست حداکثر هر ۲۰ ثانیه یک‌بار با تونل واقعی از نو سنجیده می‌شود. */
-private const val TILE_PING_REFRESH_MS = 20_000L
+/** هر خانهٔ قابل‌تست حداکثر هر ۵ ثانیه یک‌بار با تونل واقعی از نو سنجیده می‌شود (v2.25 — قبلاً ۲۰ ثانیه). */
+private const val TILE_PING_REFRESH_MS = 5_000L
 
 /** سقف انتظار پاسخ واقعی هر کاندید در پینگ زنده — مرده‌ها زود قضاوت می‌شوند. */
-private const val TILE_PING_TIMEOUT_MS = 5_000
+private const val TILE_PING_TIMEOUT_MS = 4_000
 
-/** حداکثر ۳ هستهٔ موقت همزمان — همان سقف RealPing؛ گوشی نفس می‌کشد. */
-private const val TILE_PING_PARALLEL = 3
+/** حداکثر ۴ هستهٔ موقت همزمان — با کادنس ۵ ثانیه‌ای، کل صفحه هر ~۵-۶ ثانیه تازه می‌شود. */
+private const val TILE_PING_PARALLEL = 4
 
 /** فقط پروتکل‌هایی که هستهٔ Xray موقت می‌تواند واقعاً بسازد و بسنجد. */
 private val TILE_PROBEABLE = setOf("vless", "vmess", "trojan", "ss")
@@ -250,6 +250,7 @@ fun FreeScreen(
 
     val phase by VpnState.phase.collectAsState()
     val serverName by VpnState.serverName.collectAsState()
+    val serverCountry by VpnState.serverCountry.collectAsState()
     val errorMessage by VpnState.errorMessage.collectAsState()
     // v2.13.1: داده‌های واقعی نشست برای کارت وضعیت وقتی وصل
     val tx by VpnState.txBytes.collectAsState()
@@ -843,18 +844,28 @@ fun FreeScreen(
             modifier = Modifier.fillMaxWidth().padding(top = 14.dp),
         )
         // v2.13: گرهٔ فعال وقتی وصل — همان معلول واقعی سرویس (ورود/خروج نرم)
+        // v2.25: پرچم گرافیکی کشور مقصد کنار اسم — کاربر می‌داند به کجا وصل است
         AnimatedVisibility(
             visible = ringOn,
             enter = fadeIn(tween(300)) + expandVertically(tween(300)),
             exit = fadeOut(tween(200)) + shrinkVertically(tween(200)),
         ) {
-            Text(
-                serverName,
-                color = mb.dim,
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (serverCountry.isNotBlank()) {
+                    Flag(serverCountry, 13.dp)
+                    Spacer(Modifier.width(6.dp))
+                }
+                Text(
+                    serverName,
+                    color = mb.dim,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
         // v2.13.1: کارت نشست وقتی وصل — مثل اپ اصلی: زمان + ارسال + دریافت.
         // داده از سرویس واقعی می‌آید (VpnState) — هیچ عدد نمایشی اینجا نیست.
