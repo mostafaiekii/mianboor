@@ -315,7 +315,7 @@ object ServerLink {
                 }
                 if (now - lastBridgeUseAt > BRIDGE_IDLE_MS && directHealthy()) {
                     // مستقیم سالم + پل بی‌استفاده → خاموشی پل (بازگشت به رفتار عادی)
-                    runCatching { p.destroy() }
+                    runCatching { proc?.destroy() }
                     proc = null
                     break
                 }

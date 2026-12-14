@@ -1830,44 +1830,39 @@ private fun MbAppInner(
     }
 
     /**
-     * v2.27 — «کانکت سریع رایگان» برای حالت همه‌رایگان: وقتی هیچ کانفیگ سروری
-     * همگام نشده، دکمهٔ کانکت خانه به‌جای ارور «سروری منتشر نشده» کاربر را به
-     * سریع‌ترین مسیر زندهٔ بخش اینترنت رایگان وصل می‌کند:
+     * v2.27 — موتور «کانکت سریع رایگان» — همهٔ اعلان‌ها قبل از launcher اجازهٔ VPN
+     * (توالی محلی مهم است: در کامپوزبل، مرجعِ جلوتر از تعریف مجاز نیست).
+     *
+     * «کانکت سریع رایگان» برای حالت همه‌رایگان و کاربرِ VIP-خاموش: وقتی هیچ
+     * کانفیگ سروری در دسترس نیست، دکمهٔ کانکت خانه به‌جای ارور «سروری منتشر
+     * نشده» کاربر را به سریع‌ترین مسیر زندهٔ بخش اینترنت رایگان وصل می‌کند:
      *   ۱) تازه‌سازی استخر اگر کش کهنه است (سقف ~۱۰ ثانیه، مثل بخش رایگان)
      *   ۲) پینگ‌های واقعیِ تازهٔ بخش رایگان (کش free_delays) — سریع‌ترین
      *   ۳) نبود؟ موج تست سریع (۸ کاندید، ۵ ثانیه سقف هر کدام — همان RealPing واقعی)
      *   ۴) هیچ‌کدام زنده نبود → پیام صادقانه؛ هیچ عدد ساختگی در کار نیست
      */
-    fun freeFastConnect(skipPrepare: Boolean = false) {
-        requestNotificationsIfNeeded()
-        if (!skipPrepare) {
-            val prepare = VpnService.prepare(context)
-            if (prepare != null) {
-                pendingFreeFast = true
-                vpnPermission.launch(prepare)
-                return
-            }
-        }
-        val ph = VpnState.phase.value
-        if (ph == Phase.CONNECTING || ph == Phase.SCANNING || ph == Phase.DISCONNECTING || ph == Phase.CONNECTED) return
-        VpnState.reset()
-        VpnState.phase.value = Phase.SCANNING
-        scope.launch(Dispatchers.IO) {
-            val pick = fastestFreeNode()
-            withContext(Dispatchers.Main) {
-                if (pick == null) {
-                    VpnState.phase.value = Phase.IDLE
-                    val fa = AppPrefs.lang(context) == "fa"
-                    toast(
-                        if (fa) "فعلاً هیچ مسیر رایگانی جواب نداد — چند لحظه بعد دوباره امتحان کن"
-                        else "No free route answered right now — try again in a moment",
-                    )
-                } else {
-                    freeConnect(pick.first, pick.second)
-                }
-            }
-        }
-    }
+
+    /** کلید کش پینگ بخش رایگان — SHA-1 ۱۲ رقمی؛ همان قرارداد FreeNet. */
+    fun linkKeyOf(link: String): String = runCatching {
+        java.security.MessageDigest.getInstance("SHA-1")
+            .digest(link.toByteArray(Charsets.UTF_8))
+            .joinToString("") { String.format("%02x", it) }.take(12)
+    }.getOrDefault(link.hashCode().toString())
+
+    /** FreeNode → ConfigItem برای مسیر کانکت سریع رایگان (خارج از سیستم سرورهای اپ). */
+    fun FreeNet.FreeNode.toFastConfigItem(): ConfigItem = ConfigItem(
+        key = "free-fast:${linkKeyOf(link)}",
+        name = name.ifBlank { "Free" },
+        country = country,
+        protocol = protocol,
+        host = "",
+        port = 0,
+        ping = 0,
+        premium = false,
+        enabled = true,
+        link = link,
+        local = false,
+    )
 
     /** سریع‌ترین کانفیگ رایگانِ زنده — از کش پینگ واقعی بخش رایگان یا موج تست سریع. */
     suspend fun fastestFreeNode(): Pair<ConfigItem, Boolean>? = withContext(Dispatchers.IO) {
@@ -1914,26 +1909,31 @@ private fun MbAppInner(
         alive.node.toFastConfigItem() to alive.viaFragment
     }
 
-    /** FreeNode → ConfigItem برای مسیر کانکت سریع رایگان (خارج از سیستم سرورهای اپ). */
-    fun FreeNet.FreeNode.toFastConfigItem(): ConfigItem = ConfigItem(
-        key = "free-fast:${linkKeyOf(link)}",
-        name = name.ifBlank { "Free" },
-        country = country,
-        protocol = protocol,
-        host = "",
-        port = 0,
-        ping = 0,
-        premium = false,
-        enabled = true,
-        link = link,
-        local = false,
-    )
-
-    private fun linkKeyOf(link: String): String = runCatching {
-        java.security.MessageDigest.getInstance("SHA-1")
-            .digest(link.toByteArray(Charsets.UTF_8))
-            .joinToString("") { String.format("%02x", it) }.take(12)
-    }.getOrDefault(link.hashCode().toString())
+    /**
+     * اسکن + وصل بدون مراسم اجازه — فقط وقتی اجازهٔ VPN از قبل داده شده
+     * (از launcher اجازه و از freeFastConnect) صدا می‌شود.
+     */
+    fun runFreeFastConnect() {
+        val ph = VpnState.phase.value
+        if (ph == Phase.CONNECTING || ph == Phase.SCANNING || ph == Phase.DISCONNECTING || ph == Phase.CONNECTED) return
+        VpnState.reset()
+        VpnState.phase.value = Phase.SCANNING
+        scope.launch(Dispatchers.IO) {
+            val pick = fastestFreeNode()
+            withContext(Dispatchers.Main) {
+                if (pick == null) {
+                    VpnState.phase.value = Phase.IDLE
+                    val fa = AppPrefs.lang(context) == "fa"
+                    toast(
+                        if (fa) "فعلاً هیچ مسیر رایگانی جواب نداد — چند لحظه بعد دوباره امتحان کن"
+                        else "No free route answered right now — try again in a moment",
+                    )
+                } else {
+                    launchVpnFree(pick.first, pick.second)
+                }
+            }
+        }
+    }
 
     val vpnPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -1958,8 +1958,9 @@ private fun MbAppInner(
             tg != null -> launchVpnTg(tg)
             // v2.9.8: اتصال رایگان — بدون gate پرمیوم (به سرورهای اپ دست نمی‌زند)
             free && server != null -> launchVpnFree(server, freeFrag)
-            // v2.27: کانکت سریع رایگان — بعد از اجازهٔ VPN ادامه می‌یابد
-            fastFree -> freeFastConnect(skipPrepare = true)
+            // v2.27: کانکت سریع رایگان — بعد از اجازهٔ VPN، اسکن + وصل
+            // (runFreeFastConnect قبل از همین launcher تعریف شده؛ مرجع جلو مجاز است)
+            fastFree -> runFreeFastConnect()
             // v2.9.2: اتصال اضطراری همیشه با حالت سخت‌گیر
             server != null -> launchVpn(server, if (emg) "strict" else null)
         }
@@ -2050,6 +2051,24 @@ private fun MbAppInner(
         ) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    /**
+     * v2.27 — ورودیِ «کانکت سریع رایگان» (دکمهٔ کانکت خانه در حالت همه‌رایگان
+     * و برای کاربرِ VIP-خاموش): مراسم اجازهٔ VPN + نوتیفیکیشن، بعد ادامهٔ کار
+     * با runFreeFastConnect (که بالاتر، قبل از launcher اجازه، تعریف شده است).
+     */
+    fun freeFastConnect(skipPrepare: Boolean = false) {
+        requestNotificationsIfNeeded()
+        if (!skipPrepare) {
+            val prepare = VpnService.prepare(context)
+            if (prepare != null) {
+                pendingFreeFast = true
+                vpnPermission.launch(prepare)
+                return
+            }
+        }
+        runFreeFastConnect()
     }
 
     fun powerTap() {
