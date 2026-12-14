@@ -49,7 +49,6 @@ export async function GET() {
   const get = (k: string) => settings.find((s) => s.key === k)?.value ?? "";
   const latestCode = Number(get("latest_code")) || 0;
   const latestVersion = get("latest_name").trim();
-
   const update =
     latestCode > 0 && latestVersion
       ? {
@@ -68,7 +67,15 @@ export async function GET() {
       generatedAt: Date.now(),
       serverBuild: "2.5.0",
       rev,
-      configs,
+      // نام‌ها را کوتاه می‌کنیم — بعضی ردیف‌های پنل نام‌های چند‌هزار‌کاراکتری دارند
+      // و اسنپ‌شات باید برای باندل/کش گوشی سبک بماند (sync اصلی نام کامل می‌دهد)
+      configs: configs.map((c) => ({
+        id: c.id,
+        name: c.name.slice(0, 80),
+        country: c.country.slice(0, 24),
+        link: c.link,
+        premium: c.premium,
+      })),
       notices: notices
         .filter((n) => n.audience !== "premium")
         .map((n) => {
@@ -84,8 +91,8 @@ export async function GET() {
           if (channels.length === 0) channels = [n.kind === "popup" ? "popup" : "inbox"];
           return {
             id: n.id,
-            title: n.title,
-            body: n.body,
+            title: n.title.slice(0, 120),
+            body: n.body.slice(0, 700),
             kind: n.kind,
             ntype: n.ntype,
             audience: n.audience,
