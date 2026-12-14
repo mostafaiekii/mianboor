@@ -165,6 +165,39 @@ object RealPing {
         return null
     }
 
+    /**
+     * v2.28 — کد کشور خروجی واقعی تونل (از دل سوکسِ همین هسته).
+     * «IR» یعنی ترافیک به‌جای خروج خارجی، مستقیم از ایران رد شده — همان
+     * گزارشِ «وصل شدم ولی آی‌پی ایران است». خودِ پروب اگر شکست بخورد (شبکهٔ
+     * کند) null برمی‌گرداند — قضاوت فقط با جوابِ قطعیِ مثبت گرفته می‌شود.
+     */
+    fun exitCodeThroughSocks(port: Int, timeoutMs: Int): String? {
+        val body = getThroughSocks(port, "http://ip-api.com/json/?fields=status,countryCode", timeoutMs)
+            ?: getThroughSocks(port, "https://ipwho.is/", timeoutMs)
+            ?: return null
+        val j = runCatching { JSONObject(body) }.getOrNull() ?: return null
+        val cc = j.optString("countryCode", j.optString("country_code", "")).trim().uppercase()
+        return cc.ifBlank { null }
+    }
+
+    /** بدنهٔ پاسخ یک GET از داخل تونل سوکس → String یا null. */
+    private fun getThroughSocks(port: Int, urlStr: String, timeoutMs: Int): String? = runCatching {
+        val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", port))
+        val conn = URL(urlStr).openConnection(proxy) as HttpURLConnection
+        conn.connectTimeout = timeoutMs
+        conn.readTimeout = timeoutMs
+        conn.instanceFollowRedirects = true
+        conn.useCaches = false
+        conn.setRequestProperty("User-Agent", "Mianboor-ExitCheck")
+        try {
+            if (conn.responseCode !in 200..299) return@runCatching null
+            conn.inputStream.bufferedReader().use { it.readText().take(4000) }
+        } finally {
+            runCatching { conn.errorStream?.close() }
+            conn.disconnect()
+        }
+    }.getOrNull()
+
     private fun waitSocksUp(port: Int, timeoutMs: Long): Boolean {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

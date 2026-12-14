@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.sp
 import com.mianboor.vpn.AppPrefs
 import com.mianboor.vpn.MianboorApi
 import com.mianboor.vpn.R
+import com.mianboor.vpn.Snapshot
 import com.mianboor.vpn.TgProxy
 import com.mianboor.vpn.TgProxyManager
 import kotlinx.coroutines.Dispatchers
@@ -61,7 +62,15 @@ fun TgProxySheet(
     // دریافت لیست از سرور (fallback داخلی دارد) + پینگ TCP همه، مرتب بر اساس تأخیر
     LaunchedEffect(Unit) {
         val fetched = withContext(Dispatchers.IO) {
-            val raw = MianboorApi.getTgProxies(AppPrefs.serverUrl(context), AppPrefs.clientToken(context))
+            // v2.28 — وقتی سرور (ایران بدون VPN) جواب نمی‌دهد، اسنپ‌شات عمومی
+            // (سرور ← آینه‌های jsDelivr ← کش ← باندل) لیست واقعی را می‌آورد؛
+            // «هیچ پروکسی موجود نیست» فقط وقتی درست است که واقعاً پروکسی‌ای نیست
+            val raw = MianboorApi.getTgProxies(
+                AppPrefs.serverUrl(context), AppPrefs.clientToken(context),
+            ).ifEmpty {
+                Snapshot.ensureFresh(context, AppPrefs.serverUrl(context))
+                Snapshot.tgProxies(context)
+            }
             TgProxyManager.measureAll(raw)
         }
         proxies = fetched

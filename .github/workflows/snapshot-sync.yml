@@ -1,0 +1,51 @@
+name: Client snapshot sync
+
+# ستون فقرات «ایران بدون VPN» (v2.28):
+# هر ۳ ساعت دادهٔ عمومی کلاینت (کانفیگ‌های رایگانِ فعال، اعلان‌های عمومی،
+# پروکسی‌های تلگرام، اعلام نسخهٔ جدید) از /api/client/snapshot سرور گرفته
+# می‌شود و در public/snapshot.json کامیت می‌گردد تا آینه‌های jsDelivr
+# (cdn/fastly/gcore/testingcf) همان فایل را بدون VPN روی اینترنت ایران
+# دردسترس نگه دارند. اپ اندروید همین فایل را کانال پشتیبان sync/اعلان/
+# آپدیت/پروکسی تلگرام می‌خواند. فقط وقتی محتوا عوض شده کامیت می‌شود؛
+# چون مسیر android/** را لمس نمی‌کند، بیلد APK را هم فعال نمی‌کند.
+
+on:
+  schedule:
+    - cron: '0 */3 * * *'   # هر ۳ ساعت
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: client-snapshot-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch snapshot from our server
+        run: |
+          set -e
+          curl -sS -m 30 -f "https://mianboor.vercel.app/api/client/snapshot" -o /tmp/snapshot.json
+          jq -e '.ok == true' /tmp/snapshot.json > /dev/null
+          jq '.' /tmp/snapshot.json > public/snapshot.json
+          echo "snapshot bytes: $(wc -c < public/snapshot.json)"
+          echo "configs: $(jq '.configs | length' public/snapshot.json)  notices: $(jq '.notices | length' public/snapshot.json)  tgProxies: $(jq '.tgProxies | length' public/snapshot.json)"
+
+      - name: Commit refreshed snapshot
+        run: |
+          git config user.name "mianboor-snapshot-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add public/snapshot.json
+          if git diff --cached --quiet; then
+            echo "Snapshot unchanged — nothing to commit."
+          else
+            git commit -m "snapshot: periodic refresh (free configs + notices + tg proxies + update info)"
+            git push
+          fi

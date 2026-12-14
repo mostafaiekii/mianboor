@@ -352,6 +352,15 @@ object AppPrefs {
         ed(c).putString("server_cache", a.toString()).apply()
     }
 
+    // ── v2.28 — اسنپ‌شات عمومی کلاینت (پشتیبان ایران‌بدون-VPN) ──
+    // آخرین JSON سالم از /api/client/snapshot (سرور یا آینه‌های jsDelivr).
+    // فقط دادهٔ عمومی: کانفیگ‌های رایگان، اعلان‌ها، پروکسی تلگرام، اعلام نسخه.
+
+    fun snapshotJson(c: Context): String = p(c).getString("snapshot_json", "") ?: ""
+    fun setSnapshotJson(c: Context, v: String) { ed(c).putString("snapshot_json", v).apply() }
+    fun snapshotAt(c: Context): Long = p(c).getLong("snapshot_at", 0L)
+    fun setSnapshotAt(c: Context, v: Long) { ed(c).putLong("snapshot_at", v).apply() }
+
     // ── selection ─────────────────────────────────────────────────────
 
     fun selectedKey(c: Context): String? = p(c).getString("selected_key", null)

@@ -330,6 +330,20 @@ private fun MbAppInner(
     var popupNotice by remember { mutableStateOf<Notice?>(null) }
     var otaDownloadId by remember { mutableLongStateOf(-1L) }
 
+    // v2.28 — خودترمیمِ وضعیتِ به‌جامانده از نسخه‌های قدیمی: پروکسی تلگرامِ قبلی
+    // وضعیت تونل‌گذاری کاربر را سراسری به include-تلگرام می‌ نوشت؛ اگر بعدش کاربر
+    // از مسیر رایگان/سریع وصل می‌شد، مرورگر بیرون از تونل می‌ماند و آی‌پی ایران
+    // دیده می‌شد. الان وضعیت واقعی کاربر در شروع اپ برمی‌گردد و کلیدهای موقت پاک
+    // می‌شوند (نسخه‌های جدید دیگر اصلاً آن کلیدها را می‌نویسند).
+    run {
+        val legacyPrev = AppPrefs.prevSplitMode(context)
+        if (legacyPrev.isNotBlank()) {
+            AppPrefs.setSplitMode(context, legacyPrev)
+            AppPrefs.setSplitApps(context, AppPrefs.prevSplitApps(context))
+            AppPrefs.clearPrevSplit(context)
+        }
+    }
+
     var splitMode by remember { mutableStateOf(AppPrefs.splitMode(context)) }
     var splitApps by remember { mutableStateOf(AppPrefs.splitApps(context)) }
     var killSwitch by remember { mutableStateOf(AppPrefs.killSwitch(context)) }
@@ -487,6 +501,8 @@ private fun MbAppInner(
 
     var plansReason by remember { mutableStateOf<String?>(null) }
     var showSetup by remember { mutableStateOf(false) }
+    // v2.28 — هشدار صادقانهٔ «حالت پروکسی»: تونل ندارد و مرورگر با آی‌پی ایران می‌ماند
+    var proxyModeWarn by remember { mutableStateOf(false) }
     var toastMsg by remember { mutableStateOf<String?>(null) }
     var toastKey by remember { mutableLongStateOf(0L) }
 
@@ -592,8 +608,20 @@ private fun MbAppInner(
         val dev = deviceId
         if (!url.startsWith("http") || token.isBlank() || dev.isBlank()) return
         scope.launch(Dispatchers.IO) {
+            // v2.28 — وقتی سرور جواب نمی‌دهد (ایران بدون VPN)، اسنپ‌شات عمومی
+            // اعلان‌ها را می‌آورد تا صندوق/پاپ‌آپ/نوتیف زنده می‌مانند. خوانده‌شدن‌های
+            // محلی حفظ می‌شوند تا شمارندهٔ نخوانده‌ها غلط از آب درنیاید.
+            val snapFallback = runCatching {
+                val s = Snapshot.notices(context)
+                if (s.isEmpty()) null
+                else {
+                    val readIds = AppPrefs.noticesCache(context).filter { it.read }.map { it.id }.toSet()
+                    s.map { if (it.id in readIds) it.copy(read = true) else it }
+                }
+            }.getOrNull()
             val fresh = MianboorApi.noticesOrNull(url, token, dev, if (premium) "premium" else "free")
-                ?: return@launch // شبکه/سرور جواب نداد — کش محلی دست‌نخورده می‌ماند
+                ?: snapFallback
+                ?: return@launch // شبکه/سرور جواب نداد و پشتیبانی هم نبود — کش محلی دست‌نخورده می‌ماند
             val beforeUnread = AppPrefs.noticesCache(context).count { !it.read }
             val unread = fresh.count { !it.read }
             AppPrefs.setNoticesCache(context, fresh)
@@ -619,7 +647,7 @@ private fun MbAppInner(
     fun checkForUpdate() {
         verState = VerState.Checking
         scope.launch(Dispatchers.IO) {
-            val rel = Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context))
+            val rel = Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context), context)
             if (rel != null) Updater.latestVersionHint = rel.version
             withContext(Dispatchers.Main) {
                 verState = when {
@@ -889,6 +917,24 @@ private fun MbAppInner(
                     syncOk = false
                     lastSyncAt = System.currentTimeMillis()
                     onDone(false)
+                }
+                // v2.28 — پشتیبان «ایران بدون VPN»: سنکِ مستقیم/پل نشد، اما اسنپ‌شات
+                // (سرور خودمان ← آینه‌های jsDelivr ← کش ← باندل APK) کانفیگ‌های
+                // رایگان را می‌آورد تا لیست کاربر هرگز خالی نماند. هیچ عدد یا
+                // وضعیت ساختگی‌ای نیست؛ فقط دادهٔ عمومی واقعی. پرمیوم/پلن از این
+                // مسیر دست نمی‌خورد — همان وضعیت محلی باقی می‌ماند.
+                runCatching {
+                    Snapshot.ensureFresh(context, AppPrefs.serverUrl(context))
+                    val snap = Snapshot.freeConfigs(context)
+                    if (snap.isNotEmpty()) {
+                        AppPrefs.setServerCache(
+                            context,
+                            snap.map {
+                                AppPrefs.CachedConfig(it.id, it.name, it.country, it.link, it.premium, it.active)
+                            },
+                        )
+                        withContext(Dispatchers.Main) { rebuildConfigs() }
+                    }
                 }
             }
             withContext(Dispatchers.Main) { syncing = false }
@@ -1697,7 +1743,7 @@ private fun MbAppInner(
                 lastUpdAttempt = now
                 val rel = withContext(Dispatchers.IO) {
                     runCatching {
-                        Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context))
+                        Updater.checkLatest(AppPrefs.serverUrl(context), AppPrefs.latestUpdateUrl(context), context)
                     }.getOrNull()
                 }
                 if (rel != null) {
@@ -2071,7 +2117,7 @@ private fun MbAppInner(
         runFreeFastConnect()
     }
 
-    fun powerTap() {
+    fun powerTap(allowProxy: Boolean = false) {
         when (phase) {
             Phase.CONNECTED -> {
                 VpnState.phase.value = Phase.DISCONNECTING
@@ -2095,6 +2141,14 @@ private fun MbAppInner(
         if (!premium && trialLocked) {
             plansReason = "trial-over"
             toast(t.trialOverUpsell)
+            return
+        }
+        // v2.28 — صداقت: حالت پروکسی (تنظیمات) TUN ندارد؛ اگر دکمهٔ اصلی اتصال با
+        // آن وصل شود، کاربر «متصل» می‌بیند ولی مرورگرش با آی‌پی ایران می‌ماند —
+        // دقیقاً گزارشِ «وصل شدم ولی IP ایران است». الان صادقانه می‌پرسیم:
+        // اتصال واقعی VPN، یا ادامه با آگاهی در حالت پروکسی.
+        if (!allowProxy && AppPrefs.proxyMode(context)) {
+            proxyModeWarn = true
             return
         }
         // v2.27 — VIP خاموش؟ دکمهٔ کانکت خانه = سریع‌ترین نود زندهٔ بخش اینترنت
@@ -2485,20 +2539,14 @@ private fun MbAppInner(
      *    لینک tg://proxy هرگز اجرا نمی‌شود؛ هیچ پروکسی‌ای به تلگرام کاربر اضافه نمی‌شود
      *    (با پایان اشتراک و حذف از پنل، دسترسی کامل قطع می‌شود).
      *  - socks: تونل VPN با آپ‌استریم socks همان پروکسی.
-     *  هر دو از ساز‌و‌کار allowlist «فقط-تلگرام» استفاده می‌کنند: splitMode="include"
-     *  + پکیج‌های تلگرام → بقیه اپ‌ها از تونل خارج‌اند و اینترنت عادی می‌روند.
+     *  v2.28 — ریشه‌کنی باگ «وصل ولی آی‌پی ایران»: هر دو نوع، allowlist
+     *  «فقط-تلگرام» را خود سرویس VPN اعمال می‌کند (وقتی tg socks/mtproto در
+     *  intent هست، TG_APP_PACKAGES وارد TUN می‌شود). دیگر وضعیت سراسری
+     *  تونل‌گذاری کاربر دست‌کاری نمی‌شود؛ پس نشست بعدیِ عادی/رایگان/سریع
+     *  هرگز allowlist تلگرام را به‌ارث نمی‌برد و مرورگر بیرون از تونل نمی‌ماند.
      */
     fun connectTgProxy(p: com.mianboor.vpn.TgProxy) {
         tgOpen = false
-        val tgPkgs = listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.telegram.plus")
-        // وضعیت فعلی تونل‌گذاری کاربر نگه داشته می‌شود (فقط بار اول جلسهٔ فقط-تلگرام)
-        if (AppPrefs.prevSplitMode(context).isBlank()) {
-            AppPrefs.setPrevSplit(context, splitMode, splitApps)
-        }
-        AppPrefs.setSplitMode(context, "include")
-        AppPrefs.setSplitApps(context, tgPkgs)
-        splitMode = "include"      // UI تونل‌گذاری انتخابی هم همگام بماند
-        splitApps = tgPkgs
         requestNotificationsIfNeeded()
         val prepare = VpnService.prepare(context)
         if (prepare != null) {
@@ -3220,6 +3268,63 @@ private fun MbAppInner(
                                 scope.launch(Dispatchers.IO) {
                                     MianboorApi.markNoticeRead(AppPrefs.serverUrl(context), AppPrefs.clientToken(context), deviceId, pn.id)
                                 }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                },
+            )
+        }
+
+        // ── v2.28 — دیالوگ صداقتِ «حالت پروکسی»: تونل ندارد ──
+        if (proxyModeWarn) {
+            val faLang = lang == Lang.FA
+            AlertDialog(
+                onDismissRequest = { proxyModeWarn = false },
+                containerColor = mb.panel,
+                title = {
+                    Text(
+                        if (faLang) "حالت پروکسی تونل ندارد"
+                        else "Proxy mode has no tunnel",
+                        color = mb.ink, fontWeight = FontWeight.Bold, fontSize = 17.sp,
+                    )
+                },
+                text = {
+                    Text(
+                        if (faLang)
+                            "در حالت پروکسی هیچ تونلی روی ترافیک گوشی برپا نمی‌شود — مرورگر و اپ‌ها با آی‌پی ایران می‌مانند. برای عوض‌شدن آی‌پی، اتصال واقعی VPN را انتخاب کن."
+                        else
+                            "In proxy mode no tunnel is set up for device traffic — your browser and apps keep the Iranian IP. Choose a real VPN connection to change your IP.",
+                        color = mb.dim, fontSize = 14.sp, lineHeight = 20.sp,
+                    )
+                },
+                dismissButton = {
+                    Text(
+                        if (faLang) "ادامهٔ حالت پروکسی" else "Continue in proxy mode",
+                        color = mb.dim,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                proxyModeWarn = false
+                                // ادامهٔ آگاهانهٔ حالت پروکسی — تنظیم دست‌نخورده می‌ماند؛
+                                // فقط این اتصال بدون تونل برپا می‌شود
+                                powerTap(allowProxy = true)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                },
+                confirmButton = {
+                    Text(
+                        if (faLang) "اتصال واقعی VPN" else "Real VPN connection",
+                        color = mb.gold,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                proxyModeWarn = false
+                                AppPrefs.setProxyMode(context, false)
+                                proxyMode = false
+                                powerTap()
                             }
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )

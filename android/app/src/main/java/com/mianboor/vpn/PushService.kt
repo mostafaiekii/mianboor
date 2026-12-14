@@ -207,6 +207,23 @@ object SyncCore {
         }.getOrElse {
             AppPrefs.setSyncStatus(c, false)
             AppPrefs.setSyncError(c, (it.message ?: it.javaClass.simpleName).take(160))
+            // v2.28 — پشتیبان «ایران بدون VPN»: اگر سنکِ مستقیم/پل به دامنهٔ سرور
+            // نرسید، اسنپ‌شات عمومی (سرور ← آینه‌های jsDelivr ← کش ← باندل APK)
+            // کانفیگ‌های رایگان را در کش سرور می‌گذارد تا لیست کاربر خالی نماند.
+            // پرمیوم/پلن هرگز از این مسیر عوض نمی‌شود — فقط دادهٔ عمومی است.
+            runCatching {
+                if (Snapshot.refresh(c, base)) {
+                    val free = Snapshot.freeConfigs(c)
+                    if (free.isNotEmpty()) {
+                        AppPrefs.setServerCache(
+                            c,
+                            free.map {
+                                AppPrefs.CachedConfig(it.id, it.name, it.country, it.link, it.premium, it.active)
+                            },
+                        )
+                    }
+                }
+            }
             false
         }
     }
@@ -245,9 +262,13 @@ class NoticePollWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 if (!nm.areNotificationsEnabled()) return@runCatching
 
                 // ۱) اعلان‌های push — هر اعلان فقط یک‌بار نوتیف می‌گیرد
-                val notices = MianboorApi.notices(
+                // v2.28 — وقتی سرور در دسترس نیست، اسنپ‌شات عمومی اعلان‌ها را
+                // می‌آورد تا نوتیف سیستم حتی بدون VPN روی اینترنت ایران می‌آید
+                val live = MianboorApi.notices(
                     base, AppPrefs.clientToken(c), AppPrefs.deviceId(c), AppPrefs.plan(c),
                 )
+                val notices = if (live.isNotEmpty()) live
+                else runCatching { Snapshot.notices(c) }.getOrDefault(emptyList())
                 val seen = AppPrefs.pushedNotices(c)
                 notices
                     .filter { it.channels.contains("push") && !seen.contains(it.id) }
@@ -265,7 +286,7 @@ class NoticePollWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 }
 
                 // ۲) نسخهٔ جدید — همان منطق handleNewerRelease اپ، مینیمال و بدون UI
-                val rel = Updater.checkLatest(base, AppPrefs.latestUpdateUrl(c)) ?: return@runCatching
+                val rel = Updater.checkLatest(base, AppPrefs.latestUpdateUrl(c), c) ?: return@runCatching
                 if (!Updater.isNewer(rel.version, BuildConfig.VERSION_NAME)) return@runCatching
                 if (AppPrefs.notifiedLatestName(c) != rel.version) {
                     AppPrefs.setNotifiedLatestName(c, rel.version)

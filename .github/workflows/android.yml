@@ -56,6 +56,22 @@ jobs:
           cp /tmp/xraybin/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           file android/app/src/main/jniLibs/arm64-v8a/libxray.so
 
+      # v2.28 — اسنپ‌شات عمومی داخل APK باندل می‌شود: آخرین پناهِ «ایران بدون VPN»
+      # (وقتی دامنهٔ سرور فیلتر است و آینه‌های jsDelivr هم جواب نمی‌دهند، اپ از
+      # همین کپی داخل خودش کانفیگ‌های رایگان/اعلان‌ها/اعلام نسخه را نشان می‌دهد)
+      - name: Refresh bundled client snapshot
+        run: |
+          if curl -sS -m 25 -f "https://mianboor.vercel.app/api/client/snapshot" -o /tmp/snapshot.json; then
+            if jq -e '.ok == true' /tmp/snapshot.json > /dev/null 2>&1; then
+              jq '.' /tmp/snapshot.json > android/app/src/main/assets/client_snapshot.json
+              echo "Bundled snapshot refreshed: $(wc -c < /tmp/snapshot.json) bytes, configs=$(jq '.configs | length' /tmp/snapshot.json)"
+            else
+              echo "Snapshot JSON invalid — keeping the committed seed"
+            fi
+          else
+            echo "Snapshot fetch failed — keeping the committed seed"
+          fi
+
       - name: Restore release keystore
         env:
           MB_KEYSTORE_BASE64: ${{ secrets.MB_KEYSTORE_BASE64 }}

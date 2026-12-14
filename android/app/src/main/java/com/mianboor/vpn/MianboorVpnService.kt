@@ -497,6 +497,36 @@ class MianboorVpnService : VpnService() {
             }
         }
 
+        // v2.28 — تأیید خروجی واقعی تونل: «وصل» یعنی ترافیک از خروج خارجی رد
+        // می‌شود، نه اینکه فقط مسیر local-socks بالای بیاید و همه‌چیز مستقیم از
+        // ایران رد شود (دقیقاً گزارشِ «متصل شدم ولی آی‌پی ایران نشان می‌دهد»).
+        // فقط نشست‌های کامل (بدون پروکسی تلگرام، بدون حالت پروکسی) — چون در آن
+        // حالت‌ها خروجِ ایران «عمداً» درست است. خودِ پروب اگر شکست بخورد (شبکهٔ
+        // کند) هیچ تصمیمی نمی‌گیریم؛ فقط جواب قطعیِ IR قضاوت می‌کند و یک بار
+        // خودترمیم با کانفیگ حداقلی تلاش می‌شود.
+        if (mp == null && socks == null && !proxyOnly) {
+            val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 9000) }.getOrNull()
+            if (exit == "IR") {
+                if (engineMode) {
+                    // موتور مستقل خودش ترافیک را رد کرده ولی خروج ایران است —
+                    // خودترمیمی اینجا معنا ندارد؛ پیام صادقانه و تمام
+                    throw ConnectFail(
+                        "تونل بالا آمد اما خروجی خارجی نداد",
+                        "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
+                    )
+                }
+                val healed =
+                    bootCore(minimal = true) &&
+                        RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null &&
+                        runCatching { RealPing.exitCodeThroughSocks(socksPort, 9000) }
+                            .getOrNull()?.let { it != "IR" } == true
+                if (!healed) throw ConnectFail(
+                    "تونل بالا آمد اما خروجی خارجی نداد",
+                    "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
+                )
+            }
+        }
+
         // v2.7: حالت پروکسی — بدون TUN؛ اتصال یعنی سوکس لوکال بالاست
         if (proxyOnly) {
             if (!link.isNullOrBlank()) AppPrefs.setLastServer(this, link, name, country)

@@ -51,17 +51,24 @@ object Updater {
         return false
     }
 
-    private fun cleanVer(v: String): String = v.trim().removePrefix("v").removePrefix("V")
+    /** نسخه‌های "v2.8.0"/"2.8" را تمیز می‌کند — Snapshot هم استفاده می‌کند. */
+    internal fun cleanVer(v: String): String = v.trim().removePrefix("v").removePrefix("V")
 
     // ── بررسی نسخهٔ جدید ─────────────────────────────────────────────
 
     /**
      * آخرین نسخه — اولویت:
-     *   1. سرور خودمان  /api/client/update/check  (در ایران هم بدون VPN کار می‌کند)
-     *   2. GitHub API مستقیم (وقتی VPN روشن است / سرور جواب نداد)
-     *   3. لینک اعلامی سرور (فیلد latest_url پنل) اگر APK مستقیم داد
+     *   1. سرور خودمان  /api/client/update/check  (مسیر مستقیم یا پل fragment)
+     *   2. فال‌بک اعلامی پنل (APK مستقیم)
+     *   3. v2.28 — اسنپ‌شات عمومی (سرور ← آینه‌های jsDelivr ← کش ← باندل APK):
+     *      حتی وقتی هیچ مسیری به دامنهٔ سرور باز نیست، اعلام نسخهٔ جدید می‌آید
+     *   4. GitHub API مستقیم (وقتی شبکه اجازه می‌دهد)
      */
-    fun checkLatest(serverUrl: String = "", fallbackUrl: String = ""): Release? {
+    fun checkLatest(
+        serverUrl: String = "",
+        fallbackUrl: String = "",
+        context: Context? = null,
+    ): Release? {
         // ۱) سرور خودمان — نقطهٔ اصلی برای کاربر ایرانی
         val base = serverUrl.trim().trimEnd('/')
         if (base.startsWith("http")) {
@@ -76,7 +83,17 @@ object Updater {
             }
         }
 
-        // ۳) GitHub API مستقیم — وقتی شبکه اجازه می‌دهد (از لایهٔ مسیر زنده: پل fragment گاهی همین مسیر را هم باز می‌کند)
+        // ۳) v2.28 — اسنپ‌شات عمومی: مسیر مستقیم/پل به دامنهٔ سرور باز نشده،
+        //    اما آینه‌های jsDelivr روی اپراتورهای ایران معمولاً بازند — همان
+        //    اعلام نسخه (و لینک دانلودِ سرور خودمان) از اینجا می‌آید
+        if (context != null && base.startsWith("http")) {
+            runCatching {
+                Snapshot.ensureFresh(context, base)
+                Snapshot.update(context, base)
+            }.getOrNull()?.let { return it }
+        }
+
+        // ۴) GitHub API مستقیم — وقتی شبکه اجازه می‌دهد (از لایهٔ مسیر زنده: پل fragment گاهی همین مسیر را هم باز می‌کند)
         return runCatching {
             val conn = ServerLink.open(API, 8000, 12000)
             conn.setRequestProperty("Accept", "application/vnd.github+json")
