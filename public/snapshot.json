@@ -1,10 +1,936 @@
 {
   "ok": true,
-  "generatedAt": 0,
+  "generatedAt": 1797242854896,
   "serverBuild": "2.5.0",
-  "rev": "",
-  "configs": [],
-  "notices": [],
-  "tgProxies": [],
-  "update": null
+  "rev": "4e7d2a209a52",
+  "configs": [
+    {
+      "id": "cmw6sqxkp000xjk0786xg2pr3",
+      "name": "Vip 33",
+      "country": "gift",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@181.214.99.162:35000?security=tls&obfs=salamander&obfs-password=@JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#@KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000wjk07i108nefm",
+      "name": "Vip 32",
+      "country": "gift",
+      "link": "hysteria2://a35c508f-4d5d-4531-842e-6e9d43c762c0@13.143.189.149:4444?security=tls&insecure=0&sni=pl2.nexfile.net#برای اتصال دائمی جوین شو🍥 TelegramID ⌲Express_freevpn 🪩",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000vjk07rak0bkiv",
+      "name": "Vip 31",
+      "country": "gift",
+      "link": "hysteria2://a35c508f-4d5d-4531-842e-6e9d43c762c0@13.143.188.143:4444?security=tls&insecure=0&sni=bl1.nexfile.net#برای اتصال دائمی جوین شو🍥 TelegramID ⌲Express_freevpn 🪩",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0022jk07vl250uiz",
+      "name": "Vip 74",
+      "country": "gift",
+      "link": "ss://33751cb1-43ea-458c-8dc5-0b8993746bce@199.232.249.131:443?pcs=cd6e838b9bfe31cab8b3d5c858b0d6223fe84ece236c1fdb281be93c302e1e6e&security=tls&encryption=none&insecure=0&host=copy_az_channel_NUFiLTER_17i.global.ssl.fastly.net.&type=ws&allowInsecure=0&sni=cdn.akamai.steamstatic.com#🇺🇸US-🚀@VPNine1",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0021jk07xioh8fg6",
+      "name": "Vip 73",
+      "country": "gift",
+      "link": "ss://33751cb1-43ea-458c-8dc5-0b8993746bce@199.232.249.131:443?pcs=cd6e838b9bfe31cab8b3d5c858b0d6223fe84ece236c1fdb281be93c302e1e6e&security=tls&encryption=none&insecure=0&host=copy_az_channel_NUFiLTER_17i.global.ssl.fastly.net.&type=ws&allowInsecure=0&sni=cdn.akamai.steamstatic.com#🇺🇸209392 | ⚡️Telegram = t.me/LonUp_M",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0015jk07fq7yimx1",
+      "name": "Vip 41",
+      "country": "gift",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#@confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0014jk07irhz48po",
+      "name": "Vip 40",
+      "country": "gift",
+      "link": "hysteria2://h05ff7mbgbj6dhwy@vip.trapxan.ir:2098?sni=vip.trapxan.ir&obfs=salamander&obfs-password=7922smqtd5qm70fu#🇩🇪209288 | ⚡️Telegram = t.me/LonUp_M",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0013jk07f6x3u8mf",
+      "name": "Vip 39",
+      "country": "gift",
+      "link": "hysteria2://h05ff7mbgbj6dhwy@vip.trapxan.ir:2098?sni=vip.trapxan.ir&obfs=salamander&obfs-password=7922smqtd5qm70fu#🇩🇪209239 | ⚡️Telegram = t.me/SOSkeyNET",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0012jk07k8ldldlg",
+      "name": "Vip 38",
+      "country": "gift",
+      "link": "hysteria2://h05ff7mbgbj6dhwy@vip.trapxan.ir:2098?sni=vip.trapxan.ir&obfs=salamander&obfs-password=7922smqtd5qm70fu#Channel : @Daily_Configs",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0011jk07k80oz9x4",
+      "name": "Vip 37",
+      "country": "gift",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@nas.aizhzo.com:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#@Selinc",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0010jk07otec6wrb",
+      "name": "Vip 36",
+      "country": "gift",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@152.32.254.68:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#Channel id: @ConfigV2RayNG 🇭🇰",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0020jk07viro44vh",
+      "name": "Vip 72",
+      "country": "gift",
+      "link": "ss://33751cb1-43ea-458c-8dc5-0b8993746bce@199.232.249.131:443?pcs=cd6e838b9bfe31cab8b3d5c858b0d6223fe84ece236c1fdb281be93c302e1e6e&security=tls&encryption=none&insecure=0&host=copy_az_channel_NUFiLTER_17i.global.ssl.fastly.net.&type=ws&allowInsecure=0&sni=cdn.akamai.steamstatic.com#🇺🇸209343 | ⚡️Telegram = t.me/SOSkeyNET",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp002yjk073r86zzn7",
+      "name": "Vip 106",
+      "country": "gift",
+      "link": "ss://MjAyMi1ibGFrZTMtYWVzLTI1Ni1nY206Y09pQyszSmhBWE13ZEdWNWV4bnJNU29ySlUwUmw1cWxMQ2JDQXVEbFdZND06MnRGcXlrR3FaMTAxWFcxMWY2aVJpRVJuUHljRkFqallxMHkyelVZaEtobz0",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0007jk071873a023",
+      "name": "Vip 7",
+      "country": "gift",
+      "link": "ss://YWVzLTI1Ni1nY206WlJwZ2FCZUd4dEVOSVhndmhwa1pCS3o5R25XUlMyZFljeDlPK2EyaXdOND0%3D@185.215.132.18:19999#%D8%B3%D8%B1%D9%88%D8%B1%20%D8%B1%D8%A7%DB%8C%DA%AF%D8%A7%D9%86%20%D9%88%20%D9%BE%D8%B1%D8%B3%D8%B1%D8%B9%D8%AA%3A%20v2rayvpno%40",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0008jk072xabvj8p",
+      "name": "Vip 8",
+      "country": "gift",
+      "link": "ss://YWVzLTI1Ni1nY206WlJwZ2FCZUd4dEVOSVhndmhwa1pCS3o5R25XUlMyZFljeDlPK2EyaXdOND0%3D@185.176.206.9:19999#%D8%B3%D8%B1%D9%88%D8%B1%20%D8%B1%D8%A7%DB%8C%DA%AF%D8%A7%D9%86%20%D9%88%20%D9%BE%D8%B1%D8%B3%D8%B1%D8%B9%D8%AA%3Av2rayvpno%40",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000djk07befh3e3o",
+      "name": "Vip 13",
+      "country": "gift",
+      "link": "hysteria2://02df03e3-3029-4c95-bffe-8f211b480672@edge.hankli1214.xyz:443?security=tls&obfs=salamander&obfs-password=MeJA9qgoYMH4UMunHowisrbd&insecure=0&sni=hank.hankli1214.xyz#@V2rayNPVTConfig",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000ejk07efn1jdog",
+      "name": "Vip 14",
+      "country": "gift",
+      "link": "hysteria2://02df03e3-3029-4c95-bffe-8f211b480672@edge.hankli1214.xyz:443?security=tls&obfs=salamander&obfs-password=MeJA9qgoYMH4UMunHowisrbd&insecure=0&sni=hank.hankli1214.xyz#@filembad",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000fjk0756tzmdfe",
+      "name": "Vip 15",
+      "country": "gift",
+      "link": "hysteria2://02df03e3-3029-4c95-bffe-8f211b480672@edge.hankli1214.xyz:443?security=tls&obfs=salamander&obfs-password=MeJA9qgoYMH4UMunHowisrbd&insecure=0&sni=hank.hankli1214.xyz#🇯🇵@FreakConfig",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000gjk071u3ixxgz",
+      "name": "Vip 16",
+      "country": "gift",
+      "link": "hysteria2://5bcodmhjtyfyyrqh@91.142.73.159:36758?security=tls&obfs=salamander&obfs-password=dzcb7hv6i2kx2zze&insecure=1&sni=cdn77.dmtr.ru#@Begoo_VPN ²⁹⁰",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000hjk07il5k2fjm",
+      "name": "Vip 17",
+      "country": "gift",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#@confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000ijk0701x2k0b6",
+      "name": "Vip 18",
+      "country": "gift",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#Telegram:@v2rayng3",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000jjk07wumbr6u6",
+      "name": "Vip 19",
+      "country": "gift",
+      "link": "hysteria2://HowdyHysteria2023w0W@51.15.19.206:8443/?insecure=1&obfs=salamander&obfs-password=HysteriaHowdy&sni=t.me#🧫7@oneclickvpnkeys",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000kjk07slx8435p",
+      "name": "Vip 20",
+      "country": "gift",
+      "link": "hysteria2://HowdyHysteria2023w0W@hysteria.udpgw.com:8443/?insecure=1&obfs=salamander&obfs-password=HysteriaHowdy&sni=sni-here.com#🧫91@oneclickvpnkeys",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000ljk07hbn6bzg7",
+      "name": "Vip 21",
+      "country": "gift",
+      "link": "hysteria2://KevinZakarian@179.61.132.96:8443?security=tls&obfs=salamander&obfs-password=KevinZakarian&insecure=1&sni=179.61.132.96#🩵+@Azarakhsh_Proxy+🩷",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000mjk07mjx65ufl",
+      "name": "Vip 22",
+      "country": "gift",
+      "link": "hysteria2://Telegram-Vpnjey@179.61.138.145:54759?security=tls&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24&obfs=salamander&obfs-password=Telegram@vpnjey&fastopen=0#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000njk07qqxovtky",
+      "name": "Vip 23",
+      "country": "gift",
+      "link": "hysteria2://Telegram-vpnjey@179.61.138.145:36264?sni=de2.jey.cc.cd&insecure=1&obfs=salamander&obfs-password=Telegram@vpnjey#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000ojk07gwdyi3yn",
+      "name": "Vip 24",
+      "country": "gift",
+      "link": "hysteria2://Telegram:vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram@vpnjey&insecure=0&sni=de2.jey.cc.cd#@prrofile_purple | ViP ⚡",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000pjk07grn6oj4v",
+      "name": "Vip 25",
+      "country": "gift",
+      "link": "hysteria2://Telegram:vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram@vpnjey&insecure=0&sni=de2.jey.cc.cd#✅  @vistav2ray کانال ما ✅",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000qjk07lvwwnkc7",
+      "name": "Vip 26",
+      "country": "gift",
+      "link": "hysteria2://Telegram:vpnjey@179.61.138.145:36264?sni=de2.jey.cc.cd&insecure=1&obfs=salamander&obfs-password=Telegram@vpnjey#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000rjk07oa8t0hy4",
+      "name": "Vip 27",
+      "country": "gift",
+      "link": "hysteria2://Telegram@vpnjey@179.61.138.145:54759?security=tls&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24&obfs=salamander&obfs-password=Telegram@vpnjey&fastopen=0#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000sjk07wfvheryw",
+      "name": "Vip 28",
+      "country": "gift",
+      "link": "hysteria2://VPNJEY@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram@vpnjey&insecure=0&sni=de2.jey.cc.cd#@vasl_bashim",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000tjk07t58sbelj",
+      "name": "Vip 29",
+      "country": "gift",
+      "link": "hysteria2://VPNJEY@179.61.138.145:36264?sni=de2.jey.cc.cd&insecure=1&obfs=salamander&obfs-password=Telegram@vpnjey#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000ujk07d9y8adjt",
+      "name": "Vip 30",
+      "country": "gift",
+      "link": "hysteria2://Yet-Another-Public-Config-1@206.71.158.37:35000?security=tls&obfs=salamander&obfs-password=Yet-Another-Public-Config-1&insecure=1&sni=YAPC-1.afshin.ir&note=@FreeOnlineVPN#🇳🇱 - NL - @FreeOnlineVPN",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001gjk07fsgdinle",
+      "name": "Vip 52",
+      "country": "gift",
+      "link": "ss://00ee2eeb-cb0e-453c-b151-c8cf28089d31@116.203.7.223:34257?security=reality&encryption=none&pbk=5FkOfDtgsGr856IC5mE1c27qzl_HQ85onkcaIzd_qgk&host=play.google.com&headerType=none&fp=chrome&type=tcp&sni=play.google.com&sid=601e43eb94a28919#@pass_net🎃🕸️🎃",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001fjk07mtjd3ozw",
+      "name": "Vip 51",
+      "country": "gift",
+      "link": "hysteria2://xo43w4tc13ou2h3x@mein-1.octavia.dpdns.org:60000?security=tls&obfs=salamander&obfs-password=ckwudzzsfoltmbmi&insecure=0&sni=main-1.octavia.dpdns.org#channel : @Daily_Configs",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001ejk07wdcm5pl5",
+      "name": "Vip 50",
+      "country": "gift",
+      "link": "hysteria2://vz86jgszv4zszchv@giftcard.gateway-stream.com:52062?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram 🆔@cnetvpn 🇸🇪",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001djk07ok0fw193",
+      "name": "Vip 49",
+      "country": "gift",
+      "link": "hysteria2://vpnjey@179.61.138.145:36264?sni=de2.jey.cc.cd&insecure=1&obfs=salamander&obfs-password=Telegram@vpnjey#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001cjk07l3o8nop7",
+      "name": "Vip 48",
+      "country": "gift",
+      "link": "hysteria2://vpnJey@179.61.138.145:36264?sni=de2.jey.cc.cd&insecure=1&obfs=salamander&obfs-password=Telegram@vpnjey#Telegram@vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001bjk07czcpsddc",
+      "name": "Vip 47",
+      "country": "gift",
+      "link": "hysteria2://tnnls:b735eacd-3ca7-4019-b98c-3559918100e6@bwdf2fnt.xn--e1aatfr8bwa.online:30000?security=tls&obfs=salamander&obfs-password=b6d1f3888ab1d90dd11aac1dce427b81&insecure=0&sni=bwdf2fnt.xn--e1aatfr8bwa.online#@fastkanfig کانال تلگرام",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp001ajk070q3ljvcp",
+      "name": "Vip 46",
+      "country": "gift",
+      "link": "hysteria2://s6gt5e4mof43sfg8@giftcard.gateway-stream.com:52050?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram 🆔@cnetvpn 🇳🇱",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0019jk072qatilzb",
+      "name": "Vip 45",
+      "country": "gift",
+      "link": "hysteria2://rjj39jg8iphgd06h@pro2.riziro.ir:44100?alpn=h3&fm={\"udp\":[{\"settings\":{\"password\":\"2gg0tx9d2etug8n9\"},\"type\":\"salamander\"}]}&fp=chrome&obfs=salamander&obfs-password=2gg0tx9d2etug8n9&security=tls&sni=pro2.riziro.ir#🇱🇻hysteria",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0018jk073vsdeenk",
+      "name": "Vip 44",
+      "country": "gift",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#🇳🇱209315 | ⚡️Telegram = t.me/LonUp_M",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0017jk07p57sa9jv",
+      "name": "Vip 43",
+      "country": "gift",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#🇳🇱209266 | ⚡️Telegram = t.me/SOSkeyNET",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000zjk07h06rap37",
+      "name": "Vip 35",
+      "country": "gift",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=@JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#@KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp0016jk076c0jibde",
+      "name": "Vip 42",
+      "country": "gift",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#@vpnbaz",
+      "premium": false
+    },
+    {
+      "id": "cmw6sqxkp000yjk07tsyry5q2",
+      "name": "Vip 34",
+      "country": "gift",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=@JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=0&sni=api.kermanshahi.org#@KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz001akz08kun1ng5v",
+      "name": "Multi Location 47",
+      "country": "au",
+      "link": "hysteria2://tnnls%3Ab735eacd-3ca7-4019-b98c-3559918100e6@bwdf2fnt.xn--e1aatfr8bwa.online:30000?security=tls&obfs=salamander&obfs-password=b6d1f3888ab1d90dd11aac1dce427b81&insecure=0&sni=bwdf2fnt.xn--e1aatfr8bwa.online#%40fastkanfig%20%DA%A9%D8%A7%D9%86%D8%A7%D9%84%20%D8%AA%D9%84%DA%AF%D8%B1%D8%A7%D9%85",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000hkz08e2pjrzdz",
+      "name": "Multi Location 18",
+      "country": "au",
+      "link": "hysteria2://qQe1z5kU8kN6SlKnDt9Ru3Qp@54.213.89.22:443?security=tls&insecure=1&sni=vk.com#%F0%9F%87%BA%F0%9F%87%B8139909%20%7C%20%E2%9A%A1%EF%B8%8FTelegram%20%3D%20t.me%2FSOSkeyNET",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000ikz088t576p1n",
+      "name": "Multi Location 19",
+      "country": "au",
+      "link": "hysteria2://5bcodmhjtyfyyrqh@91.142.73.159:36758?security=tls&obfs=salamander&obfs-password=dzcb7hv6i2kx2zze&insecure=1&sni=cdn77.dmtr.ru#%40Begoo_VPN%20%C2%B2%E2%81%B9%E2%81%B0",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000jkz08h2io8dn9",
+      "name": "Multi Location 20",
+      "country": "au",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#%40confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000kkz085klkvxpn",
+      "name": "Multi Location 21",
+      "country": "au",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#Telegram%3A%40v2rayng3",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000lkz089gazppa0",
+      "name": "Multi Location 22",
+      "country": "au",
+      "link": "hysteria2://8f0gvz5eul6omhq4@giftcard.gateway-stream.com:52087?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40Cnetvpn%20%F0%9F%87%BA%F0%9F%87%B2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000mkz08d7g0pqtf",
+      "name": "Multi Location 23",
+      "country": "au",
+      "link": "hysteria2://KevinZakarian@179.61.132.96:8443?security=tls&obfs=salamander&obfs-password=KevinZakarian&insecure=1&sni=179.61.132.96#%F0%9F%A9%B5%2B%40Azarakhsh_Proxy%2B%F0%9F%A9%B7",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000nkz08z4i4dhm3",
+      "name": "Multi Location 24",
+      "country": "au",
+      "link": "hysteria2://NL2026hy@147.45.149.88:8443?security=tls&obfs=salamander&obfs-password=SalamanderNL2026&insecure=0&sni=nl.nobelchat.ru#%40vpnbaz%F0%9F%8D%82",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000okz08ys8rxkcz",
+      "name": "Multi Location 25",
+      "country": "au",
+      "link": "hysteria2://NL2026hy@147.45.149.88:8443?security=tls&obfs=salamander&obfs-password=SalamanderNL2026&insecure=0&sni=nl.nobelchat.ru#Channel%20%3A%20%40Daily_Configs",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000pkz08v36rybrk",
+      "name": "Multi Location 26",
+      "country": "au",
+      "link": "hysteria2://Telegram-Vpnjey@179.61.138.145:54759?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000qkz08ecdwpgdl",
+      "name": "Multi Location 27",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000rkz08nw9jnba6",
+      "name": "Multi Location 28",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@31.76.27.23:37009?security=tls&obfs=salamander&alpn=h3&obfs-password=Telegram%40vpnjey&insecure=1&sni=de.vpnjey.store#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000skz08ozbqezo1",
+      "name": "Multi Location 29",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@77.110.96.201:36264?security=tls&obfs=salamander&alpn=h3&obfs-password=Telegram%40vpnjey&insecure=1&sni=se.vpnjey2.dpdns.org#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000tkz08720u9g38",
+      "name": "Multi Location 30",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=0&sni=de2.jey.cc.cd#%40prrofile_purple%20%7C%20ViP%20%E2%9A%A1",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000ukz08mrvrf028",
+      "name": "Multi Location 31",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=0&sni=de2.jey.cc.cd#%E2%9C%85%20%20%40vistav2ray%20%DA%A9%D8%A7%D9%86%D8%A7%D9%84%20%D9%85%D8%A7%20%E2%9C%85",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000vkz08280ch2vz",
+      "name": "Multi Location 32",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000wkz08xrmym6t7",
+      "name": "Multi Location 33",
+      "country": "au",
+      "link": "hysteria2://@:-1?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000xkz082y6cfykg",
+      "name": "Multi Location 34",
+      "country": "au",
+      "link": "hysteria2://VPNJEY@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000ykz08868i5udl",
+      "name": "Multi Location 35",
+      "country": "au",
+      "link": "hysteria2://Yet-Another-Public-Config-1@206.71.158.37:35000?security=tls&obfs=salamander&obfs-password=Yet-Another-Public-Config-1&insecure=1&sni=YAPC-1.afshin.ir#%F0%9F%87%B3%F0%9F%87%B1%20-%20NL%20-%20%40FreeOnlineVPN",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000zkz08y8gxep0x",
+      "name": "Multi Location 36",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@181.214.99.162:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0010kz0829869wgv",
+      "name": "Multi Location 37",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=0&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0011kz08bk5ayogf",
+      "name": "Multi Location 38",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0012kz08hwhf2s59",
+      "name": "Multi Location 39",
+      "country": "au",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@nas.aizhzo.com:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#%40Selinc",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0013kz08qdhlhin0",
+      "name": "Multi Location 40",
+      "country": "au",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@nas.aizhzo.com:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#%40vmess_ir",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0014kz08sgvbuvn1",
+      "name": "Multi Location 41",
+      "country": "au",
+      "link": "hysteria2://f04i31zq8sy80v9b@r5ycmuko.zibayeman.com:54280?security=tls&obfs=salamander&obfs-password=hfwq51con9efdxx6&insecure=0&sni=r5ycmuko.zibayeman.com#%40Capoit",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0015kz083q2otfhw",
+      "name": "Multi Location 42",
+      "country": "au",
+      "link": "hysteria2://f04i31zq8sy80v9b@r5ycmuko.zibayeman.com:54280?security=tls&obfs=salamander&obfs-password=hfwq51con9efdxx6&insecure=0&sni=r5ycmuko.zibayeman.com#%E2%99%BE%EF%B8%8F%F0%9D%97%9D%F0%9D%97%BC%F0%9D%97%B6%F0%9D%97%BB%E2%9E%A0%F0%9F%86%94%EF%B8%8F%40ATLAS_V2VPN%F0%9F%86%93%EF%B8%8F%F0%9F%93%B6%E2%80%8E%F0%9F%9B%B0%EF%B8%8F631%F0%9F%8C%90%F0%9F%86%95",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0016kz08nweqhvxu",
+      "name": "Multi Location 43",
+      "country": "au",
+      "link": "hysteria2://fmaznn1lrzys7ddy@giftcard.gateway-stream.com:52076?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40Cnetvpn%20%F0%9F%87%BA%F0%9F%87%B2",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0017kz08vjxounvb",
+      "name": "Multi Location 44",
+      "country": "au",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#%40confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0018kz085lsr2h1s",
+      "name": "Multi Location 45",
+      "country": "au",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#%40vpnbaz%F0%9F%8D%82",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz0019kz08isgbpnrv",
+      "name": "Multi Location 46",
+      "country": "au",
+      "link": "hysteria2://s6gt5e4mof43sfg8@giftcard.gateway-stream.com:52050?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40cnetvpn%20%F0%9F%87%B3%F0%9F%87%B1",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz000gkz083p19u2cr",
+      "name": "Multi Location 17",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@181.214.99.162:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%F0%9F%87%A9%F0%9F%87%AA%20-%20DE%20-%20%40FreeOnlineVPN",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz001bkz08jpuihrll",
+      "name": "Multi Location 48",
+      "country": "au",
+      "link": "hysteria2://vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwq4alz001ckz08s5m5hb4w",
+      "name": "Multi Location 49",
+      "country": "au",
+      "link": "hysteria2://vz86jgszv4zszchv@giftcard.gateway-stream.com:52062?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40cnetvpn%20%F0%9F%87%B8%F0%9F%87%AA",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0016jm0755ik9ww2",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://f04i31zq8sy80v9b@r5ycmuko.zibayeman.com:54280?security=tls&obfs=salamander&obfs-password=hfwq51con9efdxx6&insecure=0&sni=r5ycmuko.zibayeman.com#%E2%99%BE%EF%B8%8F%F0%9D%97%9D%F0%9D%97%BC%F0%9D%97%B6%F0%9D%97%BB%E2%9E%A0%F0%9F%86%94%EF%B8%8F%40ATLAS_V2VPN%F0%9F%86%93%EF%B8%8F%F0%9F%93%B6%E2%80%8E%F0%9F%9B%B0%EF%B8%8F631%F0%9F%8C%90%F0%9F%86%95",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0015jm076wrtzbdq",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://f04i31zq8sy80v9b@r5ycmuko.zibayeman.com:54280?security=tls&obfs=salamander&obfs-password=hfwq51con9efdxx6&insecure=0&sni=r5ycmuko.zibayeman.com#%40Capoit",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0014jm07pituztax",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@nas.aizhzo.com:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#%40vmess_ir",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0013jm07vgj8q23n",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://eBTe6Ax2pUts8oMEWoYVDfnSlHfkLffQ@nas.aizhzo.com:5010?security=tls&obfs=salamander&obfs-password=7M4RXPFcQyQEGbkxBPfXo4bilMhCW2U9&insecure=0&sni=nas.aizhzo.com#%40Selinc",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0012jm07hafhh4od",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0017jm07nmizhnuy",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://fmaznn1lrzys7ddy@giftcard.gateway-stream.com:52076?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40Cnetvpn%20%F0%9F%87%BA%F0%9F%87%B2",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0011jm07y0c3ucne",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@5.175.249.174:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=0&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0018jm07urnljoh6",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#%40confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0019jm07hpio6bp7",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://p7Q76LzlnS4hIzr1W3staBOnUe_WwSkR@130.49.161.70:443?security=tls&obfs=salamander&obfs-password=rG07s3COMIEvdnQipRyWzx_H_2xygNC3&insecure=0&sni=hy2.aspidnet.xyz#%40vpnbaz%F0%9F%8D%82",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr001ajm07ztdcce30",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://s6gt5e4mof43sfg8@giftcard.gateway-stream.com:52050?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40cnetvpn%20%F0%9F%87%B3%F0%9F%87%B1",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr001bjm073reni3bx",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://tnnls%3Ab735eacd-3ca7-4019-b98c-3559918100e6@bwdf2fnt.xn--e1aatfr8bwa.online:30000?security=tls&obfs=salamander&obfs-password=b6d1f3888ab1d90dd11aac1dce427b81&insecure=0&sni=bwdf2fnt.xn--e1aatfr8bwa.online#%40fastkanfig%20%DA%A9%D8%A7%D9%86%D8%A7%D9%84%20%D8%AA%D9%84%DA%AF%D8%B1%D8%A7%D9%85",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr001cjm07dv4kj1zi",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr001djm07m3nfkaxo",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://vz86jgszv4zszchv@giftcard.gateway-stream.com:52062?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40cnetvpn%20%F0%9F%87%B8%F0%9F%87%AA",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr0010jm07xbb9c9j0",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@181.214.99.162:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%40KAFING_2",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000zjm075efdkset",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Yet-Another-Public-Config-1@206.71.158.37:35000?security=tls&obfs=salamander&obfs-password=Yet-Another-Public-Config-1&insecure=1&sni=YAPC-1.afshin.ir#%F0%9F%87%B3%F0%9F%87%B1%20-%20NL%20-%20%40FreeOnlineVPN",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000yjm07ymhl2nmu",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://VPNJEY@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000xjm07e3kk0tlu",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://@:-1?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000wjm07y0deku03",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000vjm07vtvst5si",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=0&sni=de2.jey.cc.cd#%E2%9C%85%20%20%40vistav2ray%20%DA%A9%D8%A7%D9%86%D8%A7%D9%84%20%D9%85%D8%A7%20%E2%9C%85",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000ujm07dyyqmy36",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram%3Avpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=0&sni=de2.jey.cc.cd#%40prrofile_purple%20%7C%20ViP%20%E2%9A%A1",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000tjm07ej1ikppf",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@77.110.96.201:36264?security=tls&obfs=salamander&alpn=h3&obfs-password=Telegram%40vpnjey&insecure=1&sni=se.vpnjey2.dpdns.org#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000sjm078755wukh",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@31.76.27.23:37009?security=tls&obfs=salamander&alpn=h3&obfs-password=Telegram%40vpnjey&insecure=1&sni=de.vpnjey.store#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000rjm07limwxxrm",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram-vpnjey@179.61.138.145:36264?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&sni=de2.jey.cc.cd#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000qjm07h7772jxq",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://Telegram-Vpnjey@179.61.138.145:54759?security=tls&obfs=salamander&obfs-password=Telegram%40vpnjey&insecure=1&pinSHA256=2dc4ced5b2f11471396071e90a76ae60273b2808ece4f07ef46a7a306350ee24#Telegram%40vpnjey",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000pjm078g7fydg4",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://NL2026hy@147.45.149.88:8443?security=tls&obfs=salamander&obfs-password=SalamanderNL2026&insecure=0&sni=nl.nobelchat.ru#Channel%20%3A%20%40Daily_Configs",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000ojm07ucttb51q",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://NL2026hy@147.45.149.88:8443?security=tls&obfs=salamander&obfs-password=SalamanderNL2026&insecure=0&sni=nl.nobelchat.ru#%40vpnbaz%F0%9F%8D%82",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000njm07dcfplsuk",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://KevinZakarian@179.61.132.96:8443?security=tls&obfs=salamander&obfs-password=KevinZakarian&insecure=1&sni=179.61.132.96#%F0%9F%A9%B5%2B%40Azarakhsh_Proxy%2B%F0%9F%A9%B7",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000mjm07168nt4wj",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://8f0gvz5eul6omhq4@giftcard.gateway-stream.com:52087?security=tls&obfs=salamander&obfs-password=fuw2k1ddrouwxr3u&insecure=0&sni=giftcard.gateway-stream.com#Telegram%20%F0%9F%86%94%40Cnetvpn%20%F0%9F%87%BA%F0%9F%87%B2",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000ljm074708bx1n",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#Telegram%3A%40v2rayng3",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000kjm07os3vd5qd",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://6aab8efdf13945829ae3699c342be406@31.76.80.69:443?security=tls&obfs=salamander&obfs-password=uw9b2qq5rx&insecure=0&sni=fiproxy1.lockdwn.com#%40confiig_hub",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000jjm07hg7tfw7s",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://5bcodmhjtyfyyrqh@91.142.73.159:36758?security=tls&obfs=salamander&obfs-password=dzcb7hv6i2kx2zze&insecure=1&sni=cdn77.dmtr.ru#%40Begoo_VPN%20%C2%B2%E2%81%B9%E2%81%B0",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000ijm07041pppjk",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://qQe1z5kU8kN6SlKnDt9Ru3Qp@54.213.89.22:443?security=tls&insecure=1&sni=vk.com#%F0%9F%87%BA%F0%9F%87%B8139909%20%7C%20%E2%9A%A1%EF%B8%8FTelegram%20%3D%20t.me%2FSOSkeyNET",
+      "premium": false
+    },
+    {
+      "id": "cmvwptpdr000hjm073luz9qg6",
+      "name": "Free Multi\nvless://3e21e3d3-6d26-4155-b851-764dd8e8c6b5@156.252.229.136:8443?sec",
+      "country": "au",
+      "link": "hysteria2://b4bd0613-ff7c-4f2f-954d-185915e6ddad@181.214.99.162:35000?security=tls&obfs=salamander&obfs-password=%40JavidnamanIran-Javid-SHAH-KingRezaPahlavi&insecure=1&sni=api.kermanshahi.org#%F0%9F%87%A9%F0%9F%87%AA%20-%20DE%20-%20%40FreeOnlineVPN",
+      "premium": false
+    }
+  ],
+  "notices": [
+    {
+      "id": "cmxmzmm7k0000l807yjtg6afo",
+      "title": "نسخهٔ جدید میانبر 2.27.0 منتشر شد",
+      "body": "Release 2.27.0",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797235524849,
+      "read": false
+    },
+    {
+      "id": "cmxmw3bl20000le08g9foml5v",
+      "title": "نسخهٔ جدید میانبر 2.26.0 منتشر شد",
+      "body": "نسخهٔ جدید میانبر 2.26.0 منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797229585767,
+      "read": false
+    },
+    {
+      "id": "cmxm82e4y0000if08nv1eou3l",
+      "title": "نسخهٔ جدید میانبر 2.24.0 منتشر شد",
+      "body": "نسخهٔ جدید میانبر 2.24.0 منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797189231634,
+      "read": false
+    },
+    {
+      "id": "cmxly1rgb0000lh07lqjjt9cm",
+      "title": "اطلاعیه",
+      "body": "کاربرا گرامی برای استفاده رایگان و پرسرعت از پروکسی ها و کانفیگ ها، اپ را به اخرین نسخه آپدیت کنید",
+      "kind": "popup",
+      "ntype": "warn",
+      "audience": "all",
+      "channels": [
+        "popup"
+      ],
+      "createdAt": 1797172405683,
+      "read": false
+    },
+    {
+      "id": "cmxkgersk0000jp08vyukrlf8",
+      "title": "نسخهٔ جدید میانبر 2.21.0 منتشر شد",
+      "body": "نسخهٔ جدید میانبر 2.21.0 منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797082313781,
+      "read": false
+    },
+    {
+      "id": "cmxkf2bxu0000kw08wbtykbcy",
+      "title": "نسخهٔ جدید میانبر 2.20.0 منتشر شد",
+      "body": "نسخهٔ جدید میانبر 2.20.0 منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797080053746,
+      "read": false
+    },
+    {
+      "id": "cmxk8ytk20000l8080u1d6141",
+      "title": "نسخهٔ جدید میانبر 2.19.0 منتشر شد",
+      "body": "نسخهٔ جدید میانبر 2.19.0 منتشر شد — برای دریافت، صفحهٔ نسخه را داخل اپ باز کن.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797069812258,
+      "read": false
+    },
+    {
+      "id": "cmxk3b03l0000js08rlpxed7f",
+      "title": "نسخهٔ جدید میانبر 2.18.0 منتشر شد",
+      "body": "- بخش اینترنت رایگان حالا با نام «میانبر آزاد» شناخته می‌شود — هیچ ارجاعی به پروژهٔ بیرونی باقی نمانده است\n- گرافیک بخش رایگان هم‌تراز منوی اصلی شد: حلقهٔ ضربان‌دار و هالهٔ تنفس پاور وقتی وصل است\n- رفلکس نرم شیشه روی کارت شبکه‌ها و قرص مرکزی پاور — هر چند ثانیه یک نور مورب آرام\n- بازخورد لمس نرم روی همهٔ دکمه‌ها — خانه‌های شبکه و پاور هنگام لمس خیلی ملایم جمع می‌شوند\n- ورود و خروج نرم کارت نشست (زمان / ارسال / دریافت) وقتی وصل می‌شوی\n- منطق اتصال یک خط هم عوض نشده — همان نردبان موتورها و اتصال موج‌موجی قبلی",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797060302914,
+      "read": false
+    }
+  ],
+  "tgProxies": [
+    {
+      "title": "telegram",
+      "server": "87.248.144.49",
+      "port": 2096,
+      "kind": "mtproto",
+      "secret": "eeNEgYdJvXrFGRMCIMJdCQ",
+      "country": "gift"
+    },
+    {
+      "title": "irancell va rightel",
+      "server": "87.248.144.253",
+      "port": 2096,
+      "kind": "mtproto",
+      "secret": "79e344818749bd7ac519130220c25d09",
+      "country": "gift"
+    }
+  ],
+  "update": {
+    "version": "2.27.0",
+    "code": 58,
+    "apkUrl": "https://mianboor.vercel.app/api/client/update/download/2.27.0/Mianboor-v2.27.0.apk",
+    "notes": "v2.27.0 — VIP سوییچ صادق، ذخیرهٔ پنل مقاوم روی اپراتورهای ایران، کانکت خانه برای VIP خاموش = سریع‌ترین نود رایگان\n\n1) VIP در rev توزیع است: grant/revoke مدیر حداکثر ~۳۰ ثانیه بعد روی اپ‌های باز می‌نشیند — لوگوی طلایی اکانت بیدرنگ همگام است.\n2) باگ‌های واقعی رفع شد: return@repeat که پروکسی تلگرام را دوبار POST می‌کرد و پرمیوم را ×۳ تمدید؛ ذخیره‌های ادمین حالا ۳ تلاش + پیام صادقانهٔ «اتصال سرور را چک کن» جدا از «کلید مدیر را چک کن».\n3) پروکسی تلگرام در همهٔ حالت‌ها رایگان — تایید نهایی سرتاسر.\n4) کانکت خانه با VIP خاموش = سریع‌ترین نود بخش اینترنت رایگان با پینگ واقعی تونل؛ ارور «هنوز سروری منتشر نشده» تا وقتی بخش رایگان روشن است هرگز دیده نمی‌شود.\n5) پل ServerLink (fragment + DNS ایران) حالا همهٔ نوشتن‌های ادمین را هم پوشش می‌دهد — ایرانسل/همراه‌اول بدون VPN.\nvc58 · serverBuild 2.5.0"
+  }
 }
