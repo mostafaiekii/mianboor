@@ -177,6 +177,7 @@ object SyncCore {
     /** سنک کامل یک‌باره؛ خروجی = موفقیت (کش به‌روز شد) یا شکست. */
     fun fullSync(context: Context): Boolean {
         val c = context.applicationContext
+        ServerLink.init(c)
         val base = AppPrefs.serverUrl(c)
         val token = AppPrefs.clientToken(c)
         if (!base.startsWith("http") || token.isBlank()) return false

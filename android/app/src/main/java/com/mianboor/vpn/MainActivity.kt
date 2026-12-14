@@ -149,6 +149,9 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v2.27 — لایهٔ مسیر زندهٔ سرور: شکست‌های شبکه روی اپراتورهای ایران را با
+        // پل محلی fragment جبران می‌کند؛ بدون آن پنل مدیریت و سنک روی ایرانسل/همراه اول زیاد می‌شکنند
+        ServerLink.init(this)
         // v2.17 — پوش: مقداردهی FCM (اگر اعتبارنامه در build باشد) + پایش دوره‌ای سرور
         // + مسلح‌کردن آلارم «اتصال خودکار در ساعت مشخص»
         PushInit.init(this)
@@ -492,7 +495,9 @@ private fun MbAppInner(
     // تمام UIهای فروش را مخفی می‌کند؛ کاربر هیچ ردی از VIP دیدن نمی‌کند.
     val freeAll = appMode == "free_all"
     val effectivePremium = premium || freeAll
-    val trialLocked = trialUsed || (!effectivePremium && usedGb >= FREE_QUOTA_GB)
+    // v2.27 — در حالت «همه‌چیز رایگان» هیچ قفل آزمایشی/سهمیه‌ای معنا ندارد؛
+    // دکمهٔ کانکت هرگز نباید کاربر را به شیت فروش بفرستد
+    val trialLocked = if (freeAll) false else trialUsed || (!effectivePremium && usedGb >= FREE_QUOTA_GB)
 
     /** نوتیف سیستم — اعلان جدید در نوار وضعیت گوشی. */
     fun postNoticeNotification(unread: Int) {
@@ -1212,10 +1217,16 @@ private fun MbAppInner(
         }
         scope.launch(Dispatchers.IO) {
             // پیام دقیق سرور گرفته می‌شود — مثلا «لینک پروکسی نامعتبر است»
+            // v2.27 — دو تلاش با فاصله؛ اولی مستقیم، در شکست شبکه بعدی از پل می‌رود
             var srvErr = ""
-            val created = runCatching {
-                MianboorApi.adminAddTgProxy(url, key, link, title) { e -> srvErr = e }
-            }.getOrNull()
+            var created: TgProxy? = null
+            repeat(2) { attempt ->
+                created = runCatching {
+                    MianboorApi.adminAddTgProxy(url, key, link, title) { e -> srvErr = e }
+                }.getOrNull()
+                if (created != null) return@repeat
+                if (attempt < 1) kotlinx.coroutines.delay(1500)
+            }
             withContext(Dispatchers.Main) {
                 when {
                     created != null -> toast(if (fa) "پروکسی اضافه شد" else "Proxy added")
@@ -1358,9 +1369,14 @@ private fun MbAppInner(
         val key = AppPrefs.adminServerKey(context)
         if (!url.startsWith("http") || key.isBlank()) return
         scope.launch(Dispatchers.IO) {
-            runCatching {
-                if (delete) MianboorApi.adminDeleteConfig(url, key, id)
-                else MianboorApi.adminPatchConfig(url, key, id, body ?: JSONObject())
+            // v2.27 — دو تلاش با فاصله تا تغییرات پنل روی اپراتورهای ایران هم می‌نشیند
+            repeat(2) { attempt ->
+                val ok = runCatching {
+                    if (delete) MianboorApi.adminDeleteConfig(url, key, id)
+                    else MianboorApi.adminPatchConfig(url, key, id, body ?: JSONObject())
+                }.getOrDefault(false)
+                if (ok) return@repeat
+                if (attempt < 1) kotlinx.coroutines.delay(1500)
             }
         }
     }
@@ -1571,6 +1587,8 @@ private fun MbAppInner(
     var freeActiveConfig by remember { mutableStateOf<ConfigItem?>(null) }
     /** کانفیگ رایگان فقط با fragment زنده شد؟ برای همان سشن حالت سخت‌گیر تحمیل می‌شود. */
     var pendingFreeFrag by remember { mutableStateOf(false) }
+    /** v2.27 — اجازهٔ VPN بعد از «کانکت سریع رایگان» داده شد؟ ادامه از مسیر همان جا. */
+    var pendingFreeFast by remember { mutableStateOf(false) }
 
     // ── connection timer ──
     LaunchedEffect(phase) {
@@ -1809,6 +1827,112 @@ private fun MbAppInner(
         ContextCompat.startForegroundService(context, intent)
     }
 
+    /**
+     * v2.27 — «کانکت سریع رایگان» برای حالت همه‌رایگان: وقتی هیچ کانفیگ سروری
+     * همگام نشده، دکمهٔ کانکت خانه به‌جای ارور «سروری منتشر نشده» کاربر را به
+     * سریع‌ترین مسیر زندهٔ بخش اینترنت رایگان وصل می‌کند:
+     *   ۱) تازه‌سازی استخر اگر کش کهنه است (سقف ~۱۰ ثانیه، مثل بخش رایگان)
+     *   ۲) پینگ‌های واقعیِ تازهٔ بخش رایگان (کش free_delays) — سریع‌ترین
+     *   ۳) نبود؟ موج تست سریع (۸ کاندید، ۵ ثانیه سقف هر کدام — همان RealPing واقعی)
+     *   ۴) هیچ‌کدام زنده نبود → پیام صادقانه؛ هیچ عدد ساختگی در کار نیست
+     */
+    fun freeFastConnect(skipPrepare: Boolean = false) {
+        requestNotificationsIfNeeded()
+        if (!skipPrepare) {
+            val prepare = VpnService.prepare(context)
+            if (prepare != null) {
+                pendingFreeFast = true
+                vpnPermission.launch(prepare)
+                return
+            }
+        }
+        val ph = VpnState.phase.value
+        if (ph == Phase.CONNECTING || ph == Phase.SCANNING || ph == Phase.DISCONNECTING || ph == Phase.CONNECTED) return
+        VpnState.reset()
+        VpnState.phase.value = Phase.SCANNING
+        scope.launch(Dispatchers.IO) {
+            val pick = fastestFreeNode()
+            withContext(Dispatchers.Main) {
+                if (pick == null) {
+                    VpnState.phase.value = Phase.IDLE
+                    val fa = AppPrefs.lang(context) == "fa"
+                    toast(
+                        if (fa) "فعلاً هیچ مسیر رایگانی جواب نداد — چند لحظه بعد دوباره امتحان کن"
+                        else "No free route answered right now — try again in a moment",
+                    )
+                } else {
+                    freeConnect(pick.first, pick.second)
+                }
+            }
+        }
+    }
+
+    /** سریع‌ترین کانفیگ رایگانِ زنده — از کش پینگ واقعی بخش رایگان یا موج تست سریع. */
+    suspend fun fastestFreeNode(): Pair<ConfigItem, Boolean>? = withContext(Dispatchers.IO) {
+        // استخر تازه — اگر کش نبود/کهنه بود، یک fetch با سقف ~۱۰ ثانیه (بدون معطل‌کردن کاربر)
+        if (!FreeNet.hasPool(context) || FreeNet.cacheAge(context) > 6 * 3_600_000L) {
+            runCatching { FreeNet.fetch(context) }
+        }
+        val probeable = setOf("vless", "vmess", "trojan", "ss")
+        val nodes = runCatching {
+            FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
+        }.getOrDefault(emptyList())
+        if (nodes.isEmpty()) return@withContext null
+
+        // همان کلید کش پینگ بخش رایگان (SHA-1 ۱۲ رقم) تا از همان اعداد واقعی استفاده کنیم
+        fun keyOf(link: String): String = runCatching {
+            java.security.MessageDigest.getInstance("SHA-1")
+                .digest(link.toByteArray(Charsets.UTF_8))
+                .joinToString("") { String.format("%02x", it) }.take(12)
+        }.getOrDefault(link.hashCode().toString())
+
+        // ۱) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر
+        val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
+        val fresh = System.currentTimeMillis() - 2 * 3_600_000L
+        var best: FreeNet.FreeNode? = null
+        var bestMs = Long.MAX_VALUE
+        var bestFrag = false
+        for (n in nodes) {
+            val a = delays.optJSONArray(keyOf(n.link)) ?: continue
+            val ms = a.optLong(0)
+            val ts = a.optLong(1)
+            if (ms <= 0 || ts < fresh) continue
+            if (ms < bestMs) {
+                bestMs = ms
+                best = n
+                bestFrag = a.optBoolean(2)
+            }
+        }
+        best?.let { return@withContext it.toFastConfigItem() to bestFrag }
+
+        // ۲) موج تست سریع — همان تست واقعی بخش رایگان، فقط کوتاه‌تر و کوچک‌تر
+        val results = FreeNet.testNodes(context, nodes.take(8), limit = 8, timeoutMs = 5_000)
+        val alive = results.filter { it.delay != null }.minByOrNull { it.delay ?: Long.MAX_VALUE }
+            ?: return@withContext null
+        alive.node.toFastConfigItem() to alive.viaFragment
+    }
+
+    /** FreeNode → ConfigItem برای مسیر کانکت سریع رایگان (خارج از سیستم سرورهای اپ). */
+    fun FreeNet.FreeNode.toFastConfigItem(): ConfigItem = ConfigItem(
+        key = "free-fast:${linkKeyOf(link)}",
+        name = name.ifBlank { "Free" },
+        country = country,
+        protocol = protocol,
+        host = "",
+        port = 0,
+        ping = 0,
+        premium = false,
+        enabled = true,
+        link = link,
+        local = false,
+    )
+
+    private fun linkKeyOf(link: String): String = runCatching {
+        java.security.MessageDigest.getInstance("SHA-1")
+            .digest(link.toByteArray(Charsets.UTF_8))
+            .joinToString("") { String.format("%02x", it) }.take(12)
+    }.getOrDefault(link.hashCode().toString())
+
     val vpnPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -1822,6 +1946,8 @@ private fun MbAppInner(
         pendingFree = false
         val freeFrag = pendingFreeFrag
         pendingFreeFrag = false
+        val fastFree = pendingFreeFast
+        pendingFreeFast = false
         when {
             result.resultCode != Activity.RESULT_OK -> {
                 VpnState.phase.value = Phase.IDLE
@@ -1830,6 +1956,8 @@ private fun MbAppInner(
             tg != null -> launchVpnTg(tg)
             // v2.9.8: اتصال رایگان — بدون gate پرمیوم (به سرورهای اپ دست نمی‌زند)
             free && server != null -> launchVpnFree(server, freeFrag)
+            // v2.27: کانکت سریع رایگان — بعد از اجازهٔ VPN ادامه می‌یابد
+            fastFree -> freeFastConnect(skipPrepare = true)
             // v2.9.2: اتصال اضطراری همیشه با حالت سخت‌گیر
             server != null -> launchVpn(server, if (emg) "strict" else null)
         }
@@ -1950,6 +2078,12 @@ private fun MbAppInner(
         }
         val target = selectedConfig ?: bestConfig
         if (target == null) {
+            // v2.27 — حالت «همه‌چیز رایگان»: هرگز ارور «سروری منتشر نشده» نه؛
+            // کاربر به سریع‌ترین مسیر زندهٔ بخش رایگان وصل می‌شود
+            if (freeAll) {
+                freeFastConnect()
+                return
+            }
             toast(t.noServers)
             return
         }
@@ -2089,7 +2223,13 @@ private fun MbAppInner(
             return
         }
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching { MianboorApi.adminSavePayInfo(url, key, info) }.getOrDefault(false)
+            // v2.27 — مثل سوییچ‌ها: ۳ تلاش با فاصله؛ مسیر پل در شکست از لایهٔ ServerLink
+            var ok = false
+            repeat(3) { attempt ->
+                ok = runCatching { MianboorApi.adminSavePayInfo(url, key, info) }.getOrDefault(false)
+                if (ok) return@repeat
+                if (attempt < 2) kotlinx.coroutines.delay(1500)
+            }
             withContext(Dispatchers.Main) {
                 toast(if (ok) "Payment info saved — users see it instantly" else "Save failed — check the key")
                 if (ok) payInfo = info
@@ -2124,7 +2264,14 @@ private fun MbAppInner(
             return
         }
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching { MianboorApi.adminSetFlags(url, key, sell, freeNet) }.getOrDefault(false)
+            // v2.27 — روی اپراتورهای ایران اولین تلاش زیاد تایم‌اوت می‌شود؛
+            // ۳ بار با فاصلهٔ ۱٫۵ ثانیه + خود لایهٔ ServerLink در شکست، مسیر پل را می‌گذارد
+            var ok = false
+            repeat(3) { attempt ->
+                ok = runCatching { MianboorApi.adminSetFlags(url, key, sell, freeNet) }.getOrDefault(false)
+                if (ok) return@repeat
+                if (attempt < 2) kotlinx.coroutines.delay(1500)
+            }
             withContext(Dispatchers.Main) {
                 if (ok) {
                     AppPrefs.setServerAppMode(context, if (sell) "sell" else "free_all")
@@ -2503,7 +2650,9 @@ private fun MbAppInner(
                     )
                     Screen.ACCOUNT -> AccountScreen(
                         lang = lang,
-                        premium = effectivePremium,
+                        // v2.27 — لوگوی/کارت طلایی پرمیوم فقط با پرمیوم واقعی؛ در حالت
+                        // «همه‌چیز رایگان» هیچ رد طلایی فروش نباید دیده شود
+                        premium = premium,
                         // v2.25 — در حالت «همه‌چیز رایگان» تمام UIهای فروش مخفی می‌شوند
                         freeAll = freeAll,
                         planId = entitlement.plan,
@@ -2520,7 +2669,8 @@ private fun MbAppInner(
                         autoReconnect = autoReconn,
                         onAutoReconnect = { v -> autoReconn = v; AppPrefs.setAutoReconnect(context, v) },
                         onOpenSplit = { screen = Screen.SPLIT },
-                        onUpgrade = { plansReason = "renew" },
+                        // v2.27 — در حالت رایگان شیت فروش هرگز باز نمی‌شود
+                        onUpgrade = { if (!freeAll) plansReason = "renew" },
                         onSupport = { openTelegram() },
                         onOpenReferral = { screen = Screen.REFERRAL },
                         onOpenSupportChat = { screen = Screen.SUPPORT },
@@ -2933,7 +3083,9 @@ private fun MbAppInner(
         }
 
         PlansSheet(
-            visible = plansReason != null,
+            // v2.27 — در حالت «همه‌چیز رایگان» فروش برای کاربر اصلاً وجود ندارد؛
+            // هر مسیر باز شدن شیت بسته است
+            visible = plansReason != null && !freeAll,
             lang = lang,
             reason = plansReason ?: "renew",
             payInfo = payInfo,

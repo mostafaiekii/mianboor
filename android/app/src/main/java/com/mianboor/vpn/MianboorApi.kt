@@ -101,6 +101,27 @@ data class RemoteOrder(
 object MianboorApi {
 
     // ------------------------------------------------------------------
+    // حمل‌ونقل مقاوم (v2.27) — همهٔ کال‌ها از ServerLink.open می‌گذند؛
+    // شکست شبکه‌ای ثبت می‌شود تا تلاش بعدی از پل fragment برود.
+    // برای مسیرهای حیاتی، netRetry همان درخواست را یک‌بار دیگر از مسیر پل می‌زند.
+    // ------------------------------------------------------------------
+
+    /** تلاش دوباره روی مسیر پل — فقط برای خطای شبکه‌ای واقعی. */
+    private inline fun <T> netRetry(url: String, block: () -> T): T {
+        try {
+            val r = block()
+            ServerLink.noteDirectOk()
+            return r
+        } catch (t: Throwable) {
+            if (!ServerLink.isNetworkShape(t)) throw t
+            ServerLink.noteFailure(url) // مستقیم سرد + پل بالا می‌آید
+            // تا سوکس پل آماده شود — اگر پل نیامد، تلاش دوم همان خطا را می‌دهد
+            ServerLink.awaitBridge(2500)
+            return block() // تلاش دوم — open() حالا مسیر پل را برمی‌دارد
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Client API
     // ------------------------------------------------------------------
 
@@ -113,12 +134,14 @@ object MianboorApi {
         val url = "$base/api/client/configs?token=" + URLEncoder.encode(clientToken, "UTF-8") +
             "&device=" + URLEncoder.encode(deviceId, "UTF-8") +
             "&plan=" + URLEncoder.encode(planHint, "UTF-8")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        return netRetry(url) { syncOnce(url) }
+    }
+
+    /** یک تلاش سنک — خطای شبکه بالا می‌آید تا netRetry مسیر پل را امتحان کند. */
+    private fun syncOnce(url: String): SyncResult {
+        val conn = ServerLink.open(url, 8000, 12000)
         conn.setRequestProperty("Accept", "application/json")
         conn.requestMethod = "GET"
-
         try {
             when (conn.responseCode) {
                 401 -> throw IllegalStateException("توکن کلاینت نامعتبر است")
@@ -147,27 +170,28 @@ object MianboorApi {
     fun rev(serverUrl: String, clientToken: String): RevCheck? {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank()) return null
-        return runCatching {
-            val url = "$base/api/client/rev?token=" + URLEncoder.encode(clientToken, "UTF-8")
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 6000
-            conn.readTimeout = 8000
-            conn.setRequestProperty("Accept", "application/json")
-            conn.requestMethod = "GET"
-            try {
-                if (conn.responseCode != 200) return null
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val o = JSONObject(body)
-                val f = o.optJSONObject("flags")
-                RevCheck(
-                    rev = o.optString("rev").takeIf { it.isNotBlank() } ?: return null,
-                    appMode = f?.optString("app_mode")?.takeIf { it.isNotBlank() },
-                    freeNet = f?.let { if (it.has("free_net")) it.optString("free_net") != "0" else null },
-                )
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
+        val url = "$base/api/client/rev?token=" + URLEncoder.encode(clientToken, "UTF-8")
+        return runCatching { netRetry(url) { revOnce(url) } }.getOrNull()
+    }
+
+    /** یک تلاش rev — HTTP غیر 200 = null (بدون ریترایت؛ فقط خطای شبکه ریترایت می‌شود). */
+    private fun revOnce(url: String): RevCheck? {
+        val conn = ServerLink.open(url, 6000, 8000)
+        conn.setRequestProperty("Accept", "application/json")
+        conn.requestMethod = "GET"
+        try {
+            if (conn.responseCode != 200) return null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val o = JSONObject(body)
+            val f = o.optJSONObject("flags")
+            return RevCheck(
+                rev = o.optString("rev").takeIf { it.isNotBlank() } ?: return null,
+                appMode = f?.optString("app_mode")?.takeIf { it.isNotBlank() },
+                freeNet = f?.let { if (it.has("free_net")) it.optString("free_net") != "0" else null },
+            )
+        } finally {
+            conn.disconnect()
+        }
     }
 
     private fun parseSyncConfigs(arr: JSONArray): List<RemoteConfig> =
@@ -255,38 +279,39 @@ object MianboorApi {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank()) return FALLBACK_TG_PROXIES
         val url = "$base/api/client/telegram/proxies?token=" + URLEncoder.encode(clientToken, "UTF-8")
-        return runCatching {
-            val conn = URL(url).openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 12000
-            conn.requestMethod = "GET"
-            conn.setRequestProperty("Accept", "application/json")
-            try {
-                if (conn.responseCode != 200) return@runCatching FALLBACK_TG_PROXIES
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val obj = JSONObject(body)
-                if (!obj.optBoolean("ok", false)) return@runCatching FALLBACK_TG_PROXIES
-                val arr = obj.optJSONArray("proxies") ?: return@runCatching FALLBACK_TG_PROXIES
-                val list = (0 until arr.length()).mapNotNull { i ->
-                    val p = arr.optJSONObject(i) ?: return@mapNotNull null
-                    val host = p.optString("server")
-                    val port = p.optInt("port", 0)
-                    if (host.isBlank() || port <= 0) return@mapNotNull null
-                    TgProxy(
-                        id = p.optString("id"),
-                        title = p.optString("title").ifBlank { "Telegram Proxy" },
-                        server = host,
-                        port = port,
-                        kind = listOf("mtproto", "socks").firstOrNull { it == p.optString("kind") } ?: "mtproto",
-                        secret = p.optString("secret"),
-                        country = p.optString("country").lowercase(),
-                    )
-                }
-                if (list.isEmpty()) FALLBACK_TG_PROXIES else list
-            } finally {
-                conn.disconnect()
+        return runCatching { netRetry(url) { tgOnce(url) } }.getOrDefault(FALLBACK_TG_PROXIES)
+    }
+
+    /** یک تلاش خواندن پروکسی‌های تلگرام از سرور. */
+    private fun tgOnce(url: String): List<TgProxy> {
+        val conn = ServerLink.open(url, 8000, 12000)
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("Accept", "application/json")
+        try {
+            if (conn.responseCode != 200) return FALLBACK_TG_PROXIES
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val obj = JSONObject(body)
+            if (!obj.optBoolean("ok", false)) return FALLBACK_TG_PROXIES
+            val arr = obj.optJSONArray("proxies") ?: return FALLBACK_TG_PROXIES
+            val list = (0 until arr.length()).mapNotNull { i ->
+                val p = arr.optJSONObject(i) ?: return@mapNotNull null
+                val host = p.optString("server")
+                val port = p.optInt("port", 0)
+                if (host.isBlank() || port <= 0) return@mapNotNull null
+                TgProxy(
+                    id = p.optString("id"),
+                    title = p.optString("title").ifBlank { "Telegram Proxy" },
+                    server = host,
+                    port = port,
+                    kind = listOf("mtproto", "socks").firstOrNull { it == p.optString("kind") } ?: "mtproto",
+                    secret = p.optString("secret"),
+                    country = p.optString("country").lowercase(),
+                )
             }
-        }.getOrDefault(FALLBACK_TG_PROXIES)
+            return if (list.isEmpty()) FALLBACK_TG_PROXIES else list
+        } finally {
+            conn.disconnect()
+        }
     }
 
     // ------------------------------------------------------------------
@@ -322,7 +347,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(emptyList())
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(emptyList())
 
     /**
      * POST /api/admin/tgproxies {link} — افزودن با «لینک کامل» tg://proxy یا t.me/proxy
@@ -365,6 +390,7 @@ object MianboorApi {
             conn.disconnect()
         }
     }.onFailure {
+        ServerLink.noteNet(it)
         onErr(it.message ?: "")
     }.getOrNull()
 
@@ -377,7 +403,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(false)
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     /** DELETE /api/admin/tgproxies?id=… — حذف پروکسی (پنل مدیر). */
     fun adminDeleteTgProxy(serverUrl: String, adminKey: String, id: String): Boolean = runCatching {
@@ -391,7 +417,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(false)
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     /** ثبت سفارش خرید روی سرور تا در تب Orders پنل مدیر ظاهر شود. */
     fun submitOrder(serverUrl: String, clientToken: String, deviceId: String, plan: String, via: String): String? {
@@ -402,9 +428,7 @@ object MianboorApi {
             .put("device", deviceId)
             .put("plan", plan)
             .put("via", via)
-        val conn = URL("$base/api/client/orders").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base/api/client/orders", 8000, 12000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         conn.setRequestProperty("Accept", "application/json")
@@ -415,6 +439,7 @@ object MianboorApi {
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             JSONObject(body).optJSONObject("order")?.optString("id")?.takeIf { it.isNotBlank() }
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             null
         } finally {
             conn.disconnect()
@@ -436,15 +461,16 @@ object MianboorApi {
         val url = "$base/api/client/notices?token=" + URLEncoder.encode(clientToken, "UTF-8") +
             "&device=" + URLEncoder.encode(deviceId, "UTF-8") +
             (if (planHint.isNotBlank()) "&plan=" + URLEncoder.encode(planHint, "UTF-8") else "")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        return runCatching { netRetry(url) { noticesOnce(url) } }.getOrNull()
+    }
+
+    /** یک تلاش خواندن اعلان‌ها — خطای شبکه بالا می‌آید برای netRetry. */
+    private fun noticesOnce(url: String): List<Notice>? {
+        val conn = ServerLink.open(url, 8000, 12000)
         conn.setRequestProperty("Accept", "application/json")
         return try {
             if (conn.responseCode != 200) null
             else parseNotices(conn.inputStream.bufferedReader().use { it.readText() })
-        } catch (t: Throwable) {
-            null
         } finally {
             conn.disconnect()
         }
@@ -489,9 +515,7 @@ object MianboorApi {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank() || id.isBlank()) return
         val payload = JSONObject().put("token", clientToken).put("device", deviceId).put("id", id)
-        val conn = URL("$base/api/client/notices").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base/api/client/notices", 8000, 12000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         try {
@@ -499,6 +523,7 @@ object MianboorApi {
             conn.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
             conn.responseCode
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
         } finally {
             conn.disconnect()
         }
@@ -513,7 +538,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(emptyList())
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(emptyList())
 
     /** ارسال اعلان جدید از پنل مدیر — نوع، مخاطب و کانال‌های ارسال کامل. */
     fun adminAddNotice(
@@ -540,7 +565,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(false)
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     /** حذف اعلان از پنل مدیر. */
     fun adminDeleteNotice(serverUrl: String, adminKey: String, id: String): Boolean = runCatching {
@@ -550,7 +575,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(false)
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     // ------------------------------------------------------------------
     // Referral — دعوت دوستان و روزهای هدیه
@@ -562,9 +587,7 @@ object MianboorApi {
         if (!base.startsWith("http") || clientToken.isBlank() || deviceId.isBlank()) return null
         val url = "$base/api/client/referral?token=" + URLEncoder.encode(clientToken, "UTF-8") +
             "&device=" + URLEncoder.encode(deviceId, "UTF-8")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open(url, 8000, 12000)
         conn.setRequestProperty("Accept", "application/json")
         return try {
             if (conn.responseCode != 200) null
@@ -603,9 +626,7 @@ object MianboorApi {
     fun referralRegister(serverUrl: String, clientToken: String, deviceId: String, code: String): String? {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank() || deviceId.isBlank()) return "offline"
-        val conn = URL("$base/api/client/referral").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base/api/client/referral", 8000, 12000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         return try {
@@ -623,6 +644,7 @@ object MianboorApi {
             if (conn.responseCode == 200 && o.optBoolean("ok", false)) null
             else o.optString("error").ifBlank { "error" }
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             "error"
         } finally {
             conn.disconnect()
@@ -633,9 +655,7 @@ object MianboorApi {
     fun referralClaim(serverUrl: String, clientToken: String, deviceId: String): Int? {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http") || clientToken.isBlank() || deviceId.isBlank()) return null
-        val conn = URL("$base/api/client/referral").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base/api/client/referral", 8000, 12000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         return try {
@@ -653,6 +673,7 @@ object MianboorApi {
             if (conn.responseCode == 200 && o.optBoolean("ok", false)) o.optInt("claimed", 0).takeIf { it > 0 }
             else null
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             null
         } finally {
             conn.disconnect()
@@ -670,9 +691,7 @@ object MianboorApi {
     fun supportChat(serverUrl: String, lang: String, messages: List<ChatMsg>): String? {
         val base = serverUrl.trim().trimEnd('/')
         if (!base.startsWith("http")) return null
-        val conn = URL("$base/api/support-chat").openConnection() as HttpURLConnection
-        conn.connectTimeout = 9000
-        conn.readTimeout = 65000
+        val conn = ServerLink.open("$base/api/support-chat", 9000, 65000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         return try {
@@ -691,6 +710,7 @@ object MianboorApi {
                 reply.ifBlank { null }
             }
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             null
         } finally {
             conn.disconnect()
@@ -718,7 +738,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }.onFailure { ServerLink.noteNet(it) }.getOrNull()
 
     /**
      * v2.25 — کلیدهای دسترس‌پذیری اپ از پنل مدیر:
@@ -739,7 +759,7 @@ object MianboorApi {
             } finally {
                 conn.disconnect()
             }
-        }.getOrDefault(false)
+        }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     /** اعلام نسخهٔ جدید به همهٔ کاربران (همان مسیر CI). */
     fun adminSetLatest(serverUrl: String, adminKey: String, version: String, code: Int, url: String): Boolean =
@@ -757,7 +777,7 @@ object MianboorApi {
             } finally {
                 conn.disconnect()
             }
-        }.getOrDefault(false)
+        }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     // ------------------------------------------------------------------
     // Server management API (key-authenticated)
@@ -773,9 +793,7 @@ object MianboorApi {
         if (!base.startsWith("http") || password.isBlank()) return null
         cookieCache?.takeIf { it.first == base }?.let { return it.second }
         return try {
-            val conn = URL("$base/api/admin/auth").openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 12000
+            val conn = ServerLink.open("$base/api/admin/auth", 8000, 12000)
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Accept", "application/json")
@@ -809,9 +827,7 @@ object MianboorApi {
     /** اتصال با کوکی مدیر — بدون هدر کلید (سرور قدیمی). */
     private fun adminCookieConn(serverUrl: String, cookie: String, path: String, method: String): HttpURLConnection {
         val base = serverUrl.trim().trimEnd('/')
-        val conn = URL("$base$path").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base$path", 8000, 12000)
         conn.requestMethod = method
         conn.setRequestProperty("Cookie", cookie)
         conn.setRequestProperty("Content-Type", "application/json")
@@ -868,9 +884,7 @@ object MianboorApi {
         val base = serverUrl.trim().trimEnd('/')
         require(base.startsWith("http")) { "آدرس سرور معتبر نیست" }
         require(adminKey.isNotBlank()) { "کلید مدیر سرور تنظیم نشده" }
-        val conn = URL("$base$path").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base$path", 8000, 12000)
         conn.requestMethod = method
         conn.setRequestProperty("x-admin-key", adminKey)
         conn.setRequestProperty("Content-Type", "application/json")
@@ -890,6 +904,7 @@ object MianboorApi {
             JSONObject(body).optBoolean("ok", true)
         } else false
     } catch (t: Throwable) {
+        ServerLink.noteNet(t)
         false
     } finally {
         conn.disconnect()
@@ -904,6 +919,7 @@ object MianboorApi {
             conn.disconnect()
             ok
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             false
         }
     }
@@ -950,6 +966,7 @@ object MianboorApi {
         return try {
             adminListConfigs(serverUrl, adminKey)
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             val cookie = cookieFor(serverUrl, adminKey, serverPass)
                 ?: throw IllegalStateException("no admin auth")
             val conn = adminCookieConn(serverUrl, cookie, "/api/admin/configs", "GET")
@@ -1017,6 +1034,7 @@ object MianboorApi {
                 ok
             }
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             onErr(t.message ?: "خطای شبکه")
             runCatching { conn.disconnect() }
             false
@@ -1030,6 +1048,7 @@ object MianboorApi {
             sendJson(conn, body)
             readOk(conn)
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
             false
         }
@@ -1078,6 +1097,7 @@ object MianboorApi {
             sendJson(conn, JSONObject().put("action", action))
             readOk(conn)
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
             false
         }
@@ -1118,6 +1138,7 @@ object MianboorApi {
             sendJson(conn, JSONObject().put("action", if (days > 0) "premium" else "revoke").put("days", days))
             readOk(conn)
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
             false
         }
@@ -1141,6 +1162,7 @@ object MianboorApi {
                 note = o.optString("payNote"),
             )
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             null
         }
     }
@@ -1158,6 +1180,7 @@ object MianboorApi {
             )
             readOk(conn)
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
             false
         }
@@ -1173,9 +1196,7 @@ object MianboorApi {
         if (!base.startsWith("http") || clientToken.isBlank() || deviceId.isBlank()) return null
         val url = "$base/api/client/wallet?token=" + URLEncoder.encode(clientToken, "UTF-8") +
             "&device=" + URLEncoder.encode(deviceId, "UTF-8")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open(url, 8000, 12000)
         conn.setRequestProperty("Accept", "application/json")
         return try {
             if (conn.responseCode != 200) null
@@ -1200,6 +1221,7 @@ object MianboorApi {
                 WalletInfo(balance = o.optLong("balance", 0L), txs = txs)
             }.getOrNull()
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             null
         } finally {
             conn.disconnect()
@@ -1217,9 +1239,7 @@ object MianboorApi {
         if (!base.startsWith("http") || clientToken.isBlank() || deviceId.isBlank()) {
             return false to JSONObject()
         }
-        val conn = URL("$base/api/client/wallet").openConnection() as HttpURLConnection
-        conn.connectTimeout = 8000
-        conn.readTimeout = 15000
+        val conn = ServerLink.open("$base/api/client/wallet", 8000, 15000)
         conn.requestMethod = "POST"
         conn.setRequestProperty("Content-Type", "application/json")
         return try {
@@ -1231,6 +1251,7 @@ object MianboorApi {
             val o = runCatching { JSONObject(body) }.getOrDefault(JSONObject())
             (conn.responseCode == 200 && o.optBoolean("ok", false)) to o
         } catch (t: Throwable) {
+            ServerLink.noteNet(t)
             false to JSONObject()
         } finally {
             conn.disconnect()
@@ -1299,7 +1320,7 @@ object MianboorApi {
         } finally {
             conn.disconnect()
         }
-    }.getOrDefault(emptyList())
+    }.onFailure { ServerLink.noteNet(it) }.getOrDefault(emptyList())
 
     /** ساخت کد هدیه/تخفیف (پنل مدیر) — کد ساخته‌شده یا null. */
     fun adminCreateCode(serverUrl: String, adminKey: String, type: String, amount: Long, percent: Int, code: String): String? =
@@ -1316,7 +1337,7 @@ object MianboorApi {
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.onFailure { ServerLink.noteNet(it) }.getOrNull()
 
     /** حذف کد هدیه/تخفیف (پنل مدیر). */
     fun adminDeleteCode(serverUrl: String, adminKey: String, type: String, code: String): Boolean =
@@ -1331,7 +1352,7 @@ object MianboorApi {
             } finally {
                 conn.disconnect()
             }
-        }.getOrDefault(false)
+        }.onFailure { ServerLink.noteNet(it) }.getOrDefault(false)
 
     /**
      * دانلود متن لینک اشتراک (ورود کانفیگ v2) — متن خام یا null.

@@ -76,11 +76,9 @@ object Updater {
             }
         }
 
-        // ۳) GitHub API مستقیم — وقتی شبکه اجازه می‌دهد
+        // ۳) GitHub API مستقیم — وقتی شبکه اجازه می‌دهد (از لایهٔ مسیر زنده: پل fragment گاهی همین مسیر را هم باز می‌کند)
         return runCatching {
-            val conn = URL(API).openConnection() as HttpURLConnection
-            conn.connectTimeout = 8000
-            conn.readTimeout = 12000
+            val conn = ServerLink.open(API, 8000, 12000)
             conn.setRequestProperty("Accept", "application/vnd.github+json")
             try {
                 if (conn.responseCode != 200) return@runCatching null
@@ -106,14 +104,12 @@ object Updater {
             } finally {
                 conn.disconnect()
             }
-        }.getOrNull()
+        }.onFailure { ServerLink.noteNet(it) }.getOrNull()
     }
 
-    /** GET /api/client/update/check روی سرور خودمان. */
+    /** GET /api/client/update/check روی سرور خودمان — از لایهٔ مسیر زنده (پل fragment در خطا). */
     private fun checkViaServer(base: String): Release? = runCatching {
-        val conn = URL("$base/api/client/update/check").openConnection() as HttpURLConnection
-        conn.connectTimeout = 7000
-        conn.readTimeout = 12000
+        val conn = ServerLink.open("$base/api/client/update/check", 7000, 12000)
         try {
             if (conn.responseCode != 200) return@runCatching null
             val body = conn.inputStream.bufferedReader().use { it.readText() }
@@ -132,7 +128,7 @@ object Updater {
         } finally {
             conn.disconnect()
         }
-    }.getOrNull()
+    }.onFailure { ServerLink.noteNet(it) }.getOrNull()
 
     // ── دانلود با پیشرفت ─────────────────────────────────────────────
 
@@ -156,6 +152,7 @@ object Updater {
             try {
                 return downloadTo(c, proxyUrl, onProgress)
             } catch (t: Throwable) {
+                ServerLink.noteNet(t)
                 // مسیر بعدی: مستقیم
             }
         }
@@ -182,9 +179,7 @@ object Updater {
     private fun downloadTo(c: Context, url: String, onProgress: (Int, Long, Long) -> Unit): File {
         val out = apkFile(c)
         val tmp = File(out.absolutePath + ".part")
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 10000
-        conn.readTimeout = 20000
+        val conn = ServerLink.open(url, 10000, 20000)
         conn.instanceFollowRedirects = true
         try {
             val total = conn.contentLengthLong

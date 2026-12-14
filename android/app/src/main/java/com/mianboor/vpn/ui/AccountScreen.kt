@@ -198,7 +198,8 @@ fun AccountScreen(
                     }
                 }
             } else {
-                PanelCard(Modifier.padding(top = 12.dp), onClick = onUpgrade) {
+                // v2.27 — در حالت «همه‌چیز رایگان» کارت پلن‌ها کلیک‌پذیر نیست؛ هیچ مسیری به فروش نیست
+                PanelCard(Modifier.padding(top = 12.dp), onClick = { if (!freeAll) onUpgrade() }) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier.size(48.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)),
