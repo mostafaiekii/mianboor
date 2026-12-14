@@ -96,7 +96,7 @@ export async function GET(req: Request) {
       rev,
       flags,
       serverTime: Date.now(),
-      serverBuild: "2.4.0",
+      serverBuild: "2.5.0",
       latest,
       pay: {
         card: get("pay_card") || "6037-9977-XXXX-XXXX",

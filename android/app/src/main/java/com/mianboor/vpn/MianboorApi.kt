@@ -1090,16 +1090,18 @@ object MianboorApi {
         }
     }
 
-    /** تأیید یا رد سفارش. action = "approve" | "reject" */
-    fun adminOrderAction(serverUrl: String, adminKey: String, id: String, action: String): Boolean {
+    /** تأیید یا رد سفارش. action = "approve" | "reject" — v2.27 سه‌حالته: true نشست / null شبکه نشد / false سرور رد کرد. */
+    fun adminOrderAction(serverUrl: String, adminKey: String, id: String, action: String): Boolean? {
         val conn = adminConn(serverUrl, adminKey, "/api/admin/orders/$id", "POST")
         return try {
             sendJson(conn, JSONObject().put("action", action))
-            readOk(conn)
+            if (conn.responseCode in 200..299) readOk(conn) else false
         } catch (t: Throwable) {
             ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
-            false
+            null
+        } finally {
+            runCatching { conn.disconnect() }
         }
     }
 
@@ -1131,16 +1133,24 @@ object MianboorApi {
         }
     }
 
-    /** پرمیوم‌کردن دستگاه (days روز؛ 0 یعنی لغو). */
-    fun adminDevicePremium(serverUrl: String, adminKey: String, deviceId: String, days: Int): Boolean {
+    /**
+     * پرمیوم‌کردن دستگاه (days روز؛ 0 یعنی لغو).
+     * v2.27 — خروجی سه‌حالته است تا پنل پیام صادقانه بدهد:
+     *   true  = روی سرور نشست
+     *   null  = خودمان نرسیدیم (خطای شبکه — مسیر پل هم جواب نداد)
+     *   false = سرور جواب داد و رد کرد (کلید اشتباه/دستگاه نامعلوم)
+     */
+    fun adminDevicePremium(serverUrl: String, adminKey: String, deviceId: String, days: Int): Boolean? {
         val conn = adminConn(serverUrl, adminKey, "/api/admin/devices/$deviceId", "POST")
         return try {
             sendJson(conn, JSONObject().put("action", if (days > 0) "premium" else "revoke").put("days", days))
-            readOk(conn)
+            if (conn.responseCode in 200..299) readOk(conn) else false
         } catch (t: Throwable) {
             ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
-            false
+            null
+        } finally {
+            runCatching { conn.disconnect() }
         }
     }
 
@@ -1167,8 +1177,8 @@ object MianboorApi {
         }
     }
 
-    /** ذخیره‌ی تنظیمات پرداخت (شماره کارت و …) برای نمایش در اپ کاربران. */
-    fun adminSavePayInfo(serverUrl: String, adminKey: String, info: PayInfo): Boolean {
+    /** ذخیره‌ی تنظیمات پرداخت — v2.27 سه‌حالته: true نشست / null شبکه نشد / false سرور رد کرد. */
+    fun adminSavePayInfo(serverUrl: String, adminKey: String, info: PayInfo): Boolean? {
         val conn = adminConn(serverUrl, adminKey, "/api/admin/settings", "PUT")
         return try {
             sendJson(
@@ -1178,11 +1188,11 @@ object MianboorApi {
                     .put("payHolder", info.holder)
                     .put("payNote", info.note),
             )
-            readOk(conn)
+            if (conn.responseCode in 200..299) readOk(conn) else false
         } catch (t: Throwable) {
             ServerLink.noteNet(t)
             runCatching { conn.disconnect() }
-            false
+            null
         }
     }
 

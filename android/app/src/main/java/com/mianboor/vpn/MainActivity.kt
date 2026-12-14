@@ -1217,14 +1217,15 @@ private fun MbAppInner(
         }
         scope.launch(Dispatchers.IO) {
             // پیام دقیق سرور گرفته می‌شود — مثلا «لینک پروکسی نامعتبر است»
-            // v2.27 — دو تلاش با فاصله؛ اولی مستقیم، در شکست شبکه بعدی از پل می‌رود
+            // v2.27 — دو تلاش با فاصله؛ اولی مستقیم، در شکست شبکه بعدی از پل می‌رود؛
+            // موفقیت با break واقعی قطع می‌شود — POST دوباره یعنی پروکسی تکراری!
             var srvErr = ""
             var created: TgProxy? = null
-            repeat(2) { attempt ->
+            for (attempt in 0 until 2) {
                 created = runCatching {
                     MianboorApi.adminAddTgProxy(url, key, link, title) { e -> srvErr = e }
                 }.getOrNull()
-                if (created != null) return@repeat
+                if (created != null) break
                 if (attempt < 1) kotlinx.coroutines.delay(1500)
             }
             withContext(Dispatchers.Main) {
@@ -1369,13 +1370,14 @@ private fun MbAppInner(
         val key = AppPrefs.adminServerKey(context)
         if (!url.startsWith("http") || key.isBlank()) return
         scope.launch(Dispatchers.IO) {
-            // v2.27 — دو تلاش با فاصله تا تغییرات پنل روی اپراتورهای ایران هم می‌نشیند
-            repeat(2) { attempt ->
+            // v2.27 — دو تلاش با فاصله تا تغییرات پنل روی اپراتورهای ایران هم می‌نشیند؛
+            // موفقی اولین تلاش با break واقعی قطع می‌شود (PATCH دوباره = چرخش rev بیهوده)
+            for (attempt in 0 until 2) {
                 val ok = runCatching {
                     if (delete) MianboorApi.adminDeleteConfig(url, key, id)
                     else MianboorApi.adminPatchConfig(url, key, id, body ?: JSONObject())
                 }.getOrDefault(false)
-                if (ok) return@repeat
+                if (ok) break
                 if (attempt < 1) kotlinx.coroutines.delay(1500)
             }
         }
@@ -2076,11 +2078,21 @@ private fun MbAppInner(
             toast(t.trialOverUpsell)
             return
         }
+        // v2.27 — VIP خاموش؟ دکمهٔ کانکت خانه = سریع‌ترین نود زندهٔ بخش اینترنت
+        // رایگان با همان پروتکل‌های موجود (vless/vmess/trojan/ss) بر اساس پینگ
+        // واقعیِ تونل — نه عدد ساختگی، نه ارور «سروری منتشر نشده». منطق اتصال
+        // بخش رایگان یک کاراکتر هم عوض نمی‌شود؛ این فقط مسیریابیِ دکمه است.
+        // در حالت همه‌رایگان همهٔ کانفیگ‌ها برای همه آزاد است — همان مسیر عادی.
+        if (!premium && !freeAll && freeNetOn) {
+            freeFastConnect()
+            return
+        }
         val target = selectedConfig ?: bestConfig
         if (target == null) {
-            // v2.27 — حالت «همه‌چیز رایگان»: هرگز ارور «سروری منتشر نشده» نه؛
+            // v2.27 — تا وقتی بخش اینترنت رایگان از پنل خاموش نشده، هیچ‌وقت
+            // ارور «سروری منتشر نشده» نه — حتی برای کاربر VIP با لیست خالی؛
             // کاربر به سریع‌ترین مسیر زندهٔ بخش رایگان وصل می‌شود
-            if (freeAll) {
+            if (freeNetOn) {
                 freeFastConnect()
                 return
             }
@@ -2166,22 +2178,30 @@ private fun MbAppInner(
         }
     }
 
-    /** تأیید/رد سفارش روی سرور — دستگاه خریدار با sync بعدی پرمیوم می‌شود. */
+    /** تأیید/رد سفارش روی سرور — دستگاه خریدار با sync بعدی پرمیوم می‌شود.
+     *  v2.27 — ۳ تلاش با فاصله + پیام صادقانه: «نرسیدیم» با «سرور رد کرد» فرق دارد. */
     fun serverOrderAction(id: String, action: String) {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
+        val fa = AppPrefs.lang(context) == "fa"
         if (!url.startsWith("http") || key.isBlank()) {
-            toast("Set the server key in the Server tab first")
+            toast(if (fa) "اول کلید سرور را در تب Server ذخیره کن" else "Set the server key in the Server tab first")
             return
         }
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching { MianboorApi.adminOrderAction(url, key, id, action) }.getOrDefault(false)
+            var res: Boolean? = null
+            for (attempt in 0 until 3) {
+                res = runCatching { MianboorApi.adminOrderAction(url, key, id, action) }.getOrNull()
+                if (res == true) break // v2.27: true = نشست — تلاش‌های بعدی قطع (تأیید دوباره ممنوع)
+                if (attempt < 2) kotlinx.coroutines.delay(1500)
+            }
             withContext(Dispatchers.Main) {
                 toast(
                     when {
-                        !ok -> "Server action failed — check the key"
-                        action == "approve" -> "Approved — user gets premium on their next sync"
-                        else -> "Order rejected"
+                        res == true && action == "approve" -> "Approved — user gets premium on their next sync"
+                        res == true -> "Order rejected"
+                        res == null -> if (fa) "ذخیره نشد — اتصال سرور را چک کن" else "Save failed — check server connection"
+                        else -> if (fa) "سرور رد کرد — کلید مدیر را چک کن" else "Server rejected — check the admin key"
                     },
                 )
                 loadAdminData()
@@ -2190,22 +2210,33 @@ private fun MbAppInner(
         }
     }
 
-    /** پرمیوم‌کردن مستقیم دستگاه (خرید تلگرامی) یا لغو آن. days=0 یعنی لغو. */
+    /** پرمیوم‌کردن مستقیم دستگاه (خرید تلگرامی) یا لغو آن. days=0 یعنی لغو.
+     *  v2.27 — ۳ تلاش با فاصله روی اپراتورهای ایران + پیام صادقانهٔ جدا برای
+     *  «نرسیدیم» و «سرور رد کرد» — دیگر هیچ شکستی بی‌صدا یا گمراه‌کننده نیست. */
     fun serverDevicePremium(targetDevice: String, days: Int) {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
+        val fa = AppPrefs.lang(context) == "fa"
         if (!url.startsWith("http") || key.isBlank()) {
-            toast("Set the server key in the Server tab first")
+            toast(if (fa) "اول کلید سرور را در تب Server ذخیره کن" else "Set the server key in the Server tab first")
             return
         }
         scope.launch(Dispatchers.IO) {
-            val ok = runCatching { MianboorApi.adminDevicePremium(url, key, targetDevice, days) }.getOrDefault(false)
+            var res: Boolean? = null
+            for (attempt in 0 until 3) {
+                res = runCatching { MianboorApi.adminDevicePremium(url, key, targetDevice, days) }.getOrNull()
+                // v2.27: true = نشست — حلقه باید واقعاً بشکند؛ grant تجمعی است
+                // (+30d سه بار = ۹۰ روز!) و order/premium هیچ‌وقت دوباره زده نشود
+                if (res == true) break
+                if (attempt < 2) kotlinx.coroutines.delay(1500)
+            }
             withContext(Dispatchers.Main) {
                 toast(
                     when {
-                        !ok -> "Server action failed — check the key"
-                        days > 0 -> "$targetDevice premium for $days days — they get it on next sync"
-                        else -> "$targetDevice downgraded to free"
+                        res == true && days > 0 -> "$targetDevice premium for $days days — they get it on next sync"
+                        res == true -> "$targetDevice downgraded to free"
+                        res == null -> if (fa) "ذخیره نشد — اتصال سرور را چک کن" else "Save failed — check server connection"
+                        else -> if (fa) "سرور رد کرد — کلید مدیر را چک کن" else "Server rejected — check the admin key"
                     },
                 )
                 loadAdminData()
@@ -2214,25 +2245,33 @@ private fun MbAppInner(
         }
     }
 
-    /** ذخیره‌ی اطلاعات کارت‌به‌کارت روی سرور (در اپ همه‌ی کاربران دیده می‌شود). */
+    /** ذخیره‌ی اطلاعات کارت‌به‌کارت روی سرور (در اپ همه‌ی کاربران دیده می‌شود).
+     *  v2.27 — پیام صادقانهٔ جدا برای «نرسیدیم» و «سرور رد کرد». */
     fun savePayInfo(info: PayInfo) {
         val url = AppPrefs.serverUrl(context)
         val key = AppPrefs.adminServerKey(context)
+        val fa = AppPrefs.lang(context) == "fa"
         if (!url.startsWith("http") || key.isBlank()) {
-            toast("Set the server key in the Server tab first")
+            toast(if (fa) "اول کلید سرور را در تب Server ذخیره کن" else "Set the server key in the Server tab first")
             return
         }
         scope.launch(Dispatchers.IO) {
             // v2.27 — مثل سوییچ‌ها: ۳ تلاش با فاصله؛ مسیر پل در شکست از لایهٔ ServerLink
-            var ok = false
-            repeat(3) { attempt ->
-                ok = runCatching { MianboorApi.adminSavePayInfo(url, key, info) }.getOrDefault(false)
-                if (ok) return@repeat
+            var res: Boolean? = null
+            for (attempt in 0 until 3) {
+                res = runCatching { MianboorApi.adminSavePayInfo(url, key, info) }.getOrNull()
+                if (res == true) break // موفق — تلاش‌های بعدی بیهوده است
                 if (attempt < 2) kotlinx.coroutines.delay(1500)
             }
             withContext(Dispatchers.Main) {
-                toast(if (ok) "Payment info saved — users see it instantly" else "Save failed — check the key")
-                if (ok) payInfo = info
+                when {
+                    res == true -> {
+                        payInfo = info
+                        toast(if (fa) "ذخیره شد — همین حالا برای همهٔ کاربران دیده می‌شود" else "Payment info saved — users see it instantly")
+                    }
+                    res == null -> toast(if (fa) "ذخیره نشد — اتصال سرور را چک کن" else "Save failed — check server connection")
+                    else -> toast(if (fa) "سرور رد کرد — کلید مدیر را چک کن" else "Server rejected — check the admin key")
+                }
             }
         }
     }
@@ -2265,11 +2304,12 @@ private fun MbAppInner(
         }
         scope.launch(Dispatchers.IO) {
             // v2.27 — روی اپراتورهای ایران اولین تلاش زیاد تایم‌اوت می‌شود؛
-            // ۳ بار با فاصلهٔ ۱٫۵ ثانیه + خود لایهٔ ServerLink در شکست، مسیر پل را می‌گذارد
+            // ۳ بار با فاصلهٔ ۱٫۵ ثانیه + خود لایهٔ ServerLink در شکست، مسیر پل را می‌گذارد؛
+            // موفقیت با break واقعی قطع می‌شود
             var ok = false
-            repeat(3) { attempt ->
+            for (attempt in 0 until 3) {
                 ok = runCatching { MianboorApi.adminSetFlags(url, key, sell, freeNet) }.getOrDefault(false)
-                if (ok) return@repeat
+                if (ok) break
                 if (attempt < 2) kotlinx.coroutines.delay(1500)
             }
             withContext(Dispatchers.Main) {
@@ -2368,12 +2408,19 @@ private fun MbAppInner(
             }
             scope.launch(Dispatchers.IO) {
                 // کلید (سرور جدید) → اگر نشد کوکی با رمز مدیر (سرور قدیمی)
+                // v2.27 — دو تلاش با فاصله روی اپراتورهای ایران؛ موفقیت با break
+                // واقعی قطع می‌شود تا هیچ انتشارِ موفقی دوباره POST نشود
                 var srvErr = ""
-                val how = runCatching {
-                    MianboorApi.adminAddConfigAny(
-                        url, key, AppPrefs.adminServerPass(context), name, country, link, prem,
-                    ) { e -> srvErr = e }
-                }.getOrDefault("none")
+                var how = "none"
+                for (attempt in 0 until 2) {
+                    how = runCatching {
+                        MianboorApi.adminAddConfigAny(
+                            url, key, AppPrefs.adminServerPass(context), name, country, link, prem,
+                        ) { e -> srvErr = e }
+                    }.getOrDefault("none")
+                    if (how != "none") break
+                    if (attempt < 1) kotlinx.coroutines.delay(1500)
+                }
                 withContext(Dispatchers.Main) {
                     if (how != "none") {
                         toast(

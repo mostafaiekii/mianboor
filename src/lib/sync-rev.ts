@@ -11,17 +11,31 @@ import crypto from "node:crypto";
  * بدون اسکرول دستی، بدون «انگار افلاینه».
  *
  * خودِ اثر از داده واقعی ساخته می‌شود (تعداد + آخرین تغییر کانفیگ‌های فعال،
- * پروکسی‌های فعال تلگرام و نسخهٔ اعلامی) — هیچ شمارنده‌ای که ممکن است
- * جا بماند وجود ندارد؛ هر تغییری در دیتابیس، rev را عوض می‌کند.
+ * پروکسی‌های فعال تلگرام، وضعیت پرمیوم دستگاه‌ها و نسخهٔ اعلامی) — هیچ
+ * شمارنده‌ای که ممکن است جا بماند وجود ندارد؛ هر تغییری در دیتابیس، rev را عوض می‌کند.
+ *
+ * v2.5 — وضعیت پرمیوم دستگاه‌ها هم داخل هش است: وقتی مدیر از پنل VIP یک
+ * دستگاه را می‌بندد/باز می‌کند، rev عوض می‌شود و همان اپِ باز حداکثر ~۳۰
+ * ثانیه بعد سنک کامل می‌گیرد — یعنی لوگوی طلایی اکانت و دسترسی VIP بیدرنگ
+ * با سوییچ مدیر همگام می‌شود، نه بعد از ۱۵ دقیقه.
  */
 export async function syncRev(): Promise<string> {
   await ensureDb();
-  const [cfgAgg, tgAgg, latest, flagRows] = await Promise.all([
+  const [cfgAgg, tgAgg, devAgg, latest, flagRows] = await Promise.all([
     db.vpnConfig
       .aggregate({ _count: true, _max: { updatedAt: true }, where: { active: true } })
       .catch(() => null),
     db.tgProxy
       .aggregate({ _count: true, _max: { updatedAt: true }, where: { active: true } })
+      .catch(() => null),
+    // v2.5 — فقط دستگاه‌های پرمیومِ همین حالا (تعداد + دیرترین انقضا)؛
+    // سوییچ VIP مدیر این دو را عوض می‌کند → rev عوض می‌شود → سنک کامل
+    db.device
+      .aggregate({
+        _count: true,
+        _max: { premiumUntil: true },
+        where: { premiumUntil: { gt: new Date() } },
+      })
       .catch(() => null),
     db.appSetting
       .findMany({ where: { key: { in: ["latest_code", "pay_card"] } } })
@@ -33,13 +47,14 @@ export async function syncRev(): Promise<string> {
   ]);
   const cfg = cfgAgg ? `${cfgAgg._count}|${cfgAgg._max.updatedAt?.toISOString() ?? ""}` : "x";
   const tg = tgAgg ? `${tgAgg._count}|${tgAgg._max.updatedAt?.toISOString() ?? ""}` : "x";
+  const dev = devAgg ? `${devAgg._count}|${devAgg._max.premiumUntil?.toISOString() ?? ""}` : "x";
   const ver = latest.find((s) => s.key === "latest_code")?.value ?? "";
   const pay = latest.find((s) => s.key === "pay_card")?.value ?? "";
   const fMode = flagRows.find((s) => s.key === "app_mode")?.value ?? "sell";
   const fNet = flagRows.find((s) => s.key === "free_net")?.value ?? "1";
   return crypto
     .createHash("sha1")
-    .update(`${cfg}#${tg}#${ver}#${pay}#${fMode}#${fNet}`)
+    .update(`${cfg}#${tg}#${dev}#${ver}#${pay}#${fMode}#${fNet}`)
     .digest("hex")
     .slice(0, 12);
 }
