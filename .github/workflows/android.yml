@@ -19,6 +19,12 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # پیام تگِ انوتیت‌شده فقط با کل تاریخ و خودِ آبجکت تگ در دسترس است؛
+          # checkout کم‌عمق پیش‌فرض آبجکت تگ را نمی‌آورد و «یادداشت‌های ریلیز»
+          # به متن یک‌خطی پیش‌فرض برمی‌گشت (بدنهٔ خالی v2.27.0 — ریشه‌یابی‌شده)
+          fetch-depth: 0
+          fetch-tags: true
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
