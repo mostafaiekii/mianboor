@@ -145,13 +145,28 @@ jobs:
           path: ${{ env.APK_NAME }}
 
       # پیام تگِ انوتیت‌شده = بدنهٔ ریلیز؛ تا صفحهٔ گیت‌هاب و یادداشت‌های اپ خالی نمانند
+      # نکتهٔ ریشه‌یابی‌شدهٔ v2.28: actions/checkout هنگام پردازش تگِ انوتیت‌شده،
+      # ریفِ محلی تگ را به lightweight بازنویسی می‌کند (مستقیم به commit می‌چسباند)
+      # — پس اول تگ را از ریموت دوباره fetch --force می‌کنیم؛ اگر باز هم نشد،
+      # از خود API گیت‌هاب پیام تگ را می‌گیریم (SHA از ls-remote).
       - name: Prepare release notes (annotated tag message)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" 2>/dev/null || true
           if [ "$(git cat-file -t "refs/tags/$TAG" 2>/dev/null || true)" = "tag" ]; then
             git tag -l --format='%(contents:subject)%0a%0a%(contents:body)' "$TAG" > release-notes.md
           else
-            echo "Release ${GITHUB_REF_NAME#v}" > release-notes.md
+            SHA=$(git ls-remote origin "refs/tags/$TAG" | cut -f1)
+            MSG=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" \
+              "https://api.github.com/repos/${GITHUB_REPOSITORY}/git/tags/$SHA" \
+              | jq -r 'if .object.type == "tag" then .message else "" end' 2>/dev/null || true)
+            if [ -n "$MSG" ] && [ "$MSG" != "null" ]; then
+              printf '%s' "$MSG" > release-notes.md
+            else
+              echo "Release ${GITHUB_REF_NAME#v}" > release-notes.md
+            fi
           fi
           cat release-notes.md
 
