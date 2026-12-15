@@ -20,7 +20,11 @@ export function adminToken(): string {
 }
 
 export function checkPassword(password: string): boolean {
-  return ADMIN_PASSWORD.length > 0 && password === ADMIN_PASSWORD;
+  if (ADMIN_PASSWORD.length === 0) return false;
+  // مقایسهٔ زمان‌ثابت — جلوی نشت طول/پیشوند رمز از طریق زمان پاسخ را می‌گیرد
+  const a = crypto.createHash("sha256").update(password).digest();
+  const b = crypto.createHash("sha256").update(ADMIN_PASSWORD).digest();
+  return crypto.timingSafeEqual(a, b);
 }
 
 export async function isAdmin(): Promise<boolean> {
@@ -33,7 +37,14 @@ export async function isAdmin(): Promise<boolean> {
  */
 export function adminKeyValid(req: Request): boolean {
   const key = req.headers.get("x-admin-key") ?? "";
-  return key.length > 0 && ((ADMIN_SYNC_KEY.length > 0 && key === ADMIN_SYNC_KEY) || (ADMIN_PASSWORD.length > 0 && key === ADMIN_PASSWORD));
+  if (key.length === 0) return false;
+  const k = crypto.createHash("sha256").update(key).digest();
+  for (const secret of [ADMIN_SYNC_KEY, ADMIN_PASSWORD]) {
+    if (secret.length > 0 && crypto.timingSafeEqual(k, crypto.createHash("sha256").update(secret).digest())) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export async function isAdminReq(req: Request): Promise<boolean> {
@@ -66,4 +77,55 @@ export function CLIENT_TOKEN_sha8(): string | null {
 
 export function ADMIN_SYNC_KEY_sha8(): string | null {
   return sha8(ADMIN_SYNC_KEY);
+}
+
+/* ── v2.30.1 — محدودیت تلاش ورود مدیر (ضد brute-force) ─────────────────────
+ * ۵ رمز اشتباه ⇒ قفل ۱۰ دقیقه برای همان IP. حافظهٔ همین instance است؛
+ * در سرورلس هم باز موج رمزهای سریع را می‌بندد و با cold start خشش می‌خورد
+ * (مهاجم هیچ‌وقت بیش از یک موج سریع ندارد) — به‌علاوهٔ تأخیر خطا.
+ */
+type LoginAttempt = { count: number; lockedUntil: number };
+const loginAttempts = new Map<string, LoginAttempt>();
+const MAX_ATTEMPTS = 5;
+const LOCK_MS = 10 * 60 * 1000;
+
+export function clientIp(req: Request): string {
+  const xf = req.headers.get("x-forwarded-for") ?? "";
+  return xf.split(",")[0]?.trim() || "unknown";
+}
+
+/** ثانیه‌های باقی‌ماندهٔ قفل — صفر یعنی باز است. */
+export function loginLockedSeconds(ip: string): number {
+  const a = loginAttempts.get(ip);
+  if (!a || a.lockedUntil === 0) return 0;
+  const remain = a.lockedUntil - Date.now();
+  if (remain <= 0) {
+    loginAttempts.delete(ip);
+    return 0;
+  }
+  return Math.ceil(remain / 1000);
+}
+
+/** یک تلاش ناموفق ثبت می‌کند؛ با رسیدن به سقف، قفل شروع می‌شود. */
+export function registerLoginFail(ip: string): void {
+  const a = loginAttempts.get(ip) ?? { count: 0, lockedUntil: 0 };
+  a.count += 1;
+  if (a.count >= MAX_ATTEMPTS) {
+    a.lockedUntil = Date.now() + LOCK_MS;
+    a.count = 0;
+  }
+  loginAttempts.set(ip, a);
+  // پاکسازی گاه‌به‌گاه تا حافظه رشد نکند
+  if (loginAttempts.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of loginAttempts) {
+      if (v.lockedUntil !== 0 && v.lockedUntil < now) loginAttempts.delete(k);
+      if (loginAttempts.size <= 400) break;
+    }
+  }
+}
+
+/** ورود موفق — تمام شمارنده‌های آن IP پاک می‌شود. */
+export function registerLoginSuccess(ip: string): void {
+  loginAttempts.delete(ip);
 }

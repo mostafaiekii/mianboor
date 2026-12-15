@@ -110,10 +110,9 @@ jobs:
           SERVER_URL="${MIANOOR_SERVER_URL:-https://mianboor.vercel.app}"
           CLIENT_TOKEN="${MIANOOR_CLIENT_TOKEN:-}"
           echo "Building with SERVER_URL=$SERVER_URL"
-          # اثر انگشت توکن‌ها (۸ حرف اول sha256) — با fingerprint در /api/health مقایسه
-          # شود؛ نابرابری یعنی همین نسخه‌های اپ ۴۰۱ می‌گیرند و کانفیگ‌ها را نمی‌بینند
-          echo "client_token_sha8=$(printf '%s' "$CLIENT_TOKEN" | sha256sum | cut -c1-8)"
-          echo "admin_key_sha8=$(printf '%s' "${MIANOOR_ADMIN_KEY:-}" | sha256sum | cut -c1-8)"
+          # v2.30.1 — اثر انگشت توکن‌ها دیگر در لاگ چاپ نمی‌شود؛ لاگ‌های GitHub Actions
+          # برای ریپوی عمومی همه‌کسی می‌تواند بخواند و حتی ۸ حرف اول هش هم لازم نیست دیده شود.
+          # مقایسهٔ fingerprint همچنان در /api/health انجام می‌شود — فقط بدون چاپ در لاگ.
           ./gradlew :app:assembleRelease --no-daemon --stacktrace \
             -PMIANOOR_SERVER_URL="$SERVER_URL" \
             -PMIANOOR_CLIENT_TOKEN="$CLIENT_TOKEN" \
