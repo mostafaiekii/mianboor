@@ -45,7 +45,9 @@ dependencies {
     implementation("io.netty:netty-transport:4.1.115.Final")
     implementation("io.netty:netty-handler-proxy:4.1.115.Final")
     implementation("org.conscrypt:conscrypt-android:2.5.2")
-    implementation("org.bouncycastle:bcpkix-jdk18on:1.78.1")
+    // api — نه implementation: WarpIdentity در ماژول app از X25519 استفاده می‌کند؛
+    // implementation به ماژول مصرف‌کننده نشت نمی‌کند و build release را می‌شکند
+    api("org.bouncycastle:bcpkix-jdk18on:1.78.1")
     implementation("org.tomlj:tomlj:2.2.0")
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
