@@ -18,10 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
 import com.mianboor.vpn.R
+import com.mianboor.vpn.ui.TG_CHANNEL
 
 /** صفحهٔ حریم خصوصی و بدون لاگ — صادقانه و شفاف (نسخهٔ ۲). */
 @Composable
@@ -29,6 +33,7 @@ fun PrivacyScreen(lang: Lang, onBack: () -> Unit) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
     val rtl = lang == Lang.FA
+    val context = LocalContext.current
 
     Column(
         Modifier
@@ -54,7 +59,9 @@ fun PrivacyScreen(lang: Lang, onBack: () -> Unit) {
             R.drawable.ic_ban to (t.p2t to t.p2b),
             R.drawable.ic_lock to (t.p3t to t.p3b),
             R.drawable.ic_settings to (t.p4t to t.p4b),
-        ).forEach { (icon, pair) ->
+            R.drawable.ic_trash_2 to (t.p5t to t.p5b),
+            R.drawable.ic_send to (t.p6t to t.p6b),
+        ).forEachIndexed { idx, (icon, pair) ->
             val (title, body) = pair
             Column(
                 Modifier
@@ -62,6 +69,16 @@ fun PrivacyScreen(lang: Lang, onBack: () -> Unit) {
                     .padding(top = 12.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(mb.panel)
+                    // v2.30 — کارت آخر (شفافیت و تماس) قابل لمس است: کانال رسمی @Mianboor
+                    .then(
+                        if (idx == 5) Modifier.clickable {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, Uri.parse(TG_CHANNEL)),
+                                )
+                            }
+                        } else Modifier,
+                    )
                     .padding(16.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

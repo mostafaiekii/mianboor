@@ -131,7 +131,8 @@ fun UsageSheet(
                 )
                 Text(t.usageSrvSub, color = mb.dim, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
                 servers.forEach { (name, cc, bytes) ->
-                    UsageRow(label = name, flag = cc, bytes = bytes, max = maxSrv)
+                    // v2.30 — مخفف کشور کنار نام سرور، هم‌خوان با نشان اصلی صفحهٔ اصلی
+                    UsageRow(label = name, flag = cc, code = cc.uppercase(java.util.Locale.US), bytes = bytes, max = maxSrv)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -192,9 +193,9 @@ private fun UsageChart14(lang: Lang) {
     }
 }
 
-/** یک ردیف مصرف: باکس ۳۶dp (پرچم یا حرف اول) + نام + نوار درصد + حجم. */
+/** یک ردیف مصرف: باکس ۳۶dp (پرچم یا حرف اول) + نام (+ مخفف کشور) + نوار درصد + حجم. */
 @Composable
-private fun UsageRow(label: String, flag: String?, bytes: Long, max: Long) {
+private fun UsageRow(label: String, flag: String?, code: String? = null, bytes: Long, max: Long) {
     val mb = LocalMb.current
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
@@ -212,8 +213,19 @@ private fun UsageRow(label: String, flag: String?, bytes: Long, max: Long) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     label, color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                    maxLines = 1, modifier = Modifier.weight(1f),
+                    maxLines = 1, modifier = Modifier.weight(1f, fill = false),
                 )
+                if (code != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        code, color = mb.glow, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.glow.copy(alpha = 0.14f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp),
+                    )
+                }
+                Spacer(Modifier.weight(1f))
                 Text(fmtMb(bytes), color = mb.dim, fontSize = 10.sp)
             }
             Spacer(Modifier.height(4.dp))

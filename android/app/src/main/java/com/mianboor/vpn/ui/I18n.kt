@@ -5,6 +5,8 @@ package com.mianboor.vpn.ui
 enum class Lang { EN, FA }
 
 const val TG_SUPPORT = "https://t.me/member9"
+/** کانال رسمی مین‌بور — از صفحهٔ اصلی (کنار لوکیشن مقصد) و انتهای حریم خصوصی لینک می‌شود. */
+const val TG_CHANNEL = "https://t.me/Mianboor"
 
 interface Strings {
     val home: String
@@ -336,6 +338,10 @@ interface Strings {
     val p3b: String
     val p4t: String
     val p4b: String
+    val p5t: String
+    val p5b: String
+    val p6t: String
+    val p6b: String
     val codesTab: String
     val codesGift: String
     val codesPromo: String
@@ -884,6 +890,10 @@ object EnStrings : Strings {
     override val p3b = "Traffic is encrypted end-to-end (VLESS · Reality · TLS · WireGuard) and DNS is resolved inside the tunnel. If the tunnel ever drops, Kill Switch blocks all traffic so your real IP never leaks."
     override val p4t = "What runs on your phone only"
     override val p4b = "The free-protocol pool and Telegram proxies are fetched from public sources and applied locally on your device; Guardian blocklists are enforced inside the app itself. Split tunneling and your DNS choice stay fully in your hands."
+    override val p5t = "Your data, your control"
+    override val p5b = "Everything Mianboor keeps on this device — servers, settings, tokens, usage history — can be wiped in one tap from Settings → Delete data. Because there is no account, nothing is stored anywhere else that would need deleting. We never sell, share or broker data — there is nothing to sell."
+    override val p6t = "Transparency & contact"
+    override val p6b = "This policy describes exactly how the app behaves today; if it ever changes, this screen is updated before the new version ships. Questions, reports or data requests — official Telegram channel: @Mianboor."
     override val codesTab = "Codes"
     override val codesGift = "Gift codes"
     override val codesPromo = "Promo codes"
@@ -1438,6 +1448,10 @@ object FaStrings : Strings {
     override val p3b = "ترافیک سرتاسر رمز می‌شود (VLESS · Reality · TLS · WireGuard) و DNS از داخل تونل resolve می‌شود. اگر تونل قطع شود، Kill Switch همهٔ ترافیک را می‌بندد تا آی‌پی واقعی‌تان هرگز لو نرود."
     override val p4t = "چه چیزی فقط روی گوشی خودت اجرا می‌شود"
     override val p4b = "استخر پروتکل‌های رایگان و پروکسی‌های تلگرام از سورس‌های عمومی گرفته و لوکال روی دستگاه اعمال می‌شوند؛ مسدودسازی گاردین هم داخل خود اپ اجرا می‌شود. تونل‌گذاری انتخابی و DNS دلخواه کاملاً دست خودت است."
+    override val p5t = "داده‌ی تو، اختیار تو"
+    override val p5b = "همهٔ داده‌هایی که مین‌بور روی این دستگاه نگه داشته — سرورها، تنظیمات، توکن‌ها، تاریخچهٔ مصرف — با یک ضربه از «تنظیمات ← حذف داده» پاک می‌شود. چون حساب کاربری وجود ندارد، هیچ دادهٔ دیگری جایی ذخیره نشده که لازم باشد حذف شود. داده‌ای که وجود ندارد را نمی‌شود فروخت، به‌اشتراک گذاشت یا دست‌به‌دست کرد."
+    override val p6t = "شفافیت و تماس"
+    override val p6b = "این سند دقیقاً رفتار امروز اپ را توصیف می‌کند؛ اگر روزی تغییر کند، همین صفحه پیش از انتشار نسخهٔ جدید به‌روز می‌شود. سؤال، گزارش مشکل یا درخواست دربارهٔ داده‌ها — کانال رسمی تلگرام: @Mianboor."
     override val codesTab = "کدها"
     override val codesGift = "کد هدیه"
     override val codesPromo = "کد تخفیف"

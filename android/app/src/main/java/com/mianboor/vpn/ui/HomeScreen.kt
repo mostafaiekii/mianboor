@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -54,6 +55,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.content.Intent
+import android.net.Uri
 import com.mianboor.vpn.ConfigItem
 import com.mianboor.vpn.R
 import java.util.Locale
@@ -133,6 +136,8 @@ fun HomeScreen(
     val t = stringsOf(lang)
     val mb = LocalMb.current
     val rtl = lang == Lang.FA
+    // v2.30 — برای باز کردن کانال رسمی تلگرام (@Mianboor) از نشان کنار لوکیشن مقصد
+    val context = LocalContext.current
     val on = state == "on"
     val busy = state == "connecting"
     val blocked = state == "blocked"
@@ -359,22 +364,63 @@ fun HomeScreen(
                 // v2.29 — دیگر شرط server != null نیست: کشور یا نام سرور واقعیِ
                 // نشست جاری (عادی، رایگان یا موتوردار) منبع نشان است تا نشست‌های
                 // بدون کشور (Psiphon/Tor/…) هم همیشه لوکیشن مقصد را نشان بدهند
+                // v2.30 — مخفف کشور (DE/NL/…) کنار نام + نشان کانال رسمی @Mianboor کنارشان
                 if (on && !showFlash && (destCc != null || destName.isNotBlank())) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                         modifier = Modifier
+                            .fillMaxWidth()
                             .padding(top = 8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(mb.panel)
-                            .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
-                            .padding(horizontal = 12.dp, vertical = 5.dp),
+                            .horizontalScroll(rememberScrollState()),
                     ) {
-                        Flag(destCc ?: "xx", 15.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            destCc?.let { countryName(it, lang) } ?: destName,
-                            color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(mb.panel)
+                                .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Flag(destCc ?: "xx", 15.dp)
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                destCc?.let { countryName(it, lang) } ?: destName,
+                                color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                            destCc?.let { cc ->
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    cc.uppercase(Locale.US),
+                                    color = mb.glow, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(mb.glow.copy(alpha = 0.14f))
+                                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
+                        // v2.30 — کانال رسمی تلگرام کنار لوکیشن مقصد — لمس → @Mianboor
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(mb.gold.copy(alpha = 0.10f))
+                                .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                .clickable {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TG_CHANNEL)))
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Icon(ic(R.drawable.ic_send), null, tint = mb.gold, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                "@Mianboor",
+                                color = mb.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
                     }
                 }
                 if (showFlash && on) {
@@ -533,7 +579,21 @@ fun HomeScreen(
                     else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
                     Spacer(Modifier.width(16.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        // v2.30 — مخفف کشور کنار نام سرور تا کارت اطلاعات اتصال با نشان اصلی هم‌خوان باشد
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            if (server != null && server.country.isNotBlank() && server.country != "xx") {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    server.country.uppercase(Locale.US),
+                                    color = mb.glow, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(mb.glow.copy(alpha = 0.14f))
+                                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                                )
+                            }
+                        }
                         if (server != null) {
                             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Bars(server.ping)
