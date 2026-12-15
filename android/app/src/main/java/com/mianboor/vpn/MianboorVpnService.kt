@@ -386,6 +386,56 @@ class MianboorVpnService : VpnService() {
                 "هیچ مسیر واقعی روی این شبکه بالا نیامد",
                 "نردبان کامل امتحان شد — خانهٔ دیگری را انتخاب کن یا اپراتور را عوض کن",
             )
+            // v2.29 — گاردین در حالت موتور: مشکل واقعی این بود که در این حالت
+            // هستهٔ xray اصلاً بالا نمی‌آید و ترافیک TUN مستقیم به سوکسِ موتور
+            // می‌رود — یعنی قوانین مسدودسازی گاردین هیچ اثری نداشتند (دقیقاً
+            // گزارشِ «با فعال بودن پورن و تبلیغات یوتیوب باز هم باز می‌شوند»).
+            // راه‌حل: یک هستهٔ xray سبکِ «فقط فیلتر» بین tun2socks و موتور:
+            //   TUN → سوکسِ این هسته (قوانین گاردین اینجا اعمال می‌شود) → سوکسِ موتور
+            // اگر این هسته به هر دلیلی بالا نیاید، اتصال مستقیم به موتور ادامه
+            // پیدا می‌کند — اتصال مقدم بر فیلتر است.
+            val gset = AppPrefs.guardian(this@MianboorVpnService)
+            if (gset.isNotEmpty()) {
+                val chainOk = runCatching {
+                    var appPort = AppPrefs.socksPort(this@MianboorVpnService)
+                    if (appPort == port || isPortBusy(appPort)) appPort = freeSocksPort(appPort)
+                    // هرگز پورت موتور را اشغال نکن — ورودی و خروجی یکی شود یعنی حلقهٔ بی‌پایان
+                    if (appPort == port) return@runCatching false
+                    val gFile = File(filesDir, "xray-guard.json")
+                    gFile.writeText(
+                        XrayConfigBuilder.buildGuardianChainConfig(
+                            gset,
+                            AppPrefs.blockQuic(this@MianboorVpnService),
+                            appPort,
+                            port,
+                            listenAll = AppPrefs.tetherOn(this@MianboorVpnService) && !proxyOnly,
+                        ),
+                    )
+                    val gbin = File(applicationInfo.nativeLibraryDir, "libxray.so")
+                    if (!gbin.exists()) return@runCatching false
+                    runCatching { xray?.destroy() }
+                    runCatching { File(filesDir, "xray.log").writeText("") }
+                    val gproc = ProcessBuilder(gbin.absolutePath, "run", "-c", gFile.absolutePath)
+                        .redirectErrorStream(true)
+                        .start()
+                    xray = gproc
+                    Thread {
+                        runCatching {
+                            gproc.inputStream.bufferedReader().forEachLine { line ->
+                                runCatching { File(filesDir, "xray.log").appendText(line + "\n") }
+                            }
+                        }
+                    }.start()
+                    val up = waitForSocks(appPort, timeoutMs = 6000)
+                    if (up) socksPort = appPort
+                    up
+                }.getOrDefault(false)
+                if (!chainOk) {
+                    runCatching { xray?.destroy() }
+                    xray = null
+                    socksPort = port
+                }
+            }
         } else {
             // نشست موتوردار قبلی (اگر بود) خاموش شود — xray جایگزین می‌شود
             engineActive = false
@@ -580,7 +630,9 @@ class MianboorVpnService : VpnService() {
             while (isActive) {
                 // v2.14.0: موتورهای مستقل — زنده‌بودنشان خودش چک می‌شود؛
                 // در حالت پروکسی xray اصلاً بالا نمی‌آید و نباید حلقهٔ اتصال دوباره راه بیندازد.
-                val engineAlive = if (engineActive) FreeEngine.anyAlive()
+                // v2.29: اگر زنجیرهٔ گاردین (هستهٔ فیلتر سبک) مرده باشد هم ترافیک
+                // دیگر رد نمی‌شود — زنده‌بودنش هم شرط است تا Kill Switch/ری‌استارت برسد.
+                val engineAlive = if (engineActive) FreeEngine.anyAlive() && (xray == null || xray?.isAlive == true)
                     else if (proxyOnly) xray?.isAlive == true
                     else TProxyService.isRunning()
                 if (!engineAlive) {

@@ -577,7 +577,7 @@ fun SettingsScreen(
                 }
             }
             }
-            // تب ۴ — درباره: حریم خصوصی، پشتیبانی، نسخه، دربارهٔ اپ
+            // تب ۴ — درباره: حریم خصوصی، پشتیبانی، نسخه
             else -> {
             PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenPrivacy) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -624,20 +624,8 @@ fun SettingsScreen(
                     FwdChevron(rtl)
                 }
             }
-            PanelCard(Modifier.padding(top = 12.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(ic(R.drawable.ic_info), null, tint = mb.dim, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(t.about, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                    Text(
-                        t.aboutLine(BuildConfig.VERSION_NAME),
-                        color = mb.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp),
-                    )
-                    Text(t.noKey, color = mb.dim, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 4.dp))
-                }
-            }
+            // v2.29 — کارت «درباره اپ» حذف شد: نسخه در ردیف «نسخه» بالایی دیده
+            // می‌شود و حریم خصوصی هم کارت اختصاصی خودش را دارد — تکرار بی‌دلیل نبود
             }
         }
         Spacer(Modifier.height(14.dp))

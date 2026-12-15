@@ -125,6 +125,10 @@ fun HomeScreen(
     onProfile: (String) -> Unit = {},
     // v2.25 — بخش «اینترنت رایگان» فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
     freeVisible: Boolean = true,
+    // v2.29 — لوکیشن مقصد: کد کشور واقعی سرورِ وصل‌شده (حتی نشست رایگان/موتوری)
+    // + نام نمایشی برای وقتی که کشور آزاد نیست (خانه‌های موتوردار مثل Psiphon)
+    destCc: String? = null,
+    destName: String = "",
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
@@ -352,7 +356,10 @@ fun HomeScreen(
                     }
                 }
                 // v2.25 — کشور مقصد همیشه زیر وضعیت اتصال دیده می‌شود (گرافیکی و ریز)
-                if (on && server != null && !showFlash) {
+                // v2.29 — دیگر شرط server != null نیست: کشور یا نام سرور واقعیِ
+                // نشست جاری (عادی، رایگان یا موتوردار) منبع نشان است تا نشست‌های
+                // بدون کشور (Psiphon/Tor/…) هم همیشه لوکیشن مقصد را نشان بدهند
+                if (on && !showFlash && (destCc != null || destName.isNotBlank())) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
@@ -362,15 +369,15 @@ fun HomeScreen(
                             .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 5.dp),
                     ) {
-                        Flag(server.country, 15.dp)
+                        Flag(destCc ?: "xx", 15.dp)
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            countryName(server.country, lang),
+                            destCc?.let { countryName(it, lang) } ?: destName,
                             color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
-                if (showFlash && on && server != null) {
+                if (showFlash && on) {
                     // فلش لحظه اتصال: پرچم مبدا → متن → پرچم سرور
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -386,7 +393,7 @@ fun HomeScreen(
                         Text(
                             t.connectFlash(
                                 countryName(originCc, lang),
-                                countryName(server.country, lang),
+                                destCc?.let { countryName(it, lang) }.takeUnless { it.isNullOrBlank() } ?: destName.ifBlank { countryName(originCc, lang) },
                             ),
                             color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -394,7 +401,7 @@ fun HomeScreen(
                         Spacer(Modifier.width(6.dp))
                         Text("→", color = mb.dim, fontSize = 12.sp)
                         Spacer(Modifier.width(6.dp))
-                        Flag(server.country, 18.dp)
+                        Flag(destCc ?: "xx", 18.dp)
                     }
                 }
                 if (warn != null && !on) {
@@ -469,66 +476,9 @@ fun HomeScreen(
                 }
             }
 
-            // ── current server card ──
-            PanelCard(
-                Modifier.padding(top = 20.dp),
-                onClick = onPickServer,
-            ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (server != null) Flag(server.country, 40.dp)
-                    else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                        if (server != null) {
-                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Bars(server.ping)
-                                Spacer(Modifier.width(8.dp))
-                                Text("${server.ping} ms", color = mb.dim, fontSize = 13.sp)
-                            }
-                        }
-                    }
-                    FwdChevron(rtl)
-                }
-            }
-
-            // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
-            // v2.25: فقط وقتی از پنل مدیر خاموش نشده باشد
-            if (freeVisible) {
-                PanelCard(Modifier.padding(top = 10.dp), onClick = onOpenFree) {
-                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(40.dp).clip(CircleShape).background(mb.glow.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(ic(R.drawable.ic_globe), null, tint = mb.glow, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(t.freeTitle, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                Spacer(Modifier.width(6.dp))
-                                // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
-                                Text(
-                                    t.freeBeta,
-                                    color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(mb.gold.copy(alpha = 0.14f))
-                                        .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
-                            }
-                            Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
-                        }
-                        FwdChevron(rtl)
-                    }
-                }
-            }
-
-            // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
-
             // ── v2.17: حالت‌های سریع — هر کدام تنظیم واقعی هسته را عوض می‌کند ──
+            // v2.29 — همین‌جا، مستقیم زیر دکمهٔ پروکسی تلگرام؛ هر تغییر هم فوراً
+            // روی تونل فعال اعمال می‌شود (ری‌استارت نرم در MainActivity)
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -572,6 +522,108 @@ fun HomeScreen(
                 color = mb.dim, fontSize = 10.sp, lineHeight = 14.sp,
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             )
+
+            // ── current server card ──
+            PanelCard(
+                Modifier.padding(top = 20.dp),
+                onClick = onPickServer,
+            ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (server != null) Flag(server.country, 40.dp)
+                    else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        if (server != null) {
+                            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Bars(server.ping)
+                                Spacer(Modifier.width(8.dp))
+                                Text("${server.ping} ms", color = mb.dim, fontSize = 13.sp)
+                            }
+                        }
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
+            // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
+            // v2.25: فقط وقتی از پنل مدیر خاموش نشده باشد
+            // v2.29 — طلایی ملایم + رفلکس شیشه‌ای خیلی آرام: هر ۵ ثانیه یک باند
+            // نور مورب که خود سویپش حداقل ۲٫۶ ثانیه طول می‌کشد، بعد تا پایان
+            // چرخه از روی کارت بیرون می‌ماند — نه چشم‌زننده، نه بی‌روح
+            if (freeVisible) {
+                val freeShine = rememberInfiniteTransition(label = "freeshine")
+                val freeShineX by freeShine.animateFloat(
+                    initialValue = -1.8f,
+                    targetValue = 2.8f,
+                    animationSpec = infiniteRepeatable(
+                        animation = keyframes {
+                            durationMillis = 5000
+                            2.8f at 2600   // سویپ نور — ۲٫۶ ثانیه (حداقلِ ۲ ثانیه رعایت شد)
+                            2.8f at 5000   // بقیهٔ چرخه — نور بیرون از کارت است
+                        },
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                    label = "freeshinex",
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(mb.gold.copy(alpha = 0.09f))
+                        .border(1.dp, mb.gold.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
+                        .drawWithContent {
+                            drawContent()
+                            // باند نور مورب شیشه‌ای — سویپ خیلی آرام روی کارت
+                            val w = size.width
+                            val h = size.height
+                            val x = freeShineX * w
+                            drawRect(
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.White.copy(alpha = 0.30f),
+                                        Color.Transparent,
+                                    ),
+                                    start = Offset(x, 0f),
+                                    end = Offset(x + w * 0.45f, h * 1.35f),
+                                ),
+                            )
+                        }
+                        .clickable { onOpenFree() }
+                        .padding(16.dp),
+                ) {
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(mb.gold.copy(alpha = 0.16f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(ic(R.drawable.ic_globe), null, tint = mb.gold, modifier = Modifier.size(20.dp))
+                    }
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.freeTitle, color = mb.gold, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.width(6.dp))
+                            // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
+                            Text(
+                                t.freeBeta,
+                                color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(mb.gold.copy(alpha = 0.14f))
+                                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
+            // ── v2.13: بخش رایگان حالا دکمهٔ مخصوص خودش را در نوار پایین دارد ──
 
             // ── v2.7: نوار فشردهٔ «اضافه‌شده» — سرورهای سنجاق‌شده با ارتفاع کم،
             //    تا کارت‌های دانلود/آپلود بالاتر بیایند (缩 تاریخچه) ──

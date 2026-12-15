@@ -41,8 +41,8 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 59
-        versionName = "2.28.0"
+        versionCode = 60
+        versionName = "2.29.0"
 
         ndk {
             abiFilters += "arm64-v8a"

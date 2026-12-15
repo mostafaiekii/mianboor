@@ -534,7 +534,10 @@ object XrayConfigBuilder {
         val effBlockQuic = if (minimal) false else blockQuic
         val effStealth = if (minimal) "normal" else stealth
         val effMux = if (minimal) false else mux
-        val effGuardian = if (minimal) emptySet() else guardian
+        // v2.29 — گاردین دیگر در کانفیگ حداقلی هم حذف نمی‌شود: قوانین گاردین همه
+        // INLINE هستند (بدون geosite.dat) و هرگز عامل کرش هسته نبوده‌اند — حذفِ
+        // بی‌سروصدا یعنی مسدودسازی بعد از خودترمیمی خاموش می‌شود (گزارش گاردین)
+        val effGuardian = guardian
         val effFragment = if (minimal) false else fragment
         val listenAddr = if (listenAll) "0.0.0.0" else "127.0.0.1"
         val socksIn = JSONObject()
@@ -744,6 +747,83 @@ object XrayConfigBuilder {
     }
 
     /**
+     * v2.29 — زنجیرهٔ گاردین برای نشست‌های موتوردار (Psiphon/Tor/Masque/…).
+     *
+     * هستهٔ سبک «فقط فیلتر» بین tun2socks و سوکسِ موتور:
+     *   TUN → سوکسِ این هسته (sniffing + قوانین گاردین) → سوکسِ موتور → اینترنت
+     * DNS با رزولورهای در دسترسِ ایران مستقیم جواب می‌شود (الگوی tgOnly) تا
+     * وابسته به پشتیبانی UDP سوکسِ موتور نباشد؛ بلاک‌کردن دامنه‌ها از راه
+     * sniffingِ SNI انجام می‌شود — مستقل از مسیر DNS.
+     */
+    fun buildGuardianChainConfig(
+        guardian: Set<String>,
+        blockQuic: Boolean,
+        socksPort: Int,
+        upstreamPort: Int,
+        listenAll: Boolean = false,
+    ): String {
+        val listenAddr = if (listenAll) "0.0.0.0" else "127.0.0.1"
+        val socksIn = JSONObject()
+            .put("tag", "socks-in")
+            .put("listen", listenAddr)
+            .put("port", socksPort)
+            .put("protocol", "socks")
+            .put("settings", JSONObject().put("auth", "noauth").put("udp", true))
+            .put(
+                "sniffing",
+                JSONObject().put("enabled", true).put("destOverride", JSONArray(listOf("http", "tls")))
+            )
+        val proxy = socksUpstreamOutbound(SocksUpstream("127.0.0.1", upstreamPort)).put("tag", "proxy")
+        // DNS مستقیم با رزولورهای در دسترسِ ایران — همان الگوی حالت پروکسی تلگرام
+        val dnsServers = JSONArray()
+            .put(JSONObject().put("address", "178.22.122.100").put("outboundTag", "direct"))
+            .put(JSONObject().put("address", "185.51.200.2").put("outboundTag", "direct"))
+            .put(JSONObject().put("address", "8.8.8.8").put("outboundTag", "direct"))
+        val dns = JSONObject()
+            .put("queryStrategy", "UseIPv4")
+            .put("disableCache", false)
+            .put("servers", dnsServers)
+        val rules = JSONArray()
+            // هِج DNS: کوئری‌های UDP/53 از ماژول DNS محلی جواب می‌گیرند
+            .put(
+                JSONObject().put("type", "field")
+                    .put("inboundTag", JSONArray(listOf("socks-in")))
+                    .put("port", 53).put("network", "udp")
+                    .put("outboundTag", "dns-out")
+            )
+        if (blockQuic) {
+            // بستن QUIC (UDP/443) — مرورگر روی HTTP/2-TCP ادامه می‌دهد و SNI دیده می‌شود
+            rules.put(
+                JSONObject().put("type", "field")
+                    .put("port", 443).put("network", "udp")
+                    .put("outboundTag", "block")
+            )
+        }
+        val guardianDomains = guardianRuleDomains(guardian)
+        if (guardianDomains.isNotEmpty()) {
+            rules.put(
+                JSONObject().put("type", "field")
+                    .put("domain", JSONArray(guardianDomains))
+                    .put("outboundTag", "block")
+            )
+        }
+        // بقیهٔ ترافیک → از دل موتور
+        rules.put(
+            JSONObject().put("type", "field").put("port", "0-65535").put("outboundTag", "proxy")
+        )
+        val direct = JSONObject().put("tag", "direct").put("protocol", "freedom").put("settings", JSONObject())
+        val block = JSONObject().put("tag", "block").put("protocol", "blackhole").put("settings", JSONObject())
+        val dnsOut = JSONObject().put("tag", "dns-out").put("protocol", "dns").put("settings", JSONObject())
+        val root = JSONObject()
+            .put("log", JSONObject().put("loglevel", "warning"))
+            .put("dns", dns)
+            .put("inbounds", JSONArray().put(socksIn))
+            .put("outbounds", JSONArray().put(proxy).put(direct).put(block).put(dnsOut))
+            .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", rules))
+        return root.toString()
+    }
+
+    /**
      * v2.9 — ریشهٔ باگ «هیچ کانفیگی وصل نمی‌شه»:
      * باینری Xray اندروید فایل geosite.dat ندارد و اگر قانونی مثل
      * geosite:category-ads-all در کانفیگ باشد، هسته در همان ابتدا CRASH می‌کند
@@ -793,6 +873,9 @@ object XrayConfigBuilder {
                 "domain:brazzers.com", "domain:cam4.com", "domain:camfrog.com",
                 "domain:hclips.com", "domain:hdzog.com", "domain:hotmovs.com",
                 "domain:txxx.com", "domain:upornia.com", "domain:vjav.com",
+                // v2.29 — پوشش بیشتر سایت‌های پورن پرترافیک (همه INLINE)
+                "domain:eporner.com", "domain:missav.com", "domain:porndoe.com",
+                "domain:pornone.com", "domain:daftsex.com", "domain:grabhentai.com",
             )
         )
         if ("yt" in cats) out.addAll(listOf("domain:youtube.com", "domain:ytimg.com", "domain:youtu.be", "domain:googlevideo.com"))

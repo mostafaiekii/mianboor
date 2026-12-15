@@ -297,6 +297,9 @@ private fun MbAppInner(
     val errorMessage by VpnState.errorMessage.collectAsState()
     val rxBytes by VpnState.rxBytes.collectAsState()
     val txBytes by VpnState.txBytes.collectAsState()
+    // v2.29 — نام/کشور واقعی نشست جاری از سرویس؛ برای نشان لوکیشن مقصد در خانه
+    val liveServerName by VpnState.serverName.collectAsState()
+    val liveServerCountry by VpnState.serverCountry.collectAsState()
 
     // ── ui state ──
     var screen by remember { mutableStateOf(Screen.HOME) }
@@ -1635,6 +1638,8 @@ private fun MbAppInner(
     var freeActiveConfig by remember { mutableStateOf<ConfigItem?>(null) }
     /** کانفیگ رایگان فقط با fragment زنده شد؟ برای همان سشن حالت سخت‌گیر تحمیل می‌شود. */
     var pendingFreeFrag by remember { mutableStateOf(false) }
+    /** v2.29 — fragment تحمیلی نشست رایگانِ جاری؛ برای ری‌استارت نرم همان نشست لازم است. */
+    var freeActiveFrag by remember { mutableStateOf(false) }
     /** v2.27 — اجازهٔ VPN بعد از «کانکت سریع رایگان» داده شد؟ ادامه از مسیر همان جا. */
     var pendingFreeFast by remember { mutableStateOf(false) }
 
@@ -1864,6 +1869,7 @@ private fun MbAppInner(
         tgActive = false
         VpnState.freeSession.value = true
         freeActiveConfig = server
+        freeActiveFrag = fragRequired
         val intent = Intent(context, MianboorVpnService::class.java)
             .setAction(MianboorVpnService.ACTION_CONNECT)
             .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
@@ -1910,9 +1916,23 @@ private fun MbAppInner(
         local = false,
     )
 
-    /** سریع‌ترین کانفیگ رایگانِ زنده — از کش پینگ واقعی بخش رایگان یا موج تست سریع. */
-    suspend fun fastestFreeNode(): Pair<ConfigItem, Boolean>? = withContext(Dispatchers.IO) {
-        // استخر تازه — اگر کش نبود/کهنه بود، یک fetch با سقف ~۱۰ ثانیه (بدون معطل‌کردن کاربر)
+    /**
+     * v2.29 — نردبان کامل «کانکت سریع رایگان» — دیگر «یک کاندید و تمام» نیست.
+     *
+     * قبلاً فقط سریع‌ترین کاندید shard امتحان می‌شد؛ همان یک تلاش مرد، اتصال تمام
+     * بود — دقیقاً گزارشِ «منطق رعایت می‌شه ولی وصل نمی‌شه». حالا ترتیب واقعی
+     * پله‌ها تا لحظهٔ وصل‌شدن ادامه پیدا می‌کند:
+     *   ۱) کاندیدهای shard با پینگ واقعیِ تازه (کش ۲ ساعته) — از سریع‌ترین به کندتر
+     *   ۲) پینگ تازه نبود؟ موج تست واقعی (۱۰ کاندید، ۵ ثانیه سقف هرکدام)
+     *   ۳) تا ۴ کاندید بدون پینگ تازه — سرویس خودش «حقیقت» را با تأیید ترافیک
+     *      واقعی می‌گوید؛ شکست هر پله یعنی پلهٔ بعدی، نه پیام خطا
+     *   ۴) خانه‌های موتوردار — Psiphon → Lantern → WoW → WireGuard → Masque → Tor —
+     *      هر کدام نردبان داخلی خودشان را در سرویس اجرا می‌کنند
+     * «نشد» فقط وقتی گفته می‌شود که همهٔ نردبان مرد باشد.
+     */
+    suspend fun buildFreeFastLadder(): List<Pair<ConfigItem, Boolean>> = withContext(Dispatchers.IO) {
+        val out = ArrayList<Pair<ConfigItem, Boolean>>()
+        // استخر تازه — اگر کش نبود/کهنه بود، یک fetch با سقف ~۱۰ ثانیه
         if (!FreeNet.hasPool(context) || FreeNet.cacheAge(context) > 6 * 3_600_000L) {
             runCatching { FreeNet.fetch(context) }
         }
@@ -1920,44 +1940,105 @@ private fun MbAppInner(
         val nodes = runCatching {
             FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
         }.getOrDefault(emptyList())
-        if (nodes.isEmpty()) return@withContext null
 
-        // همان کلید کش پینگ بخش رایگان (SHA-1 ۱۲ رقم) تا از همان اعداد واقعی استفاده کنیم
-        fun keyOf(link: String): String = runCatching {
-            java.security.MessageDigest.getInstance("SHA-1")
-                .digest(link.toByteArray(Charsets.UTF_8))
-                .joinToString("") { String.format("%02x", it) }.take(12)
-        }.getOrDefault(link.hashCode().toString())
-
-        // ۱) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر
+        // ۱) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر، به‌ترتیب تأخیر
         val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
         val fresh = System.currentTimeMillis() - 2 * 3_600_000L
-        var best: FreeNet.FreeNode? = null
-        var bestMs = Long.MAX_VALUE
-        var bestFrag = false
+        val alive = ArrayList<Triple<FreeNet.FreeNode, Long, Boolean>>()
         for (n in nodes) {
-            val a = delays.optJSONArray(keyOf(n.link)) ?: continue
+            val a = delays.optJSONArray(linkKeyOf(n.link)) ?: continue
             val ms = a.optLong(0)
             val ts = a.optLong(1)
             if (ms <= 0 || ts < fresh) continue
-            if (ms < bestMs) {
-                bestMs = ms
-                best = n
-                bestFrag = a.optBoolean(2)
-            }
+            alive.add(Triple(n, ms, a.optBoolean(2)))
         }
-        best?.let { return@withContext it.toFastConfigItem() to bestFrag }
+        alive.sortBy { it.second }
+        alive.take(5).forEach { out.add(it.first.toFastConfigItem() to it.third) }
 
-        // ۲) موج تست سریع — همان تست واقعی بخش رایگان، فقط کوتاه‌تر و کوچک‌تر
-        val results = FreeNet.testNodes(context, nodes.take(8), limit = 8, timeoutMs = 5_000)
-        val alive = results.filter { it.delay != null }.minByOrNull { it.delay ?: Long.MAX_VALUE }
-            ?: return@withContext null
-        alive.node.toFastConfigItem() to alive.viaFragment
+        // ۲) هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — همان تست بخش رایگان، کوتاه‌تر
+        if (alive.isEmpty() && nodes.isNotEmpty()) {
+            val results = runCatching {
+                FreeNet.testNodes(context, nodes.take(10), limit = 10, timeoutMs = 5_000)
+            }.getOrDefault(emptyList())
+            results.filter { it.delay != null }
+                .sortedBy { it.delay ?: Long.MAX_VALUE }
+                .take(5)
+                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
+        }
+
+        // ۳) تا ۴ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
+        val used = out.map { it.first.link }.toHashSet()
+        nodes.filter { it.link !in used }.take(4).forEach {
+            out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
+        }
+
+        // ۴) خانه‌های موتوردار — موتور واقعی بدون کانفیگ؛ نردبان داخلی خودشان در سرویس
+        val engines = listOf(
+            "psiphon" to ("psiphon://v1" to "Psiphon"),
+            "lan" to ("lan://v1" to "Lantern"),
+            "gool" to ("gool://v1" to "WoW"),
+            "wgae" to ("wgae://v1" to "WireGuard"),
+            "aether" to ("aether://v1" to "Masque"),
+            "tor" to ("tor://v1" to "Tor"),
+        )
+        for ((proto, marker) in engines) {
+            val (link, label) = marker
+            out.add(
+                ConfigItem(
+                    key = "free-fast:$proto",
+                    name = label,
+                    country = "",
+                    protocol = proto,
+                    host = "",
+                    port = 0,
+                    ping = 0,
+                    premium = false,
+                    enabled = true,
+                    link = "$link#$label",
+                    local = false,
+                ) to false,
+            )
+        }
+        out
+    }
+
+    /**
+     * v2.29 — نتیجهٔ هر پلهٔ نردبان:
+     *   1 = وصل شد · 0 = سرویس شکست را اعلام کرد · -1 = کاربر خودش قطع کرد
+     *   2 = سقف زمانی پله (سرویس گیرکرده قطع می‌شود و پلهٔ بعدی شروع می‌شود)
+     * سقف هر پله: هستهٔ xray تا ~۹۰ ثانیه (boot + تأیید ترافیک + تأیید خروج)،
+     * موتورهای مستقل تا ۳۰۰ ثانیه (نردبان داخلی ۲۷۰ ثانیه‌ای خودشان).
+     */
+    suspend fun awaitFreeConnectStep(timeoutMs: Long): Int {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            when (VpnState.phase.value) {
+                Phase.CONNECTED -> return 1
+                Phase.IDLE -> return 0           // سرویس شکست را اعلام کرد
+                Phase.DISCONNECTING -> return -1 // کاربر خودش قطع کرد
+                else -> Unit
+            }
+            kotlinx.coroutines.delay(300)
+        }
+        // سقف — سرویس گیرکرده را قطع کن
+        withContext(Dispatchers.Main) {
+            context.startService(
+                Intent(context, MianboorVpnService::class.java)
+                    .setAction(MianboorVpnService.ACTION_DISCONNECT),
+            )
+        }
+        val stopBy = System.currentTimeMillis() + 8_000
+        while (VpnState.phase.value != Phase.IDLE && System.currentTimeMillis() < stopBy) {
+            kotlinx.coroutines.delay(200)
+        }
+        return 2
     }
 
     /**
      * اسکن + وصل بدون مراسم اجازه — فقط وقتی اجازهٔ VPN از قبل داده شده
      * (از launcher اجازه و از freeFastConnect) صدا می‌شود.
+     * v2.29 — اجرای نردبان کامل: هر پله تا CONNECTED دنبال می‌شود، شکست پله
+     * یعنی پلهٔ بعدی؛ تنها خروج زودهنگام، قطعِ خودِ کاربر است.
      */
     fun runFreeFastConnect() {
         val ph = VpnState.phase.value
@@ -1965,17 +2046,55 @@ private fun MbAppInner(
         VpnState.reset()
         VpnState.phase.value = Phase.SCANNING
         scope.launch(Dispatchers.IO) {
-            val pick = fastestFreeNode()
-            withContext(Dispatchers.Main) {
-                if (pick == null) {
+            val ladder = buildFreeFastLadder()
+            if (ladder.isEmpty()) {
+                withContext(Dispatchers.Main) {
                     VpnState.phase.value = Phase.IDLE
                     val fa = AppPrefs.lang(context) == "fa"
                     toast(
                         if (fa) "فعلاً هیچ مسیر رایگانی جواب نداد — چند لحظه بعد دوباره امتحان کن"
                         else "No free route answered right now — try again in a moment",
                     )
-                } else {
-                    launchVpnFree(pick.first, pick.second)
+                }
+                return@launch
+            }
+            val engineProtos = setOf("tor", "psiphon", "anytls", "aether", "wgae", "gool", "lan")
+            var connected = false
+            var userCancelled = false
+            for (step in ladder) {
+                // کاربر بین پله‌ها قطع کرده؟ نردبان تمام — دوباره وصل نکن
+                if (VpnState.phase.value == Phase.DISCONNECTING) {
+                    userCancelled = true
+                    break
+                }
+                val isEngine = step.first.protocol in engineProtos
+                withContext(Dispatchers.Main) {
+                    // خانهٔ فعال نشست رایگان — صفحهٔ رایگان با همین خانه باز می‌شود
+                    AppPrefs.setFreeActiveFamily(context, if (isEngine) step.first.protocol else "shard")
+                    launchVpnFree(step.first, step.second)
+                }
+                val verdict = awaitFreeConnectStep(if (isEngine) 300_000L else 90_000L)
+                if (verdict == 1) {
+                    connected = true
+                    break
+                }
+                if (verdict == -1) {
+                    // قطع کاربر — ادامهٔ نردبان معنی ندارد
+                    userCancelled = true
+                    break
+                }
+                // شکست پله (سرویس مرد یا سقف خورد) — یک نفس کوتاه و پلهٔ بعدی
+                kotlinx.coroutines.delay(400)
+            }
+            withContext(Dispatchers.Main) {
+                // قطع کاربر پیام «نشد» نمی‌خواهد؛ اتمام کامل نردبان همیشه پیام صادقانه دارد
+                if (!connected && !userCancelled) {
+                    if (VpnState.phase.value == Phase.SCANNING) VpnState.phase.value = Phase.IDLE
+                    val fa = AppPrefs.lang(context) == "fa"
+                    toast(
+                        if (fa) "هیچ مسیری از کل نردبان رایگان جواب نداد — کمی بعد دوباره امتحان کن"
+                        else "No route in the whole free ladder answered — try again shortly",
+                    )
                 }
             }
         }
@@ -2069,14 +2188,21 @@ private fun MbAppInner(
      * (ACTION_DISCONNECT + delay + ACTION_CONNECT). اگر applyMsg داده شود،
      * قبل از ری‌استارت توست می‌شود؛ اگر تونل وصل نباشد هیچ‌ اتفاقی نمی‌افتد
      * (تنظیمات در اتصال بعدی اعمال می‌شود).
+     *
+     * v2.29 — نشست رایگان هم دیگر مستثنا نیست: قبلاً برای freeSession
+     * early-return می‌شد و تغییر «حالت سریع» یا گاردین برای کاربران بخش
+     * رایگان هیچ‌وقت واقعاً اعمال نمی‌شد — دقیقاً گزارشِ «دکمه‌ها کار واقعی
+     * نمی‌کنند». حالا همان نشست رایگان (همان کانفیگ + fragment تحمیلی خودش)
+     * دوباره برپا می‌شود و تنظیمات تازه در سرویس خوانده می‌شود.
      */
     fun reconnectWithPrefs(applyMsg: String? = null) {
         if (VpnState.phase.value != Phase.CONNECTED) return
         // v2.7: در حالت پروکسی تلگرام تعویض سرور عادی معنا ندارد
         if (tgActive) return
-        // v2.9.8: نشست رایگان با سرور انتخابی اپ فرق دارد — ری‌استارت تنظیمات نباید تونل رایگان را عوض کند
-        if (VpnState.freeSession.value) return
-        val target = selectedConfig ?: return
+        val freeCfg = if (VpnState.freeSession.value) freeActiveConfig else null
+        // v2.29 — اگر نشست رایگان هست اما کانفیگش را نداریم (مرگ پروسه بعد از اتصال)،
+        // تونل را نمی‌کشیم که برگرداندنی نباشد؛ تنظیمات در اتصال بعدی اعمال می‌شود
+        if (freeCfg == null && (VpnState.freeSession.value || selectedConfig == null)) return
         if (applyMsg != null) toast(applyMsg)
         VpnState.phase.value = Phase.DISCONNECTING
         context.startService(
@@ -2084,7 +2210,12 @@ private fun MbAppInner(
         )
         scope.launch {
             delay(900)
-            launchVpn(target)
+            if (freeCfg != null) {
+                launchVpnFree(freeCfg, freeActiveFrag)
+            } else {
+                val target = selectedConfig ?: return@launch
+                launchVpn(target)
+            }
         }
     }
 
@@ -2596,6 +2727,13 @@ private fun MbAppInner(
 
     val isAdmin = screen == Screen.LOGIN || screen == Screen.ADMIN
 
+    // v2.29 — لوکیشن مقصد نشست جاری: کد کشور سرورِ وصل‌شده (عادی/رایگان/موتوری)
+    // و اگر کشور آزاد نبود (خانه‌های موتوردار)، نام نمایشی همان خانه
+    val liveCfg = if (VpnState.freeSession.value) freeActiveConfig else selectedConfig
+    val destCc = liveCfg?.country?.takeIf { it.isNotBlank() && it != "xx" }
+        ?: liveServerCountry.takeIf { it.isNotBlank() && it != "xx" }
+    val destName = liveCfg?.name?.takeIf { it.isNotBlank() } ?: liveServerName
+
     Box(
         Modifier
             .fillMaxSize()
@@ -2662,6 +2800,9 @@ private fun MbAppInner(
                         onOpenTgProxy = { tgOpen = true },
                         // v2.9.8: وقتی تونل رایگان فعاله، کارت سرور باید همان را نشان بدهد
                         server = if (VpnState.freeSession.value) freeActiveConfig else selectedConfig,
+                        // v2.29 — لوکیشن کشور مقصد همیشه زیر وضعیت اتصال دیده می‌شود
+                        destCc = destCc,
+                        destName = destName,
                         // v2.25 — بخش رایگان فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
                         freeVisible = freeNetOn,
                         onOpenFree = { if (freeNetOn) screen = Screen.FREE else toast(t.freeDisabled) },

@@ -874,16 +874,16 @@ object EnStrings : Strings {
     override val usageChartSub = "Daily tunnel usage (GB)"
     override val chartToday = "Today"
     override val privacyRow = "Privacy & No-logs"
-    override val privacyRowSub = "What we collect — and what we never do"
+    override val privacyRowSub = "Exactly what Mianboor stores — and what it never touches"
     override val privacyTitle = "Privacy & No-logs"
     override val p1t = "What we store"
-    override val p1b = "Only your device ID, plan state and total usage — just enough to run your subscription. No name, no email, no phone number."
+    override val p1b = "Only the anonymous device ID the app generates itself, your plan state (free/VIP) and aggregate data usage. No name, no email, no phone number — there is no account to begin with."
     override val p2t = "What we never store"
-    override val p2b = "Browsing history, DNS queries, traffic content or destination IPs. No activity logs — nothing to sell, nothing to leak."
-    override val p3t = "Tunnel security"
-    override val p3b = "Traffic is end-to-end encrypted with Xray (VLESS · Reality · TLS). Kill Switch cuts the internet if the tunnel drops."
-    override val p4t = "Your controls"
-    override val p4b = "Split tunneling, encrypted DNS of your choice and full server selection are always in your hands."
+    override val p2b = "No browsing history, no DNS queries, no requested URLs, no traffic content, no destination IPs and no connection timestamps. Data that is never collected cannot be sold or leaked."
+    override val p3t = "How your traffic is protected"
+    override val p3b = "Traffic is encrypted end-to-end (VLESS · Reality · TLS · WireGuard) and DNS is resolved inside the tunnel. If the tunnel ever drops, Kill Switch blocks all traffic so your real IP never leaks."
+    override val p4t = "What runs on your phone only"
+    override val p4b = "The free-protocol pool and Telegram proxies are fetched from public sources and applied locally on your device; Guardian blocklists are enforced inside the app itself. Split tunneling and your DNS choice stay fully in your hands."
     override val codesTab = "Codes"
     override val codesGift = "Gift codes"
     override val codesPromo = "Promo codes"
@@ -909,7 +909,7 @@ object EnStrings : Strings {
     override val tgInAppToast =
         "Connecting inside the app — nothing is added to your Telegram"
     override val tgNote =
-        "The proxy connects inside Mianboor and is never saved into your Telegram app — when your plan ends, access is fully revoked. Only Telegram goes through this tunnel; for Instagram and the rest of the internet, use the Configs section."
+        "The Telegram proxy is always free and connects inside Mianboor — it is never saved into your Telegram app, and it never expires with any plan. Only Telegram goes through this tunnel; for full browsing and everything else, use the Free Internet protocols or the Configs section."
 
     // ── v2.7 ──
     override val tgEmpty =
@@ -1428,16 +1428,16 @@ object FaStrings : Strings {
     override val usageChartSub = "مصرف روزانهٔ تونل (گیگابایت)"
     override val chartToday = "امروز"
     override val privacyRow = "حریم خصوصی و بدون لاگ"
-    override val privacyRowSub = "چی ذخیره می‌کنیم — و چی هرگز"
+    override val privacyRowSub = "دقیقاً چه چیزی میانبر ذخیره می‌کند — و چه چیزی هرگز"
     override val privacyTitle = "حریم خصوصی و بدون لاگ"
-    override val p1t = "چی ذخیره می‌کنیم"
-    override val p1b = "فقط شناسهٔ دستگاه، وضعیت پلن و مصرف کل — همون‌قدر که برای سرویس لازمه. نه اسم، نه ایمیل، نه شماره تلفن."
-    override val p2t = "چی هرگز ذخیره نمی‌کنیم"
-    override val p2b = "تاریخچهٔ مرور، کوئری‌های DNS، محتوای ترافیک یا IP مقصدها. هیچ لاگی از فعالیتت وجود نداره — چیزی برای فروش نیست، چیزی برای لو دادن نیست."
-    override val p3t = "امنیت تونل"
-    override val p3b = "ترافیک سرتاسر با Xray رمز می‌شه (VLESS · Reality · TLS). اگه تونل قطع شه، Kill Switch اینترنت رو کور می‌کنه تا آی‌پی‌ت لو نره."
-    override val p4t = "کنترل‌های دست تو"
-    override val p4b = "تونل‌گذاری انتخابی، DNS رمز دلخواه و انتخاب کامل سرور همیشه دست خودته."
+    override val p1t = "چه چیزی ذخیره می‌کنیم"
+    override val p1b = "فقط شناسهٔ گمنام دستگاه که خود اپ می‌سازد، وضعیت پلن (رایگان/VIP) و مجموع مصرف داده. نه اسم، نه ایمیل، نه شماره تلفن — اصلاً حساب کاربری‌ای وجود ندارد."
+    override val p2t = "چه چیزی هرگز ذخیره نمی‌کنیم"
+    override val p2b = "هیچ تاریخچهٔ مرور، هیچ کوئری DNS، هیچ آدرس درخواستی، هیچ محتوای ترافیک، هیچ IP مقصد و هیچ زمانِ اتصالی ثبت نمی‌شود. چیزی که جمع نشود را نمی‌شود فروخت یا لو داد."
+    override val p3t = "ترافیک شما چطور محافظت می‌شود"
+    override val p3b = "ترافیک سرتاسر رمز می‌شود (VLESS · Reality · TLS · WireGuard) و DNS از داخل تونل resolve می‌شود. اگر تونل قطع شود، Kill Switch همهٔ ترافیک را می‌بندد تا آی‌پی واقعی‌تان هرگز لو نرود."
+    override val p4t = "چه چیزی فقط روی گوشی خودت اجرا می‌شود"
+    override val p4b = "استخر پروتکل‌های رایگان و پروکسی‌های تلگرام از سورس‌های عمومی گرفته و لوکال روی دستگاه اعمال می‌شوند؛ مسدودسازی گاردین هم داخل خود اپ اجرا می‌شود. تونل‌گذاری انتخابی و DNS دلخواه کاملاً دست خودت است."
     override val codesTab = "کدها"
     override val codesGift = "کد هدیه"
     override val codesPromo = "کد تخفیف"
@@ -1463,7 +1463,7 @@ object FaStrings : Strings {
     override val tgInAppToast =
         "در حال اتصال داخل اپ — هیچ پروکسی‌ای به تلگرامت اضافه نمی‌شود"
     override val tgNote =
-        "پروکسی داخل خود میانبر وصل می‌شود و هرگز در تلگرام شما ذخیره نمی‌شود؛ با پایان اشتراک، دسترسی کامل قطع می‌شود. فقط تلگرام از این تونل می‌گذرد — برای اینستاگرام و بقیهٔ اینترنت از بخش کانفیگ‌ها استفاده کنید."
+        "پروکسی تلگرام همیشه رایگان است — داخل خود میانبر وصل می‌شود، هرگز در تلگرام شما ذخیره نمی‌شود و با هیچ اشتراکی قطع نمی‌شود. فقط تلگرام از این تونل می‌گذرد؛ برای وب‌گردی کامل و بقیهٔ سرویس‌ها از پروتکل‌های بخش اینترنت رایگان یا کانفیگ‌ها استفاده کنید."
 
     // ── v2.7 ──
     override val tgEmpty = "فعلاً هیچ پروکسی‌ای در دسترس نیست. از پشتیبانی بخواه پروکسی اضافه کنه — همین‌جا فوراً ظاهر می‌شه."
