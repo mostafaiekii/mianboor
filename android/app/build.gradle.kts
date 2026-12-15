@@ -163,6 +163,11 @@ dependencies {
     // psiphon.aar — هستهٔ رسمی سایفون (حالت پروکسی، سوکس لوکال)
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
+    // v2.29 — X25519 برای ساخت جفت‌کلید Warp (WarpIdentity)؛ ماژول engine
+    // در build نیست (settings.gradle فقط :app را include می‌کند) پس این
+    // وابستگی باید مستقیم روی خود اپ باشد
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+
     // v2.22 — تپسل پلاس (تبلیغ بین‌رجی بعد از هر ۲ اتصال موفق رایگان) —
     // روی Maven Central است، مخزن جداگانه لازم ندارد. فقط لایهٔ نمایش:
     // هیچ وابستگی‌ای به سرویس VPN یا منطق اتصال ندارد.
