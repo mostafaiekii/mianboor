@@ -38,7 +38,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mianboor.vpn.AppPrefs
+import com.mianboor.vpn.Phase
+import com.mianboor.vpn.RealPing
 import com.mianboor.vpn.R
+import com.mianboor.vpn.VpnState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -50,6 +53,13 @@ import java.net.URL
  *
  * ۱) درخواست عادی به سرور خودمان → وقتی VPN وصل است از تونل می‌گذرد و «IP تونل»
  *    را نشان می‌دهد؛ کشور آن هم ژئوی واقعی همان IP است.
+ *    v2.32 — نکتهٔ حیاتی: ترافیک خودِ اپ از TUN حذف می‌شود
+ *    (addDisallowedApplication/allowed-list — برای حلقه‌نشدن)؛ پس درخواست عادی
+ *    اپ هرگز از تونل نمی‌گذرد و همیشه IP ایران می‌بیند! حالا وقتی وصلیم،
+ *    «IP تونل» از سوکسِ لوکالِ همین هسته (127.0.0.1:socksPort) گرفته می‌شود —
+ *    همان مسیری که ترافیک واقعی از دلش می‌گذرد — و کشور خروج هم از
+ *    ip-api/ipwho/cloudflare (از دل همان سوکس) می‌آید. تست واقعی تونل، نه
+ *    مسیر حذف‌شده.
  * ۲) درخواست با bind صریح به شبکهٔ زیرین (Wi-Fi/دیتا، بدون تونل) → «IP واقعی».
  *
  * مقایسهٔ این دو: تفاوت = تونل همه‌چیز را می‌گیرد (سلامت)؛ برابری = نشتی واقعی.
@@ -79,7 +89,17 @@ fun IpCheckScreen(lang: Lang, onBack: () -> Unit) {
         busy = true
         err = null
         val under = underlyingNetwork(context)
-        val viaTunnel = fetchIpInfo(context, null)
+        // v2.32 — وقتی وصلیم: «IP تونل» = خروج واقعی از دل سوکسِ هسته؛
+        // سوکس نبود (پورت هنوز ست نشده/خروج قدیمی)؟ مسیر عادی مثل قبل.
+        val viaTunnel = if (VpnState.phase.value == Phase.CONNECTED && VpnState.socksPort.value > 0) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    RealPing.exitInfoThroughSocks(VpnState.socksPort.value, 9000)
+                }.getOrNull()
+            } ?: fetchIpInfo(context, null)
+        } else {
+            fetchIpInfo(context, null)
+        }
         val viaDirect = if (under != null) fetchIpInfo(context, under) else null
         tunnelIp = viaTunnel?.first
         tunnelCc = viaTunnel?.second

@@ -41,7 +41,7 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 63
+        versionCode = 64
         versionName = "2.32.0"
 
         ndk {

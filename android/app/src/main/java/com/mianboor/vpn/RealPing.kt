@@ -170,14 +170,41 @@ object RealPing {
      * «IR» یعنی ترافیک به‌جای خروج خارجی، مستقیم از ایران رد شده — همان
      * گزارشِ «وصل شدم ولی آی‌پی ایران است». خودِ پروب اگر شکست بخورد (شبکهٔ
      * کند) null برمی‌گرداند — قضاوت فقط با جوابِ قطعیِ مثبت گرفته می‌شود.
+     * v2.32 — چند-سرویسه شد («چک از چند طریق»): ip-api سقف درخواست دارد و
+     * روی خروج مشترک زود 429 می‌دهد؛ ipwho.is و cloudflare-trace پشتیبانند تا
+     * قضاوتِ خروجی هرگز به‌خاطر ری‌لیمیت یک سرویس، null نشود.
      */
-    fun exitCodeThroughSocks(port: Int, timeoutMs: Int): String? {
-        val body = getThroughSocks(port, "http://ip-api.com/json/?fields=status,countryCode", timeoutMs)
-            ?: getThroughSocks(port, "https://ipwho.is/", timeoutMs)
-            ?: return null
-        val j = runCatching { JSONObject(body) }.getOrNull() ?: return null
-        val cc = j.optString("countryCode", j.optString("country_code", "")).trim().uppercase()
-        return cc.ifBlank { null }
+    fun exitCodeThroughSocks(port: Int, timeoutMs: Int): String? = exitInfoThroughSocks(port, timeoutMs)?.second
+
+    /**
+     * v2.32 — (IP، کد کشور) خروجی واقعی تونل از دل سوکس — سه سرویس پشت‌سرهم:
+     *   ۱) ip-api.com  (HTTP — سریع، countryCode در همان پاسخ)
+     *   ۲) ipwho.is    (HTTPS — country_code)
+     *   ۳) cloudflare trace (loc=XX — تقریباً همیشه در دسترس)
+     */
+    fun exitInfoThroughSocks(port: Int, timeoutMs: Int): Pair<String, String>? {
+        getThroughSocks(port, "http://ip-api.com/json/?fields=status,countryCode,query", timeoutMs)?.let { body ->
+            val j = runCatching { JSONObject(body) }.getOrNull()
+            if (j != null && j.optString("status") == "success") {
+                val ip = j.optString("query").trim()
+                val cc = j.optString("countryCode").trim().uppercase()
+                if (ip.isNotBlank() && cc.isNotBlank()) return ip to cc
+            }
+        }
+        getThroughSocks(port, "https://ipwho.is/", timeoutMs)?.let { body ->
+            val j = runCatching { JSONObject(body) }.getOrNull()
+            if (j != null && j.optBoolean("success", true)) {
+                val ip = j.optString("ip").trim()
+                val cc = j.optString("country_code").trim().uppercase()
+                if (ip.isNotBlank() && cc.isNotBlank()) return ip to cc
+            }
+        }
+        getThroughSocks(port, "https://www.cloudflare.com/cdn-cgi/trace", timeoutMs)?.let { body ->
+            val ip = Regex("(?m)^ip=(.+)$").find(body)?.groupValues?.get(1)?.trim()
+            val loc = Regex("(?m)^loc=(..)$").find(body)?.groupValues?.get(1)
+            if (!ip.isNullOrBlank() && loc != null && loc.length == 2) return ip to loc.uppercase()
+        }
+        return null
     }
 
     /** بدنهٔ پاسخ یک GET از داخل تونل سوکس → String یا null. */

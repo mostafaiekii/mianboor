@@ -27,6 +27,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +85,10 @@ fun ServersScreen(
 
     val enabled = configs.filter { it.enabled }
     val freeEnabled = enabled.filter { !it.premium }
-    val premEnabled = enabled.filter { it.premium }
+    // v2.32 — سرورهای پرمیوم مثل پلن‌های پرمیوم/VIP تا وقتی پلن پرمیوم فعال
+    // نشده «هیدن»‌اند (بدون ردیف قفل‌شده، بدون تب پرمیوم)؛ بعد از فعال‌شدن
+    // پلن، دقیقاً به همین بخش برمی‌گردند.
+    val premEnabled = if (premiumUser) enabled.filter { it.premium } else emptyList()
     // سنجاق‌شده‌ها اول، بعد مرتب‌سازی انتخابی (پینگ یا الفبا — v2.7)
     val sorter: (List<ConfigItem>) -> List<ConfigItem> = { arr ->
         if (sortMode == "az") arr.sortedBy { it.name.lowercase() } else arr.sortedBy { it.ping }
@@ -92,7 +96,7 @@ fun ServersScreen(
     val base = (when (tab) {
         "free" -> freeEnabled
         "premium" -> premEnabled
-        else -> enabled
+        else -> if (premiumUser) enabled else freeEnabled
     })
         .filter { it.name.lowercase().contains(q.lowercase()) }
     val list = sorter(base.filter { it.key in favorites }) +
@@ -197,7 +201,10 @@ fun ServersScreen(
             )
         }
 
-        // ── تب همه / رایگان / پرمیوم — سه تب کنار هم (مثل دمو) ──
+        // ── تب همه / رایگان / پرمیوم — سه تب کنار هم (مثل دمو)
+        // v2.32 — تب پرمیوم فقط برای کاربر پرمیوم دیده می‌شود؛ کاربر غیرپرمیوم
+        // که قبلاً روی تب پرمیوم بوده، به همه برمی‌گردد
+        LaunchedEffect(premiumUser) { if (!premiumUser && tab == "premium") tab = "all" }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -206,9 +213,11 @@ fun ServersScreen(
                 .background(mb.panel)
                 .border(1.dp, mb.panelEdge, RoundedCornerShape(12.dp)),
         ) {
-            ServerTabBtn(t.tabAll, enabled.size, tab == "all", Modifier.weight(1f)) { tab = "all" }
+            ServerTabBtn(t.tabAll, (if (premiumUser) enabled else freeEnabled).size, tab == "all", Modifier.weight(1f)) { tab = "all" }
             ServerTabBtn(t.tabFree, freeEnabled.size, tab == "free", Modifier.weight(1f)) { tab = "free" }
-            ServerTabBtn(t.tabPremium, premEnabled.size, tab == "premium", Modifier.weight(1f)) { tab = "premium" }
+            if (premiumUser) {
+                ServerTabBtn(t.tabPremium, premEnabled.size, tab == "premium", Modifier.weight(1f)) { tab = "premium" }
+            }
         }
 
         // smart connect — v2.7: پنل شیشه‌ای با رفلکس نورِ مورب (عین دکمهٔ تلگرام خانه)

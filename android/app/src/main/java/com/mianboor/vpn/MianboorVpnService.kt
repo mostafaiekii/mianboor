@@ -451,30 +451,22 @@ class MianboorVpnService : VpnService() {
             if (engineMode) return false  // موتور مستقل — xray اصلاً بالا نمی‌آید
             // v2.8.1: ساخت کانفیگ هم گارد دارد — هر خطای غیرمنتظره پیام مرحله‌دار می‌گیرد
             val confJson = try {
-                // v2.17 — حالت‌های سریع: هر پروفایل تنظیم واقعی هسته را عوض می‌کند
-                // (fragment برای رد شدن از DPI، mux برای دانلود چند-اتصاله)
-                val pf = AppPrefs.profileMode(this@MianboorVpnService)
+                // v2.32 — دکمه‌های حالت (عادی/استریم/گیمینگ/دانلود) در v2.31 حذف
+                // شدند؛ باقی‌ماندهٔ ذخیره‌شدهٔ آن حالت‌ها اینجا هنوز اعمال می‌شد:
+                // کاربری که روزی «استریم» زده بود برای همیشه fragment روشن داشت
+                // (هندشِ Reality/Vision را می‌شکند) و «دانلود» یعنی mux روشن
+                // (Vision را می‌شکند) — دقیقاً گزارشِ «ویژن و ریلیتی کار نمی‌کند»
+                // و کندی. حالا همیشه تنظیم خودِ کاربر اعمال می‌شود.
                 XrayConfigBuilder.buildConfigJson(
                     server,
                     AppPrefs.blockQuic(this@MianboorVpnService),
                     stealthOverride ?: AppPrefs.stealth(this@MianboorVpnService),
-                    // v2.17 + v2.25 — استریم: fragment روشن (رد شدن از DPI)؛
-                    // گیمینگ: fragment قطعاً خاموش — fragment تأخیر اضافه می‌کند و
-                    // برای بازی آنلاین کشنده است؛ عادی: تنظیم کاربر
-                    fragment = when (pf) {
-                        "streaming" -> true
-                        "gaming" -> false
-                        else -> AppPrefs.fragment(this@MianboorVpnService)
-                    },
+                    fragment = AppPrefs.fragment(this@MianboorVpnService),
                     AppPrefs.dnsMode(this@MianboorVpnService),
                     AppPrefs.dnsCustom(this@MianboorVpnService),
                     tgSocks,
                     mp != null || socks != null,
-                    mux = when (pf) {
-                        "download" -> true
-                        "gaming", "streaming" -> false
-                        else -> AppPrefs.mux(this@MianboorVpnService)
-                    },
+                    mux = AppPrefs.mux(this@MianboorVpnService),
                     guardian = AppPrefs.guardian(this@MianboorVpnService),
                     blockIr = AppPrefs.blockIr(this@MianboorVpnService),
                     socksPort = socksPort,
@@ -549,7 +541,10 @@ class MianboorVpnService : VpnService() {
         // کند) هیچ تصمیمی نمی‌گیریم؛ فقط جواب قطعیِ IR قضاوت می‌کند و یک بار
         // خودترمیم با کانفیگ حداقلی تلاش می‌شود.
         if (mp == null && socks == null && !proxyOnly) {
-            val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 9000) }.getOrNull()
+            // v2.32 — ۹۰۰۰→۶۰۰۰: نردبان رایگان هر پله ۱۰ ثانیه سقف دارد؛
+            // چک خروجی چند-سرویسه‌ست (ip-api/ipwho/cloudflare) و اگر ترافیک رد
+            // شده باشد جواب در چند ثانیه می‌آید — سقف بلندتر فقط نردبان را کند می‌کند
+            val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }.getOrNull()
             if (exit == "IR") {
                 if (engineMode) {
                     // موتور مستقل خودش ترافیک را رد کرده ولی خروج ایران است —
@@ -562,7 +557,7 @@ class MianboorVpnService : VpnService() {
                 val healed =
                     bootCore(minimal = true) &&
                         RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null &&
-                        runCatching { RealPing.exitCodeThroughSocks(socksPort, 9000) }
+                        runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }
                             .getOrNull()?.let { it != "IR" } == true
                 if (!healed) throw ConnectFail(
                     "تونل بالا آمد اما خروجی خارجی نداد",
@@ -576,6 +571,9 @@ class MianboorVpnService : VpnService() {
             if (!link.isNullOrBlank()) AppPrefs.setLastServer(this, link, name, country)
             VpnState.serverName.value = server.name
             VpnState.serverCountry.value = country
+            // v2.32 — هماهنگ با نشست کامل (پروتکل + پورت سوکس واقعی)
+            VpnState.protocolName.value = protocolLabel(server.protocol, server.rawLink)
+            VpnState.socksPort.value = socksPort
             VpnState.coverMsg.value = ""
             VpnState.errorMessage.value = null
             VpnState.connectedAt.value = System.currentTimeMillis()
@@ -606,6 +604,10 @@ class MianboorVpnService : VpnService() {
         if (!link.isNullOrBlank()) AppPrefs.setLastServer(this, link, name, country)
         VpnState.serverName.value = server.name
         VpnState.serverCountry.value = country
+        // v2.32 — پروتکل + پورت سوکس واقعی نشست؛ تست IP از این سوکس می‌رود و
+        // نشان اتصال «پرچم + پروتکل + کانال» از همین برچسب پر می‌شود
+        VpnState.protocolName.value = protocolLabel(server.protocol, server.rawLink)
+        VpnState.socksPort.value = socksPort
         VpnState.coverMsg.value = ""
         VpnState.errorMessage.value = null
         // v2.13.1: زمان واقعی اتصال — شمارندهٔ مشترک صفحهٔ اصلی و بخش رایگان
@@ -790,6 +792,9 @@ class MianboorVpnService : VpnService() {
         runCatching { MtProxyBridge.stop() }
         runCatching { tun?.close() }
         tun = null
+        // v2.32 — پورت سوکس و برچسب پروتکل نشست هم پاک می‌شوند
+        VpnState.socksPort.value = 0
+        VpnState.protocolName.value = ""
         stopForeground(STOP_FOREGROUND_REMOVE)
     }
 

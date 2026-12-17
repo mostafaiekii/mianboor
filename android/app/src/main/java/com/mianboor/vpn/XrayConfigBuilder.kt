@@ -573,13 +573,16 @@ object XrayConfigBuilder {
         // v2.9.9: تونل وایرگارد (wg://) — streamSettings/sockopt/mux/fragment
         // ندارند؛ outbound خام خودش کافی است (تست واقعی تأیید شده)
         if (tgSocks == null && server.protocol != "wireguard") {
-            // بهینه‌سازی سرعت: حذف Nagle (tcpNoDelay) و TCP Fast Open در صورت پشتیبانی سرور —
-            // دست‌دادن (handshake) سریع‌تر و تأخیر کمتر برای وب‌سوکت/CDN
+            // بهینه‌سازی سرعت: حذف Nagle (tcpNoDelay) — دست‌دادن سریع‌تر و
+            // تأخیر کمتر برای وب‌سوکت/CDN.
+            // v2.32 — tcpFastOpen حذف شد: DPI اپراتورهای ایران بستهٔ دادهٔ TFO را
+            // خیلی وقت‌ها بی‌صدا می‌اندازد؛ نتیجه «هندش گیر می‌کند» مخصوصاً روی
+            // TLS/REALITY — کندی و مرگِ اتصال بدون هیچ پیام خطا. v2rayNG هم
+            // پیش‌فرض TFO ندارد.
             val stream = proxy.optJSONObject("streamSettings") ?: JSONObject()
             // sockopt همیشه از نو ساخته می‌شود چون ParsedServer.outbound در جا
             // بازاستفاده می‌شود و بقایای dialerProxy ساخت قبلی باید پاک شوند
             val sock = JSONObject()
-                .put("tcpFastOpen", true)
                 .put("tcpNoDelay", true)
             val sec = stream.optString("security")
             if (wantFragment && (sec == "tls" || sec == "reality")) {

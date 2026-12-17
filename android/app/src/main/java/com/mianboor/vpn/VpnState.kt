@@ -42,6 +42,19 @@ object VpnState {
      */
     val fastCancel = MutableStateFlow(false)
 
+    /**
+     * v2.32 — پورت سوکسِ واقعی نشست جاری (سرویس موقع اتصال ست می‌کند).
+     * ترافیک خودِ اپ از TUN حذف می‌شود (حلقه‌نشدن)؛ پس «تست IP» باید از همین
+     * سوکسِ لوکال برود تا واقعاً از دل تونل بگذرد — وگرنه همیشه IP ایران می‌بیند.
+     */
+    val socksPort = MutableStateFlow(0)
+
+    /**
+     * v2.32 — برچسب پروتکل نشست جاری برای نشان اتصال (Vision/Reality/WireGuard/…).
+     * سرویس موقع اتصال واقعی ست می‌کند؛ «هر اتصال فقط پرچم + پروتکل + کانال».
+     */
+    val protocolName = MutableStateFlow("")
+
     fun reset() {
         coverMsg.value = ""
         serverName.value = ""
@@ -50,6 +63,35 @@ object VpnState {
         txBytes.value = 0L
         rxBytes.value = 0L
         connectedAt.value = 0L
+        socksPort.value = 0
+        protocolName.value = ""
+    }
+}
+
+/**
+ * v2.32 — برچسب نمایشی پروتکل نشست برای نشان اتصال («هر اتصال فقط پرچم +
+ * پروتکل + کانال»). نسل جدید Xray هم دقیق نامش می‌آید: کانفیگ vless با flow
+ * ویزن → «Vision»، بقیهٔ Realityها → «Reality»، بعد VLESS خالص.
+ */
+fun protocolLabel(protocol: String, link: String): String {
+    val l = link
+    return when {
+        protocol == "vless" && l.contains("xtls-rprx-vision") -> "Vision"
+        protocol == "vless" &&
+            (l.contains("security=reality", true) || l.contains("pbk=", true)) -> "Reality"
+        protocol == "vless" -> "VLESS"
+        protocol == "vmess" -> "VMess"
+        protocol == "trojan" -> "Trojan"
+        protocol == "shadowsocks" -> "Shadowsocks"
+        protocol == "wireguard" || protocol == "wgae" -> "WireGuard"
+        protocol == "psiphon" -> "Psiphon"
+        protocol == "tor" -> "Tor"
+        protocol == "aether" -> "Masque"
+        protocol == "gool" -> "WoW"
+        protocol == "lan" -> "Lantern"
+        protocol == "mtproto" -> "MTProto"
+        protocol == "socks" -> "SOCKS"
+        else -> protocol.uppercase().ifBlank { "" }
     }
 }
 

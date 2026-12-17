@@ -300,6 +300,8 @@ private fun MbAppInner(
     // v2.29 — نام/کشور واقعی نشست جاری از سرویس؛ برای نشان لوکیشن مقصد در خانه
     val liveServerName by VpnState.serverName.collectAsState()
     val liveServerCountry by VpnState.serverCountry.collectAsState()
+    // v2.32 — برچسب پروتکل نشست جاری (Vision/Reality/WireGuard/…) برای نشان اتصال
+    val liveProtocol by VpnState.protocolName.collectAsState()
 
     // ── ui state ──
     var screen by remember { mutableStateOf(Screen.HOME) }
@@ -2891,6 +2893,8 @@ private fun MbAppInner(
                         // v2.29 — لوکیشن کشور مقصد همیشه زیر وضعیت اتصال دیده می‌شود
                         destCc = destCc,
                         destName = destName,
+                        // v2.32 — «هر اتصال فقط پرچم + پروتکل + کانال»
+                        protocolName = liveProtocol,
                         // v2.25 — بخش رایگان فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
                         freeVisible = freeNetOn,
                         onOpenFree = { if (freeNetOn) screen = Screen.FREE else toast(t.freeDisabled) },

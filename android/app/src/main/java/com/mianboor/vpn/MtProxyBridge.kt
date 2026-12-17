@@ -151,7 +151,11 @@ object MtProxyBridge {
             client.tcpNoDelay = true
             val buffered = BufferedInputStream(client.getInputStream(), 32 * 1024)
             val ins = DataInputStream(buffered)
-            val outs = client.getOutputStream()
+            // v2.32 — خروجی بافرشده: هدر+بدنهٔ هر فریم در یک write می‌رود و
+            // flush فقط وقتی انجام می‌شود که دادهٔ آمادهٔ دیگری نیست — یعنی چند
+            // پیام پشت‌سرهم در «یک» بستهٔ TCP می‌روند (همان رفتار تلگرام native
+            // با پروکسی؛ ریشهٔ «کند بودن نسبت به وقتی خود تلگرام وصل می‌شود»)
+            val outs = java.io.BufferedOutputStream(client.getOutputStream(), 64 * 1024)
 
             // ── greeting: 05 nmethods methods… → 05 00 ──
             if (ins.readByte().toInt() != 5) return
@@ -189,9 +193,11 @@ object MtProxyBridge {
             upstream = proxy
             conns[proxy] = true
             proxy.soTimeout = 30_000
+            // v2.32 — سمت پروکسی هم بافر: هدر رکورد TLS + payload در یک write
+            val proxyOut = java.io.BufferedOutputStream(proxy.getOutputStream(), 64 * 1024)
             val session = ProxySession(
                 p, dc,
-                proxy.getInputStream(), proxy.getOutputStream(),
+                proxy.getInputStream(), proxyOut,
             )
             session.handshake()
             proxy.soTimeout = 0
@@ -208,12 +214,14 @@ object MtProxyBridge {
             tg.detect()
 
             // ── پمپ دوطرفه با مبدل قاب‌بندی ──
+            // v2.32 — flush دسته‌ای: فقط وقتی دادهٔ آمادهٔ دیگری نیست؛ چند پیام
+            // پشت‌سرهم = یک بستهٔ TCP به‌جای یکی‌به‌ازای هر پیام
             val exec = pool ?: return
             val down = exec.submit {
                 runCatching {
                     while (true) {
                         val body = session.recvBody() ?: break
-                        tg.writeBody(body)
+                        tg.writeBody(body, flush = !session.hasBuffered())
                     }
                 }
                 runCatching { client.close() }
@@ -222,7 +230,7 @@ object MtProxyBridge {
             runCatching {
                 while (true) {
                     val up = tg.readBody() ?: break
-                    session.sendBody(up.first, up.second)
+                    session.sendBody(up.first, up.second, flush = ins.available() == 0)
                 }
             }
             runCatching { proxy.shutdownOutput() }
@@ -240,8 +248,11 @@ object MtProxyBridge {
         }
     }
 
-    private fun socksReply(outs: OutputStream, code: Int) {
-        runCatching { outs.write(byteArrayOf(5, code.toByte(), 0, 1, 0, 0, 0, 0, 0, 0)) }
+    private fun socksReply(outs: java.io.OutputStream, code: Int) {
+        runCatching {
+            outs.write(byteArrayOf(5, code.toByte(), 0, 1, 0, 0, 0, 0, 0, 0))
+            outs.flush()
+        }
     }
 
     private fun DataInputStream.readFully(n: Int): ByteArray =
@@ -270,6 +281,9 @@ object MtProxyBridge {
      * نگاشت مقصد → شمارهٔ DC — فقط برای IP لفظی.
      * برای دامنه‌ها هرگز DNS resolve نمی‌کنیم: در ایران DNS مسدود/مسوم است و
      * resolve فقط هنگ می‌کند؛ مقصد دامنه = DC2 پیش‌فرض.
+     * v2.32 — نگاشت رنج واقعی تلگرام: اتصال‌های مدیا/فایل به IPهای دیگری از
+     * همان /24 دیتاسنترها می‌آیند؛ DC اشتباه یعنی هندش ناموفق و reconnect
+     * بی‌پایان — دقیقاً بخشی از «کند بودن نسبت به تلگرام native».
      */
     private fun dcOf(host: String): Int {
         val ip = host.trim()
@@ -281,7 +295,24 @@ object MtProxyBridge {
             // فقط رقم و نقطه = IPv4 لفظی؛ دامنه → بدون resolve
             if (ip.contains('.') && ip.all { it.isDigit() || it == '.' }) ip else null
         }
-        return dcAddresses[literal] ?: 2
+        dcAddresses[literal]?.let { return it }
+        if (literal != null) {
+            val oct = literal.split('.')
+            if (oct.size == 4) {
+                val a = oct[0].toIntOrNull() ?: return 2
+                val b = oct[1].toIntOrNull() ?: return 2
+                val c = oct[2].toIntOrNull() ?: return 2
+                val d = oct[3].toIntOrNull() ?: return 2
+                // DC1: 149.154.175.53 · DC3: 149.154.175.100 — همان /24
+                if (a == 149 && b == 154 && c == 175) return if (d < 64) 1 else 3
+                // DC2: 149.154.167.51 · DC4: 149.154.167.91 — همان /24
+                if (a == 149 && b == 154 && c == 167) return if (d < 64) 2 else 4
+                // بقیهٔ 149.154.x و 91.108.x → نزدیک‌ترین DC شناخته‌شده
+                if (a == 149 && b == 154) return 2
+                if (a == 91 && b == 108) return if (c == 56) 5 else 2
+            }
+        }
+        return 2
     }
 
     // ------------------------------------------------------------------
@@ -420,8 +451,10 @@ object MtProxyBridge {
          * قاب: [len32LE][payload] — بدون پدینگِ ترنسپورت (پدینگ MTProto v2 داخل
          * خود پیام است؛ DC بایت اضافهٔ انتهایی را نادیده می‌گیرد — مرجع: tgnet).
          * quickAck: بیت بالای len (درخواست quick-ack کلاینت→سرور، عین تلگرام).
+         * v2.32 — flush دسته‌ای: فقط وقتی دادهٔ آمادهٔ دیگری نیست؛ پیام‌های
+         * پشت‌سرهم در یک رکورد/بسته می‌روند (کندی پل نسبت به تلگرام native).
          */
-        fun sendBody(body: ByteArray, quickAck: Boolean) {
+        fun sendBody(body: ByteArray, quickAck: Boolean, flush: Boolean = true) {
             requireBodySize(body.size)
             val env = ByteArray(4 + body.size)
             putLe32(env, 0, if (quickAck) (body.size or (1 shl 31)) else body.size)
@@ -439,7 +472,7 @@ object MtProxyBridge {
                     off += n
                 }
             }
-            proxyOut.flush()
+            if (flush) proxyOut.flush()
         }
 
         /**
@@ -535,6 +568,12 @@ object MtProxyBridge {
             dec.copyInto(buf, bufLen)
             bufLen += dec.size
         }
+
+        /**
+         * v2.32 — دادهٔ قاب‌شدهٔ از‌رمز‌در‌آمدهٔ باقی‌مانده هست؟ (بدون رفتن روی شبکه)
+         * دسته‌بندی flush سمت تلگرام با همین تصمیم می‌گیرد.
+         */
+        fun hasBuffered(): Boolean = bufLen > 0
 
         private fun consume(n: Int) {
             buf.copyInto(buf, 0, n, bufLen)
@@ -808,8 +847,12 @@ object MtProxyBridge {
             }
         }
 
-        /** بدنهٔ پیام را در ترنسپورت تلگرام قاب می‌کند و (در صورت obfuscation) رمز می‌کند. */
-        fun writeBody(body: ByteArray) {
+        /**
+         * بدنهٔ پیام را در ترنسپورت تلگرام قاب می‌کند و (در صورت obfuscation) رمز می‌کند.
+         * v2.32 — flush دسته‌ای: وقتی دادهٔ بیشتری در راه است، flush به تعویق
+         * می‌افتد تا چند پیام در یک بستهٔ TCP بروند (تلگرام native هم همین کار را می‌کند).
+         */
+        fun writeBody(body: ByteArray, flush: Boolean = true) {
             requireBodySize(body.size)
             val frame: ByteArray = when (transport) {
                 1 -> { // abridged — طول باید مضرب ۴ باشد
@@ -835,7 +878,7 @@ object MtProxyBridge {
             }
             val wire = if (obfuscated) sendCipher!!.update(frame) else frame
             outs.write(wire)
-            outs.flush()
+            if (flush) outs.flush()
         }
 
         // ── خواندن جریانی (بایت‌های pending + رمزگشایی CTR جریانی) ──

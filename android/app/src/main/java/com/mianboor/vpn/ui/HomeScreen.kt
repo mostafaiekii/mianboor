@@ -134,6 +134,8 @@ fun HomeScreen(
     // + نام نمایشی برای وقتی که کشور آزاد نیست (خانه‌های موتوردار مثل Psiphon)
     destCc: String? = null,
     destName: String = "",
+    // v2.32 — برچسب پروتکل نشست جاری؛ نشان اتصال فقط «پرچم + پروتکل + کانال» است
+    protocolName: String = "",
 ) {
     val t = stringsOf(lang)
     val mb = LocalMb.current
@@ -277,8 +279,8 @@ fun HomeScreen(
                 // v2.1: آیکون چرخ‌دنده از هدر حذف شد — تنظیمات حالا در نوار پایین است
             }
 
-            // ── v2.31 — نشان بالای صفحه هنگام اتصال: فقط پرچم + مخفف کشور (مثل US) + کانال @Mianboor ──
-            if (on && !showFlash && (destCc != null || destName.isNotBlank())) {
+            // ── v2.32 — نشان بالای صفحه هنگام اتصال: فقط پرچم + پروتکل + کانال @Mianboor ──
+            if (on && !showFlash && (destCc != null || destName.isNotBlank() || protocolName.isNotBlank())) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -295,10 +297,15 @@ fun HomeScreen(
                             .border(1.dp, mb.glow.copy(alpha = 0.5f), RoundedCornerShape(50))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
-                        Flag(destCc ?: "xx", 16.dp)
-                        Spacer(Modifier.width(6.dp))
+                        // پرچم کشور مقصد — خانه‌های موتوردار کشور ندارند؛ فقط پروتکل می‌آید
+                        if (destCc != null) {
+                            Flag(destCc, 16.dp)
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(
-                            destCc?.uppercase(Locale.US) ?: destName,
+                            protocolName.ifBlank {
+                                destCc?.uppercase(Locale.US) ?: destName
+                            },
                             color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         )
                     }
