@@ -119,13 +119,15 @@ fun HomeScreen(
     onFavSelect: (String) -> Unit = {},
     // ── v2.9.8: اینترنت رایگان — کارت ورودی ──
     onOpenFree: () -> Unit = {},
-    // ── v2.17: نمودار سرعت زنده + حالت‌های سریع ──
+    // ── v2.17: نمودار سرعت زنده ──
+    // v2.31 — دکمه‌های حالت (عادی/گیمینگ/استریم/دانلود) حذف شدند — صفحه جا نداشت؛
+    // تنظیمات واقعی هسته در پس‌زمینه با همان مقدار ذخیره‌شده قبلی می‌ماند
     downBps: Long = 0,
     upBps: Long = 0,
     histDown: List<Long> = emptyList(),
     histUp: List<Long> = emptyList(),
     profileMode: String = "normal",
-    onProfile: (String) -> Unit = {},
+    // v2.31 — پارامتر onProfile حذف شد (UI دکمه‌ها برداشته شد)
     // v2.25 — بخش «اینترنت رایگان» فقط وقتی از پنل مدیر خاموش نشده دیده می‌شود
     freeVisible: Boolean = true,
     // v2.29 — لوکیشن مقصد: کد کشور واقعی سرورِ وصل‌شده (حتی نشست رایگان/موتوری)
@@ -275,6 +277,55 @@ fun HomeScreen(
                 // v2.1: آیکون چرخ‌دنده از هدر حذف شد — تنظیمات حالا در نوار پایین است
             }
 
+            // ── v2.31 — نشان بالای صفحه هنگام اتصال: فقط پرچم + مخفف کشور (مثل US) + کانال @Mianboor ──
+            if (on && !showFlash && (destCc != null || destName.isNotBlank())) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp)
+                        .horizontalScroll(rememberScrollState()),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.panel)
+                            .border(1.dp, mb.glow.copy(alpha = 0.5f), RoundedCornerShape(50))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Flag(destCc ?: "xx", 16.dp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            destCc?.uppercase(Locale.US) ?: destName,
+                            color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    // کانال رسمی تلگرام — لمس → باز شدن @Mianboor
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(mb.gold.copy(alpha = 0.10f))
+                            .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
+                            .clickable {
+                                runCatching {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TG_CHANNEL)))
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Icon(ic(R.drawable.ic_send), null, tint = mb.gold, modifier = Modifier.size(12.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            "@Mianboor",
+                            color = mb.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+            }
+
             // ── power ring ──
             Box(
                 Modifier.fillMaxWidth().padding(top = 26.dp).height(192.dp),
@@ -360,69 +411,7 @@ fun HomeScreen(
                         Text(t.stealthBadge, color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                // v2.25 — کشور مقصد همیشه زیر وضعیت اتصال دیده می‌شود (گرافیکی و ریز)
-                // v2.29 — دیگر شرط server != null نیست: کشور یا نام سرور واقعیِ
-                // نشست جاری (عادی، رایگان یا موتوردار) منبع نشان است تا نشست‌های
-                // بدون کشور (Psiphon/Tor/…) هم همیشه لوکیشن مقصد را نشان بدهند
-                // v2.30 — مخفف کشور (DE/NL/…) کنار نام + نشان کانال رسمی @Mianboor کنارشان
-                if (on && !showFlash && (destCc != null || destName.isNotBlank())) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .horizontalScroll(rememberScrollState()),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(mb.panel)
-                                .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                        ) {
-                            Flag(destCc ?: "xx", 15.dp)
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                destCc?.let { countryName(it, lang) } ?: destName,
-                                color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                            destCc?.let { cc ->
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    cc.uppercase(Locale.US),
-                                    color = mb.glow, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(mb.glow.copy(alpha = 0.14f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                )
-                            }
-                        }
-                        // v2.30 — کانال رسمی تلگرام کنار لوکیشن مقصد — لمس → @Mianboor
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(mb.gold.copy(alpha = 0.10f))
-                                .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
-                                .clickable {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(TG_CHANNEL)))
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                        ) {
-                            Icon(ic(R.drawable.ic_send), null, tint = mb.gold, modifier = Modifier.size(12.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                "@Mianboor",
-                                color = mb.gold, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
+                // v2.31 — نشان مقصد به بالای صفحه منتقل شد؛ اینجا فقط فلش لحظهٔ اتصال و هشدارها می‌مانند
                 if (showFlash && on) {
                     // فلش لحظه اتصال: پرچم مبدا → متن → پرچم سرور
                     Row(
@@ -521,53 +510,6 @@ fun HomeScreen(
                     Text(t.tgProxy, color = mb.gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
-
-            // ── v2.17: حالت‌های سریع — هر کدام تنظیم واقعی هسته را عوض می‌کند ──
-            // v2.29 — همین‌جا، مستقیم زیر دکمهٔ پروکسی تلگرام؛ هر تغییر هم فوراً
-            // روی تونل فعال اعمال می‌شود (ری‌استارت نرم در MainActivity)
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(top = 10.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
-                    "normal" to t.profileNormal,
-                    "gaming" to t.profileGaming,
-                    "streaming" to t.profileStreaming,
-                    "download" to t.profileDownload,
-                ).forEach { (key, label) ->
-                    val active = profileMode == key
-                    Text(
-                        label,
-                        color = if (active) mb.ink else mb.dim,
-                        fontSize = 12.sp,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (active) mb.glow.copy(alpha = 0.16f) else mb.panel)
-                            .border(
-                                1.dp,
-                                if (active) mb.glow.copy(alpha = 0.55f) else mb.panelEdge,
-                                RoundedCornerShape(50),
-                            )
-                            .clickable { onProfile(key) }
-                            .padding(horizontal = 12.dp, vertical = 7.dp),
-                    )
-                }
-            }
-            // v2.25 — توضیح صادقانهٔ هر حالت: کاربر می‌داند این دکمه واقعاً چه چیزی را عوض می‌کند
-            Text(
-                when (profileMode) {
-                    "gaming" -> t.modeHintGaming
-                    "streaming" -> t.modeHintStreaming
-                    "download" -> t.modeHintDownload
-                    else -> t.modeHintNormal
-                },
-                color = mb.dim, fontSize = 10.sp, lineHeight = 14.sp,
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-            )
 
             // ── current server card ──
             PanelCard(

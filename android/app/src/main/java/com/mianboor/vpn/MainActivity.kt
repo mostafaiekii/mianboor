@@ -1917,16 +1917,16 @@ private fun MbAppInner(
     )
 
     /**
-     * v2.29 — نردبان کامل «کانکت سریع رایگان» — دیگر «یک کاندید و تمام» نیست.
+     * v2.31 — نردبان کامل «کانکت سریع رایگان» — اولویت ثابت کاربر:
      *
-     * قبلاً فقط سریع‌ترین کاندید shard امتحان می‌شد؛ همان یک تلاش مرد، اتصال تمام
-     * بود — دقیقاً گزارشِ «منطق رعایت می‌شه ولی وصل نمی‌شه». حالا ترتیب واقعی
-     * پله‌ها تا لحظهٔ وصل‌شدن ادامه پیدا می‌کند:
-     *   ۱) کاندیدهای shard با پینگ واقعیِ تازه (کش ۲ ساعته) — از سریع‌ترین به کندتر
-     *   ۲) پینگ تازه نبود؟ موج تست واقعی (۱۰ کاندید، ۵ ثانیه سقف هرکدام)
-     *   ۳) تا ۴ کاندید بدون پینگ تازه — سرویس خودش «حقیقت» را با تأیید ترافیک
-     *      واقعی می‌گوید؛ شکست هر پله یعنی پلهٔ بعدی، نه پیام خطا
-     *   ۴) خانه‌های موتوردار — Psiphon → Lantern → WoW → WireGuard → Masque → Tor —
+     *   ۱) WireGuard (wgae) — اولویت اول؛ موتور واقعی بدون کانفیگ
+     *   ۲) شارد — کاندیدهای vless/vmess/trojan/ss:
+     *      کش پینگ واقعیِ ۲ ساعته، از سریع‌ترین به کندتر
+     *      پینگ تازه نبود؟ موج تست واقعی (۱۰ کاندید، ۵ ثانیه سقف هرکدام)
+     *      تا ۴ کاندید بدون پینگ — سرویس خودش با تأیید ترافیک واقعی می‌گوید
+     *      شکست هر پله یعنی پلهٔ بعدی، نه پیام خطا
+     *   ۳) سایفون (Psiphon) — اولویت سوم
+     *   ۴) بقیهٔ خانه‌های موتوردار — Lantern → WoW → Masque → Tor —
      *      هر کدام نردبان داخلی خودشان را در سرویس اجرا می‌کنند
      * «نشد» فقط وقتی گفته می‌شود که همهٔ نردبان مرد باشد.
      */
@@ -1941,7 +1941,24 @@ private fun MbAppInner(
             FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
         }.getOrDefault(emptyList())
 
-        // ۱) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر، به‌ترتیب تأخیر
+        // v2.31 — ۱) WireGuard: اولویت اول کاربر؛ موتور واقعی بدون کانفیگ، نردبان داخلی در سرویس
+        out.add(
+            ConfigItem(
+                key = "free-fast:wgae",
+                name = "WireGuard",
+                country = "",
+                protocol = "wgae",
+                host = "",
+                port = 0,
+                ping = 0,
+                premium = false,
+                enabled = true,
+                link = "wgae://v1#WireGuard",
+                local = false,
+            ) to false,
+        )
+
+        // ۲-الف) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر، به‌ترتیب تأخیر
         val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
         val fresh = System.currentTimeMillis() - 2 * 3_600_000L
         val alive = ArrayList<Triple<FreeNet.FreeNode, Long, Boolean>>()
@@ -1955,7 +1972,7 @@ private fun MbAppInner(
         alive.sortBy { it.second }
         alive.take(5).forEach { out.add(it.first.toFastConfigItem() to it.third) }
 
-        // ۲) هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — همان تست بخش رایگان، کوتاه‌تر
+        // ۲-ب) هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — همان تست بخش رایگان، کوتاه‌تر
         if (alive.isEmpty() && nodes.isNotEmpty()) {
             val results = runCatching {
                 FreeNet.testNodes(context, nodes.take(10), limit = 10, timeoutMs = 5_000)
@@ -1966,18 +1983,33 @@ private fun MbAppInner(
                 .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
         }
 
-        // ۳) تا ۴ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
+        // ۲-پ) تا ۴ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
         val used = out.map { it.first.link }.toHashSet()
         nodes.filter { it.link !in used }.take(4).forEach {
             out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
         }
 
-        // ۴) خانه‌های موتوردار — موتور واقعی بدون کانفیگ؛ نردبان داخلی خودشان در سرویس
+        // ۳) سایفون — اولویت سوم کاربر؛ موتور واقعی بدون کانفیگ
+        out.add(
+            ConfigItem(
+                key = "free-fast:psiphon",
+                name = "Psiphon",
+                country = "",
+                protocol = "psiphon",
+                host = "",
+                port = 0,
+                ping = 0,
+                premium = false,
+                enabled = true,
+                link = "psiphon://v1#Psiphon",
+                local = false,
+            ) to false,
+        )
+
+        // ۴) بقیه خانه‌های موتوردار — موتور واقعی بدون کانفیگ؛ نردبان داخلی خودشان در سرویس
         val engines = listOf(
-            "psiphon" to ("psiphon://v1" to "Psiphon"),
             "lan" to ("lan://v1" to "Lantern"),
             "gool" to ("gool://v1" to "WoW"),
-            "wgae" to ("wgae://v1" to "WireGuard"),
             "aether" to ("aether://v1" to "Masque"),
             "tor" to ("tor://v1" to "Tor"),
         )
@@ -2818,27 +2850,7 @@ private fun MbAppInner(
                         histDown = histDown,
                         histUp = histUp,
                         profileMode = profileMode,
-                        onProfile = { m ->
-                            if (m != profileMode) {
-                                profileMode = m
-                                AppPrefs.setProfileMode(context, m)
-                                // v2.25 — با هر تغییر حالت، پینگ واقعی کاندیدها همین حالا
-                                // دوباره سنجیده می‌شود تا «بهترین» با عدد تازه انتخاب شود
-                                scope.launch(Dispatchers.IO) {
-                                    val targets = enabledConfigs.take(6)
-                                    if (targets.isNotEmpty()) {
-                                        val res = runCatching {
-                                            RealPing.testAll(context, targets.map { it.link }, parallel = 3)
-                                        }.getOrDefault(emptyList())
-                                        val fresh = targets.mapIndexed { i, c ->
-                                            c.key to (res.getOrNull(i)?.toInt() ?: 999)
-                                        }.toMap()
-                                        pings.putAll(fresh)
-                                    }
-                                }
-                                reconnectWithPrefs(t.profileApplied)
-                            }
-                        },
+                        // v2.31 — onProfile حذف شد: دکمه‌های حالت از صفحهٔ اصلی برداشته شدند
                     )
                     Screen.INBOX -> InboxScreen(
                         lang = lang,
