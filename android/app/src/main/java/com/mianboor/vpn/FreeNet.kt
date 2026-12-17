@@ -32,7 +32,8 @@ import org.json.JSONObject
  *                  حتی وقتی UDP کامل بسته است کار می‌کند
  *      psiphon   → هستهٔ سایفون (لیست سرورش داخل اپ است) + پشتیبان خانوادهٔ CDN
  *      tor       → تورِ هسته با پل‌های داخلی + sidecar با برج‌های تازه
- *      foxy      → نودهای anytls واقعی از استخر + مسیرهای بدون TLS
+ *      reality   → نودهای REALITY استخر (نسل جدید ضد-DPI)
+ *      vision    → نودهای XTLS-Vision استخر (سریع‌ترین کلاس Xray)
  *      shard     → چرخش روی کل استخر
  *
  * ۳) استخر عمومی و خانواده‌ها → تست واقعی با همان RealPing خود اپ (هستهٔ
@@ -101,8 +102,8 @@ object FreeNet {
     // ── استخر بذری (داخل اپ) ─────────────────────────────────────────
 
     /**
-     * لینک‌های خام استخر (کش + بذر) — برای بوت‌استرپ ثبت‌نام Warp و
-     * کشف نودهای anytls. ترتیب سورس حفظ می‌شود.
+     * لینک‌های خام استخر (کش + بذر) — برای بوت‌استرپ ثبت‌نام Warp.
+     * ترتیب سورس حفظ می‌شود.
      */
     fun poolLinks(ctx: Context): List<String> {
         val poolText = runCatching { cacheFile(ctx).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
@@ -210,7 +211,7 @@ object FreeNet {
     /**
      * لینک‌ها از بدنهٔ خام یا ساب base64. خروجی ترتیب سورس را حفظ می‌کند.
      * Regex برش‌های متن‌های چندلینکه (HTML سورس‌ها) را هم می‌گیرد.
-     * v2.14.0: anytls هم گرفته می‌شود (خانهٔ Foxy).
+     * v2.14.0: چند-پروتکلی — vless/vmess/trojan/ss (بذر و کش).
      */
     fun extractLinks(body: String): List<String> {
         val raw = body.trim()
@@ -218,7 +219,7 @@ object FreeNet {
         else runCatching {
             String(java.util.Base64.getMimeDecoder().decode(raw), Charsets.UTF_8)
         }.getOrDefault(raw)
-        return Regex("(?:vless|vmess|trojan|ss|anytls)://[^\\s\"'<>]+").findAll(text)
+        return Regex("(?:vless|vmess|trojan|ss)://[^\\s\"'<>]+").findAll(text)
             .map { it.value }
             .toList()
     }
@@ -255,11 +256,15 @@ object FreeNet {
             { e -> e.sec == "reality" },
             { e -> e.sec == "tls" },
         )
-        // foxy → مسیرهای بدون TLS (plain)
-        "foxy" -> listOf(
-            { e -> e.sec != "tls" && e.sec != "reality" },
-            { e -> e.net == "ws" },
-            { _ -> true },
+        // reality → امنیت REALITY بدون flow ویزن؛ اگر کم بود کل REALITY
+        "reality" -> listOf(
+            { e -> e.sec == "reality" && !e.node.link.contains("xtls-rprx-vision") },
+            { e -> e.sec == "reality" },
+        )
+        // vision → نسل جدید: Reality + XTLS-Vision — سریع‌ترین کلاس Xray
+        "vision" -> listOf(
+            { e -> e.sec == "reality" && e.node.link.contains("xtls-rprx-vision") },
+            { e -> e.sec == "reality" },
         )
         // shard → چرخش روی کل استخر (بالا بسته نیست)
         else -> listOf({ _ -> true })
@@ -281,8 +286,8 @@ object FreeNet {
         //   masque    → MASQUE واقعی روی HTTP/3 با استتار و اسکن گیت‌وی
         //   psiphon   → هستهٔ سایفون (لیست سرورش داخل اپ است)
         //   tor       → تورِ هسته با پل‌های داخلی + sidecar با برج‌های تازه
-        //   foxy      → نودهای anytls:// از استخر + پشتیبان خانوادهٔ بدون TLS
         // هر خانه اول موتور خودش، بعد ضمانت مشترک در سرویس (نردبان v2.16.0).
+        // v2.32 — فاکسی حذف شد؛ Reality و Vision خانوادهٔ استخری خودشان را دارند.
         if (key == "wireguard" || key == "wow" || key == "lantern" ||
             key == "psiphon" || key == "tor" || key == "masque"
         ) {
@@ -295,16 +300,8 @@ object FreeNet {
                 else -> "aether://v1" to "Masque"
             }
             val engine = listOf(FreeNode("$marker#$label", label, "", key, fm = false))
-            // فقط foxy/psiphon/tor پشتیبان خانوادهٔ استخر دارند؛ بقیه موتور خالص‌اند
+            // فقط psiphon/tor پشتیبان خانوادهٔ استخر دارند؛ بقیه موتور خالص‌اند
             return if (key == "psiphon" || key == "tor") engine + familyCandidates(ctx, key) else engine
-        }
-        if (key == "foxy") {
-            val anytls = runCatching { poolLinks(ctx).filter { it.startsWith("anytls://") } }.getOrDefault(emptyList())
-                .take(8)
-            if (anytls.isNotEmpty()) {
-                return anytls.map { FreeNode(it, cleanName(it.substringBefore('?').substringAfterLast('/')), countryOf(it), "anytls", fm = false) } + familyCandidates(ctx, key)
-            }
-            return familyCandidates(ctx, key)
         }
         return familyCandidates(ctx, key)
     }
@@ -320,6 +317,8 @@ object FreeNet {
         for (link in links) {
             val parsed = runCatching { XrayConfigBuilder.parseLink(link, "", "xx") }.getOrNull() ?: continue
             if (parsed.host in LOCAL_HOSTS) continue
+            // v2.32: فاکسی حذف شده — نودهای anytls دیگر هیچ خانواده‌ای ندارند
+            if (parsed.protocol == "anytls") continue
             val dedup = "${parsed.protocol}|${parsed.host}|${parsed.port}|${secretOf(link)}|${pathOf(parsed)}"
             if (!seen.add(dedup)) continue
             val stream = runCatching { parsed.outbound.optJSONObject("streamSettings") }.getOrNull()

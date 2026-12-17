@@ -54,7 +54,7 @@ class MianboorVpnService : VpnService() {
 
         /** v2.16.0: پروتکل‌هایی که نردبان موتور مستقل خودشان را دارند (خارج از Xray) —
          *  aether=masque، wgae=وایرگارد، gool=گول، lan=لنترن؛ همه با هستهٔ مرجع. */
-        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "anytls", "aether", "wgae", "gool", "lan")
+        val ENGINE_PROTOCOLS = setOf("tor", "psiphon", "aether", "wgae", "gool", "lan")
         // v2.9.2: فقط بخش اضطراری می‌فرستد — حالت سخت‌گیر را بدون دست‌زدن به تنظیمات کاربر تحمیل می‌کند
         const val EXTRA_STEALTH = "stealth_override"
 
@@ -85,7 +85,7 @@ class MianboorVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tun: ParcelFileDescriptor? = null
     private var xray: Process? = null
-    /** v2.14.0: نشست فعلی با موتور مستقل (tor/psiphon/anytls) بالاست؟ */
+    /** v2.14.0: نشست فعلی با موتور مستقل (tor/psiphon/aether) بالاست؟ */
     private var engineActive = false
     private var statsJob: Job? = null
 
@@ -190,7 +190,6 @@ class MianboorVpnService : VpnService() {
      *   gool  (WoW)     → gool → wg → H3
      *   tor             → تورِ هسته (arti + پل‌های داخلی) → sidecar Meek → Snowflake → obfs4
      *   psiphon         → هستهٔ سایفون → H3+fragment (پشتیبان)
-     *   anytls (Foxy)   → نود anytls → H2+fragment
      *
      * قواعد نردبان (همان پنج اصل مرجع):
      *  ۱) «هندشیک ≠ وصل» — پله فقط وقتی برنده است که درخواست واقعی HTTPS از
@@ -220,10 +219,6 @@ class MianboorVpnService : VpnService() {
             "psiphon", 120_000,
             { budget -> runCatching { PsiphonEngine.start(this, budget) }.getOrNull() },
         )
-        val anytlsRung = Rung(
-            "anytls", 30_000,
-            { _ -> runCatching { AnyTlsEngine.start(this, rawLink) }.getOrNull() },
-        )
 
         val family: List<Rung> = when (protocol) {
             "aether" -> listOf(aether(AetherEngine.Mode.MASQUE_H3_FIREWALL), aether(AetherEngine.Mode.MASQUE_H3_AGGRESSIVE), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
@@ -237,7 +232,6 @@ class MianboorVpnService : VpnService() {
                 torSidecar(TorEngine.Rung.OBFS4, 100_000),
             )
             "psiphon" -> listOf(psiphonRung, aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
-            "anytls" -> listOf(anytlsRung, aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
             else -> listOf(aether(AetherEngine.Mode.MASQUE_H3_FIREWALL), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
         }
 

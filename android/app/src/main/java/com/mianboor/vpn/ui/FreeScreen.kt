@@ -173,7 +173,8 @@ private val FREE_ROW1 = listOf(
 private val FREE_ROW2 = listOf(
     FreeCell("psiphon", "Psiphon"),
     FreeCell("tor", "Tor"),
-    FreeCell("foxy", "Foxy"),
+    FreeCell("reality", "Reality"),
+    FreeCell("vision", "Vision"),
     FreeCell("shard", "SHARD"),
 )
 private val FREE_TILES = FREE_ROW1 + FREE_ROW2
@@ -184,9 +185,10 @@ private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
  * با هستهٔ مرجع وصل می‌شود؛ با هستهٔ Xray تست نمی‌شوند — مستقیم وصل می‌شوند.
  *   masque/wireguard/wow/lantern → هستهٔ مرجع (MASQUE H3/H2، وایرگارد، گول)
  *   psiphon/tor                  → هستهٔ سایفون / تور با پل‌های تازه
- *   foxy                         → نودهای anytls استخر + sidecar واقعی
+ *   reality/vision               → نودهای REALITY / XTLS-Vision استخر (تست Xray)
+ * v2.32 — فاکسی حذف شد؛ جای آن Reality و Vision (جدیدترین نسل Xray) نشسته‌اند.
  */
-private val ENGINE_TILES = setOf("psiphon", "tor", "foxy", "masque", "wireguard", "wow", "lantern")
+private val ENGINE_TILES = setOf("psiphon", "tor", "masque", "wireguard", "wow", "lantern")
 
 private fun linkKey(link: String): String = runCatching {
     MessageDigest.getInstance("SHA-1").digest(link.toByteArray(Charsets.UTF_8))
@@ -461,7 +463,7 @@ fun FreeScreen(
             }
             val startedAt = System.currentTimeMillis()
             val key = cellKey
-            // v2.16.0: سقف فقط برای موج‌های استخر (شارد/خانوادهٔ Foxy) است —
+            // v2.16.0: سقف فقط برای موج‌های استخر (شارد/Reality/Vision) است —
             // خانه‌های موتوردار قبل از این نقطه وصل می‌شوند و نردبان واقعی خودشان
             // را در سرویس اجرا می‌کنند؛ کاربر فقط «در حال اتصال…» می‌بیند.
             val deadline = startedAt + PIPELINE_DEADLINE_MS
@@ -475,8 +477,7 @@ fun FreeScreen(
                     r.node.link.startsWith("aether://") ||
                     r.node.link.startsWith("wgae://") ||
                     r.node.link.startsWith("gool://") ||
-                    r.node.link.startsWith("lan://") ||
-                    r.node.link.startsWith("anytls://")
+                    r.node.link.startsWith("lan://")
             }
             if (key in ENGINE_TILES && engineRowNow != null) {
                 stageMsg = t.freeStepEngine
@@ -498,8 +499,7 @@ fun FreeScreen(
                     return@launch
                 }
             }
-            // استخر برای همهٔ خانه‌ها تازه می‌شود — نودهای anytls هم از همین
-            // استخر خوراک می‌گیرند.
+            // استخر برای همهٔ خانه‌ها تازه می‌شود.
             val fetched = withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
             if (list.isEmpty() || fetched) list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
@@ -508,21 +508,18 @@ fun FreeScreen(
                 pipelineJob = null
                 return@launch
             }
-            // v2.15.0 — خانه‌های موتوردار (Psiphon/Tor/Masque/نودهای Foxy):
+            // v2.15.0 — خانه‌های موتوردار (Psiphon/Tor/Masque):
             // اولویت مطلق با موتور واقعی است — حتی اگر کانفیگ تازه‌ای در کش باشد.
             // موتور خودش بالا می‌آید و لیست سرورش داخل اپ است؛ تست با هستهٔ
             // Xray معنا ندارد. اتصال مستقیمِ اولین کاندید — سرویس خودش با
             // تأیید ترافیک واقعی، یا وصل است یا پیام صادقانه می‌دهد.
-            // توجه: Foxy اگر نود anytls نداشت به خانوادهٔ استخر برمی‌گردد که
-            // مسیر موج‌موجی خودش را دارد (انشعاب فقط روی کاندیدِ موتوری).
             val engineRow = list.firstOrNull { r ->
                 r.node.link.startsWith("psiphon://") ||
                     r.node.link.startsWith("tor://") ||
                     r.node.link.startsWith("aether://") ||
                     r.node.link.startsWith("wgae://") ||
                     r.node.link.startsWith("gool://") ||
-                    r.node.link.startsWith("lan://") ||
-                    r.node.link.startsWith("anytls://")
+                    r.node.link.startsWith("lan://")
             }
             if (key in ENGINE_TILES && engineRow != null) {
                 stageMsg = t.freeStepEngine

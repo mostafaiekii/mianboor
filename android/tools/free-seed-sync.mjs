@@ -11,7 +11,7 @@
  *      HTTPS request (cp.cloudflare.com/generate_204) through the tunnel.
  *      Anything that does not pass = dead = dropped. No fake numbers.
  *   4. Classify survivors into protocol families (masque/lantern/psiphon/
- *      tor/foxy/shard — same rules as FreeNet.tileFilters), dedupe by
+ *      tor/shard — same rules as FreeNet.tileFilters), dedupe by
  *      endpoint, sort by real delay, write android/app/src/main/assets/free_seed.txt.
  *
  * Usage: node free-seed-sync.mjs [--max N]
@@ -298,7 +298,6 @@ function familiesOf(meta) {
   if (sec === "tls" && net === "ws") fams.push("lantern");
   if (["grpc", "httpupgrade", "xhttp", "h2"].includes(net)) fams.push("psiphon");
   if (fm || sec === "reality") fams.push("tor");
-  if (sec !== "tls" && sec !== "reality") fams.push("foxy");
   fams.push("shard");
   return fams;
 }
@@ -349,9 +348,9 @@ alive.sort((a, b) => a.ms - b.ms);
 console.log(`\nalive: ${alive.length}`);
 
 // classify + build seed
-const fam = { shard: [], masque: [], lantern: [], psiphon: [], tor: [], foxy: [] };
+const fam = { shard: [], masque: [], lantern: [], psiphon: [], tor: [] };
 const perEndpoint = new Map();
-const PER_EP = 2, CAP = { masque: 16, lantern: 16, psiphon: 16, tor: 16, foxy: 12, shard: 40 };
+const PER_EP = 2, CAP = { masque: 16, lantern: 16, psiphon: 16, tor: 16, shard: 40 };
 for (const { meta, ms } of alive) {
   const epKey = `${meta.proto}|${(meta.link.split("@")[1] || "").split(/[?#]/)[0]}`;
   if ((perEndpoint.get(epKey) || 0) >= PER_EP) continue;
@@ -379,12 +378,12 @@ if (fam.shard.length < CAP.shard) {
 const lines = [
   "# Mianboor free-net seed pool — real-tested.",
   "# Every line passed a real proxied HTTPS request (cp.cloudflare.com/generate_204)",
-  "# through the actual Xray core. Families: masque/lantern/psiphon/tor/foxy/shard.",
+  "# through the actual Xray core. Families: masque/lantern/psiphon/tor/shard.",
   `# Refreshed ${new Date().toISOString().slice(0, 10)} by .github/workflows/free-seed-sync.yml`,
   "# A dead node is dead, no fake numbers.",
 ];
 let total = 0;
-for (const f of ["shard", "masque", "lantern", "psiphon", "tor", "foxy"]) {
+for (const f of ["shard", "masque", "lantern", "psiphon", "tor"]) {
   lines.push(`# ---- ${f} ----`);
   for (const it of fam[f]) { lines.push(it.link); total++; }
 }

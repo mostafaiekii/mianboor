@@ -58,11 +58,10 @@ object XrayConfigBuilder {
                 link.startsWith("ss://") -> parseShadowsocks(link, name, country)
                 link.startsWith("wg://") -> parseWarp(link, name, country)
                 link.startsWith("wg2://") -> parseWarpChain(link, name, country)
-                // v2.14.0: موتورهای واقعی بخش اینترنت رایگان — Tor / Psiphon / Foxy
+                // v2.14.0: موتورهای واقعی بخش اینترنت رایگان — Tor / Psiphon / Aether
                 // (بقیهٔ مسیر در MianboorVpnService از server.protocol انشعاب می‌کند)
                 link.startsWith("tor://") -> parseEngine(link, name, country, "tor", FreeEngine.TOR_SOCKS_PORT)
                 link.startsWith("psiphon://") -> parseEngine(link, name, country, "psiphon", FreeEngine.PSIPHON_SOCKS_PORT)
-                link.startsWith("anytls://") -> parseEngine(link, name, country, "anytls", FreeEngine.ANYTLS_SOCKS_PORT)
                 link.startsWith("aether://") -> parseEngine(link, name, country, "aether", FreeEngine.AETHER_SOCKS_PORT)
                 // v2.16.0: پله‌های واقعی وایرگارد / گول / لنترن — همه با همان هستهٔ
                 // مرجع اجرا می‌شوند؛ نردبان هر خانواده در MianboorVpnService ساخته می‌شود
@@ -158,33 +157,19 @@ object XrayConfigBuilder {
         )
     }
 
-    // ----- tor:// / psiphon:// / anytls:// — نشانه‌گذاری موتورهای مستقل -----
+    // ----- tor:// / psiphon:// / aether:// — نشانه‌گذاری موتورهای مستقل -----
     // این کانفیگ‌ها داخل Xray اجرا نمی‌شوند؛ هر کدام موتور خودش را بالا می‌آورد
     // و hev به سوکسِ همان موتور پل می‌زند. parseLink فقط آن‌ها را به‌شکل یکدست
     // معرفی می‌کند تا بقیهٔ مسیر اپ (تست/اتصال/نمایش) بدون انشعابِ پراکنده کار کند.
+    // v2.32 — anytls (فاکسی) کامل حذف شد.
     private fun parseEngine(link: String, name: String, country: String, engine: String, port: Int): ParsedServer? {
-        val (body, fragment) = splitFragment(link.removePrefix("$engine://"))
-        // anytls: بدنهٔ لینک خودِ نود است — anytls://pass@host:port?sni=..&insecure=1
-        var host = engine
-        var realPort = port
-        if (engine == "anytls") {
-            runCatching {
-                val at = body.indexOf('@')
-                if (at > 0) {
-                    val hp = body.substring(at + 1).substringBefore('?').split(":")
-                    if (hp.size == 2) {
-                        host = hp[0]
-                        realPort = hp[1].toIntOrNull() ?: realPort
-                    }
-                }
-            }
-        }
+        val (_, fragment) = splitFragment(link.removePrefix("$engine://"))
         return ParsedServer(
             name = fragment?.takeIf { it.isNotBlank() } ?: name.ifBlank { engine.uppercase() },
             country = country,
             protocol = engine,
-            host = host,
-            port = realPort,
+            host = engine,
+            port = port,
             rawLink = link,
             outbound = JSONObject().put("protocol", "freedom").put("settings", JSONObject()),
         )

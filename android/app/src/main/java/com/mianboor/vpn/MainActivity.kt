@@ -1917,18 +1917,19 @@ private fun MbAppInner(
     )
 
     /**
-     * v2.31 — نردبان کامل «کانکت سریع رایگان» — اولویت ثابت کاربر:
+     * v2.32 — نردبان کامل «کانکت سریع رایگان» — از سریع‌ترین کلاس به کندترین:
      *
-     *   ۱) WireGuard (wgae) — اولویت اول؛ موتور واقعی بدون کانفیگ
-     *   ۲) شارد — کاندیدهای vless/vmess/trojan/ss:
+     *   ۱) WireGuard (wgae) — تونل واقعی UDP؛ سریع‌ترین کلاس
+     *   ۲) Vision — نودهای VLESS+XTLS-Vision روی Reality (جدیدترین نسل Xray)
+     *   ۳) Reality — بقیهٔ نودهای REALITY (بدون flow ویزن)
+     *   ۴) شارد — بقیهٔ استخر vless/vmess/trojan/ss:
      *      کش پینگ واقعیِ ۲ ساعته، از سریع‌ترین به کندتر
-     *      پینگ تازه نبود؟ موج تست واقعی (۱۰ کاندید، ۵ ثانیه سقف هرکدام)
-     *      تا ۴ کاندید بدون پینگ — سرویس خودش با تأیید ترافیک واقعی می‌گوید
+     *      پینگ تازه نبود؟ موج تست واقعی — تا ۴ کاندید بدون پینگ
      *      شکست هر پله یعنی پلهٔ بعدی، نه پیام خطا
-     *   ۳) سایفون (Psiphon) — اولویت سوم
-     *   ۴) بقیهٔ خانه‌های موتوردار — Lantern → WoW → Masque → Tor —
-     *      هر کدام نردبان داخلی خودشان را در سرویس اجرا می‌کنند
-     * «نشد» فقط وقتی گفته می‌شود که همهٔ نردبان مرد باشد.
+     *   ۵) سایفون → Lantern → WoW → Masque → Tor — موتورهای مستقل؛ کندترین کلاس
+     *
+     * v2.32 — سقف هر پله ۱۰ ثانیه است؛ لمس دکمه در حال اتصال کل نردبان را
+     * لغو می‌کند (فاز DISCONNECTING — نه پیام «نشد»، نه اتصال خودکار دوباره).
      */
     suspend fun buildFreeFastLadder(): List<Pair<ConfigItem, Boolean>> = withContext(Dispatchers.IO) {
         val out = ArrayList<Pair<ConfigItem, Boolean>>()
@@ -1936,12 +1937,23 @@ private fun MbAppInner(
         if (!FreeNet.hasPool(context) || FreeNet.cacheAge(context) > 6 * 3_600_000L) {
             runCatching { FreeNet.fetch(context) }
         }
+        // v2.32 — لغو حین اسکن: همین‌جا تمام؛ پله‌ای شروع نمی‌شود
+        if (VpnState.phase.value == Phase.DISCONNECTING) return@withContext out
         val probeable = setOf("vless", "vmess", "trojan", "ss")
         val nodes = runCatching {
             FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
         }.getOrDefault(emptyList())
+        // v2.32 — نسل جدید پروتکل‌ها از دل همان استخر تست‌شده: ویزن و Reality
+        val isVision = { link: String -> link.contains("xtls-rprx-vision") }
+        val isReality = { link: String ->
+            link.contains("security=reality", true) ||
+                link.contains("?pbk=", true) || link.contains("&pbk=", true)
+        }
+        val visionNodes = nodes.filter { isVision(it.link) }
+        val realityNodes = nodes.filter { !isVision(it.link) && isReality(it.link) }
+        val plainNodes = nodes.filter { !isVision(it.link) && !isReality(it.link) }
 
-        // v2.31 — ۱) WireGuard: اولویت اول کاربر؛ موتور واقعی بدون کانفیگ، نردبان داخلی در سرویس
+        // ۱) WireGuard — سریع‌ترین کلاس؛ موتور واقعی بدون کانفیگ، نردبان داخلی در سرویس
         out.add(
             ConfigItem(
                 key = "free-fast:wgae",
@@ -1970,26 +1982,45 @@ private fun MbAppInner(
             alive.add(Triple(n, ms, a.optBoolean(2)))
         }
         alive.sortBy { it.second }
-        alive.take(5).forEach { out.add(it.first.toFastConfigItem() to it.third) }
+        // ۲) Vision — Reality + XTLS-Vision؛ سریع‌ترین کلاس Xray — از تند به کند
+        alive.filter { isVision(it.first.link) }.take(4)
+            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
+        // ۳) Reality — بقیهٔ نودهای REALITY
+        alive.filter { !isVision(it.first.link) && isReality(it.first.link) }.take(3)
+            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
+        // ۴) شارد — بقیهٔ استخر
+        alive.filter { !isVision(it.first.link) && !isReality(it.first.link) }.take(5)
+            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
 
-        // ۲-ب) هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — همان تست بخش رایگان، کوتاه‌تر
+        // هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — نسل جدید اول، بعد بقیه
         if (alive.isEmpty() && nodes.isNotEmpty()) {
+            if (VpnState.phase.value == Phase.DISCONNECTING) return@withContext out
+            val wave = visionNodes.take(6) + realityNodes.take(4) + plainNodes.take(4)
             val results = runCatching {
-                FreeNet.testNodes(context, nodes.take(10), limit = 10, timeoutMs = 5_000)
+                FreeNet.testNodes(context, wave, limit = 14, timeoutMs = 5_000)
             }.getOrDefault(emptyList())
-            results.filter { it.delay != null }
-                .sortedBy { it.delay ?: Long.MAX_VALUE }
-                .take(5)
+            val ok = results.filter { it.delay != null }.sortedBy { it.delay ?: Long.MAX_VALUE }
+            ok.filter { isVision(it.node.link) }.take(4)
+                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
+            ok.filter { !isVision(it.node.link) && isReality(it.node.link) }.take(3)
+                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
+            ok.filter { !isVision(it.node.link) && !isReality(it.node.link) }.take(5)
                 .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
         }
 
-        // ۲-پ) تا ۴ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
+        // تا ~۷ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
         val used = out.map { it.first.link }.toHashSet()
-        nodes.filter { it.link !in used }.take(4).forEach {
+        visionNodes.filter { it.link !in used }.take(2).forEach {
+            out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
+        }
+        realityNodes.filter { it.link !in used }.take(2).forEach {
+            out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
+        }
+        plainNodes.filter { it.link !in used }.take(3).forEach {
             out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
         }
 
-        // ۳) سایفون — اولویت سوم کاربر؛ موتور واقعی بدون کانفیگ
+        // ۵) سایفون و بقیهٔ موتورها — کندترین کلاس؛ موتور واقعی بدون کانفیگ
         out.add(
             ConfigItem(
                 key = "free-fast:psiphon",
@@ -2006,7 +2037,7 @@ private fun MbAppInner(
             ) to false,
         )
 
-        // ۴) بقیه خانه‌های موتوردار — موتور واقعی بدون کانفیگ؛ نردبان داخلی خودشان در سرویس
+        // موتورهای مستقل — نردبان داخلی خودشان در سرویس
         val engines = listOf(
             "lan" to ("lan://v1" to "Lantern"),
             "gool" to ("gool://v1" to "WoW"),
@@ -2038,12 +2069,14 @@ private fun MbAppInner(
      * v2.29 — نتیجهٔ هر پلهٔ نردبان:
      *   1 = وصل شد · 0 = سرویس شکست را اعلام کرد · -1 = کاربر خودش قطع کرد
      *   2 = سقف زمانی پله (سرویس گیرکرده قطع می‌شود و پلهٔ بعدی شروع می‌شود)
-     * سقف هر پله: هستهٔ xray تا ~۹۰ ثانیه (boot + تأیید ترافیک + تأیید خروج)،
-     * موتورهای مستقل تا ۳۰۰ ثانیه (نردبان داخلی ۲۷۰ ثانیه‌ای خودشان).
+     * v2.32 — سقف هر پله یکنواخت ۱۰ ثانیه است (تست تند هر پروتکل و تعویض
+     * سریع؛ موتورهای مستقل هم با همین سقف قضاوت می‌شوند).
      */
     suspend fun awaitFreeConnectStep(timeoutMs: Long): Int {
         val start = System.currentTimeMillis()
         while (System.currentTimeMillis() - start < timeoutMs) {
+            // v2.32 — لغو کاربر حتی وسط انتظارِ سقف هم نردبان را می‌بندد
+            if (VpnState.fastCancel.value) return -1
             when (VpnState.phase.value) {
                 Phase.CONNECTED -> return 1
                 Phase.IDLE -> return 0           // سرویس شکست را اعلام کرد
@@ -2071,11 +2104,14 @@ private fun MbAppInner(
      * (از launcher اجازه و از freeFastConnect) صدا می‌شود.
      * v2.29 — اجرای نردبان کامل: هر پله تا CONNECTED دنبال می‌شود، شکست پله
      * یعنی پلهٔ بعدی؛ تنها خروج زودهنگام، قطعِ خودِ کاربر است.
+     * v2.32 — هر پله سقف ۱۰ ثانیه؛ لمس دکمه حین اتصال (فاز DISCONNECTING)
+     * کل نردبان را می‌بندد — نه پیام «نشد»، نه شروع دوبارهٔ خودکار.
      */
     fun runFreeFastConnect() {
         val ph = VpnState.phase.value
         if (ph == Phase.CONNECTING || ph == Phase.SCANNING || ph == Phase.DISCONNECTING || ph == Phase.CONNECTED) return
         VpnState.reset()
+        VpnState.fastCancel.value = false // v2.32 — تلاش تازه: لغو قبلی پاک می‌شود
         VpnState.phase.value = Phase.SCANNING
         scope.launch(Dispatchers.IO) {
             val ladder = buildFreeFastLadder()
@@ -2090,12 +2126,12 @@ private fun MbAppInner(
                 }
                 return@launch
             }
-            val engineProtos = setOf("tor", "psiphon", "anytls", "aether", "wgae", "gool", "lan")
+            val engineProtos = setOf("tor", "psiphon", "aether", "wgae", "gool", "lan")
             var connected = false
             var userCancelled = false
             for (step in ladder) {
                 // کاربر بین پله‌ها قطع کرده؟ نردبان تمام — دوباره وصل نکن
-                if (VpnState.phase.value == Phase.DISCONNECTING) {
+                if (VpnState.fastCancel.value || VpnState.phase.value == Phase.DISCONNECTING) {
                     userCancelled = true
                     break
                 }
@@ -2105,7 +2141,8 @@ private fun MbAppInner(
                     AppPrefs.setFreeActiveFamily(context, if (isEngine) step.first.protocol else "shard")
                     launchVpnFree(step.first, step.second)
                 }
-                val verdict = awaitFreeConnectStep(if (isEngine) 300_000L else 90_000L)
+                // v2.32 — سقف هر پروتکل ۱۰ ثانیه: تست تند، تعویض سریع، بدون معطلی
+                val verdict = awaitFreeConnectStep(10_000L)
                 if (verdict == 1) {
                     connected = true
                     break
@@ -2128,6 +2165,13 @@ private fun MbAppInner(
                         else "No route in the whole free ladder answered — try again shortly",
                     )
                 }
+                // v2.32 — لغو کاربر: نه پیام، نه حالت گیرکرده؛ اگر سرویس هنوز
+                // در قطع‌کردن است کوتاه صبر و بعد IDLE قطعی — اپ خودش وصل نمی‌شود
+                if (!connected && VpnState.fastCancel.value && VpnState.phase.value == Phase.DISCONNECTING) {
+                    kotlinx.coroutines.delay(1_500)
+                    if (VpnState.phase.value == Phase.DISCONNECTING) VpnState.phase.value = Phase.IDLE
+                }
+                if (!connected) VpnState.fastCancel.value = false
             }
         }
     }
@@ -2293,7 +2337,19 @@ private fun MbAppInner(
                 seconds = 0
                 return
             }
-            Phase.CONNECTING, Phase.SCANNING, Phase.DISCONNECTING -> return
+            Phase.DISCONNECTING -> return
+            // v2.32 — لمس دکمه حین اتصال = لغو؛ نردبان رایگان با فاز
+            // DISCONNECTING + پرچم fastCancel خودش را می‌بندد و سرویس هم قطع می‌شود
+            Phase.CONNECTING, Phase.SCANNING -> {
+                VpnState.fastCancel.value = true
+                VpnState.phase.value = Phase.DISCONNECTING
+                context.startService(
+                    Intent(context, MianboorVpnService::class.java)
+                        .setAction(MianboorVpnService.ACTION_DISCONNECT),
+                )
+                seconds = 0
+                return
+            }
             else -> Unit
         }
         requestNotificationsIfNeeded()

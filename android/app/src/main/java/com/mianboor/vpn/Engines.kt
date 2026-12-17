@@ -31,9 +31,6 @@ import org.json.JSONObject
  *   Psiphon → psiphon.aar رسمی (psiphon-tunnel-core) در حالت پروکسی؛ لیست
  *             سرورها داخل اپ است (assets/server_entries.txt). سوکس: ۱۸۲۷.
  *
- *   Foxy    → sidecar اجرایی anytls (libanytls.so) — نودها به‌شکل anytls://
- *             از استخر می‌آیند. سوکس: ۱۸۲۶.
- *
  * قرارداد همهٔ موتورها یکی است: start(ctx, budgetMs) → پورت سوکس لوکال (اگر
  * listener بال آمد) یا null. «listener بالا» ≠ «وصل» — تأیید واقعی ترافیک
  * (RealPing.waitRealTraffic) بر عهدهٔ نردبان سرویس است، نه موتور.
@@ -46,17 +43,15 @@ object FreeEngine {
 
     const val TOR_SOCKS_PORT = 1828
     const val PSIPHON_SOCKS_PORT = 1827
-    const val ANYTLS_SOCKS_PORT = 1826
     const val AETHER_SOCKS_PORT = 1830
 
     /** نشست موتوردار فعلی زنده است؟ — برای حلقهٔ پایش سرویس. */
     fun anyAlive(): Boolean =
-        TorEngine.isRunning || PsiphonEngine.isRunning || AnyTlsEngine.isRunning || AetherEngine.isRunning
+        TorEngine.isRunning || PsiphonEngine.isRunning || AetherEngine.isRunning
 
     fun stopAll() {
         TorEngine.stop()
         PsiphonEngine.stop()
-        AnyTlsEngine.stop()
         AetherEngine.stop()
     }
 }
@@ -447,115 +442,4 @@ object PsiphonEngine {
 
     val isRunning: Boolean
         get() = tunnelRef.get() != null
-}
-
-// ── موتور واقعی Foxy (sidecar اجرایی anytls) ────────────────────────
-
-object AnyTlsEngine {
-
-    private const val TAG = "AnyTlsEngine"
-    private var proc: Process? = null
-
-    data class Node(val host: String, val port: Int, val password: String, val sni: String, val insecure: Boolean)
-
-    /** لینک anytls://password@host:port?sni=..&insecure=1#name → Node. */
-    fun parseNode(link: String): Node? {
-        val rest = link.removePrefix("anytls://")
-        val noFrag = rest.substringBefore('#')
-        val at = noFrag.indexOf('@')
-        if (at <= 0) return null
-        val password = noFrag.substring(0, at)
-        val hostPortQ = noFrag.substring(at + 1)
-        val q = hostPortQ.indexOf('?')
-        val hostPort = if (q >= 0) hostPortQ.substring(0, q) else hostPortQ
-        val params = if (q >= 0) hostPortQ.substring(q + 1) else ""
-        val hp = hostPort.split(":")
-        if (hp.size != 2) return null
-        val port = hp[1].toIntOrNull() ?: return null
-        var sni = ""
-        var insecure = false
-        params.split('&').forEach { kv ->
-            val i = kv.indexOf('=')
-            if (i > 0) {
-                val k = kv.substring(0, i).lowercase()
-                val v = kv.substring(i + 1)
-                when (k) {
-                    "sni" -> sni = java.net.URLDecoder.decode(v, "UTF-8")
-                    "insecure" -> insecure = v == "1" || v == "true"
-                }
-            }
-        }
-        return Node(hp[0], port, password, sni, insecure)
-    }
-
-    /** لینک anytls:// از استخر → سوکس لوکال ۱۸۲۶. */
-    fun start(ctx: Context, nodeLink: String, timeoutMs: Long = 15_000): Int? {
-        stop()
-        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libanytls.so")
-        if (!bin.exists()) {
-            Log.e(TAG, "libanytls.so missing")
-            return null
-        }
-        val node = parseNode(nodeLink) ?: return null
-        val dir = File(ctx.filesDir, "anytls").apply { mkdirs() }
-        val conf = File(dir, "live.json")
-        conf.writeText(
-            JSONObject()
-                .put("log_level", "warn")
-                .put(
-                    "servers",
-                    JSONArray().put(
-                        JSONObject().apply {
-                            put("listen", "127.0.0.1:${FreeEngine.ANYTLS_SOCKS_PORT}")
-                            put("server", "${node.host}:${node.port}")
-                            put("password", node.password)
-                            if (node.sni.isNotBlank()) put("sni", node.sni)
-                            put("insecure", node.insecure)
-                            put("min_idle_session", 5)
-                        }
-                    )
-                )
-                .toString()
-        )
-        val p = try {
-            val b = ProcessBuilder(bin.absolutePath, "-c", conf.absolutePath)
-                .redirectErrorStream(true)
-                .redirectInput(nullStdin())
-            b.directory(dir)
-            b.environment()["HOME"] = ctx.filesDir.absolutePath
-            b.start()
-        } catch (t: Throwable) {
-            Log.e(TAG, "anytls exec failed: ${t.message}")
-            return null
-        }
-        proc = p
-        Thread {
-            runCatching { p.inputStream.bufferedReader().forEachLine { } }
-        }.apply { isDaemon = true }.start()
-        if (waitSocks(FreeEngine.ANYTLS_SOCKS_PORT, timeoutMs)) return FreeEngine.ANYTLS_SOCKS_PORT
-        stop()
-        return null
-    }
-
-    fun stop() {
-        runCatching { proc?.destroy() }
-        proc = null
-    }
-
-    val isRunning: Boolean
-        get() = proc?.isAlive == true
-
-    private fun waitSocks(port: Int, waitMs: Long): Boolean {
-        val dead = System.currentTimeMillis() + waitMs
-        while (System.currentTimeMillis() < dead) {
-            if (proc?.isAlive != true) return false
-            try {
-                Socket().use { s -> s.connect(InetSocketAddress("127.0.0.1", port), 500) }
-                return true
-            } catch (_: Throwable) {
-            }
-            Thread.sleep(300)
-        }
-        return false
-    }
 }

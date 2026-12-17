@@ -35,6 +35,13 @@ object VpnState {
      */
     val connectedAt = MutableStateFlow(0L)
 
+    /**
+     * v2.32 — درخواست لغو کاربر حین اتصال (لمس دکمه در حال اتصال).
+     * نردبان رایگان در اولین بازرسی تمام می‌شود — حتی وسط انتظارِ قطعِ
+     * سقف‌خورده؛ فاز به‌تنهایی کافی نیست چون قطع سقف هم DISCONNECTING است.
+     */
+    val fastCancel = MutableStateFlow(false)
+
     fun reset() {
         coverMsg.value = ""
         serverName.value = ""
