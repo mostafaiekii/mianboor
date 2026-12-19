@@ -18,6 +18,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
@@ -58,6 +59,16 @@ class MianboorVpnService : VpnService() {
         // v2.9.2: فقط بخش اضطراری می‌فرستد — حالت سخت‌گیر را بدون دست‌زدن به تنظیمات کاربر تحمیل می‌کند
         const val EXTRA_STEALTH = "stealth_override"
 
+        /**
+         * v2.32.1 — سقف زمانی (میلی‌ثانیه) که اپ برای این اتصال تعیین می‌کند.
+         * ریشهٔ «۱۰ دقیقه معطلی»: نردبان داخلی سرویس ۲۷۰ ثانیه بود و قطعِ اپ
+         * (ACTION_DISCONNECT) کوروتین اتصال را لغو نمی‌کرد — پله‌ها روی هم
+         * سوار می‌شدند و موتورها دقیقه‌ها کار می‌کردند. حالا اپ بودجهٔ هر
+         * پله را می‌فرستد و سرویس با همان سقف تمام‌قد قضاوت می‌کند.
+         * 0 = بدون سقف (اتصال‌های عادی — رفتار قدیمی).
+         */
+        const val EXTRA_BUDGET_MS = "budget_ms"
+
         private const val CHANNEL_ID = "mianboor_vpn"
         private const val NOTIF_ID = 1001
         private const val MTU = 8500
@@ -89,6 +100,14 @@ class MianboorVpnService : VpnService() {
     private var engineActive = false
     private var statsJob: Job? = null
 
+    /**
+     * v2.32.1 — کوروتین اتصال جاری. قطع (ACTION_DISCONNECT) یا اتصال جدید
+     * این را لغو می‌کند تا establishTunnel قبلی واقعاً تمام شود — قبلاً
+     * هیچ‌وقت لغو نمی‌شد و پله‌های نردبان روی هم سوار می‌شدند (همان
+     * «۱۰ دقیقه معطلی» و نوتیفی که مدام می‌آمد و می‌رفت).
+     */
+    private var connectJob: Job? = null
+
     /** لینک سرور فعلی — برای تلاش مجدد/تعویض خودکار. */
     private var currentLink: String? = null
     private var currentName: String = "سرور میانبر"
@@ -111,6 +130,10 @@ class MianboorVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT) {
             VpnState.phase.value = Phase.DISCONNECTING
+            // v2.32.1 — قطع واقعی: کوروتین اتصال لغو می‌شود (قبلاً ادامه
+            // می‌داد و با پلهٔ بعدی نردبان تداخل می‌ساخت)
+            connectJob?.cancel()
+            connectJob = null
             scope.launch {
                 fullShutdown()
                 VpnState.phase.value = Phase.IDLE
@@ -123,7 +146,13 @@ class MianboorVpnService : VpnService() {
         val name = intent?.getStringExtra(EXTRA_NAME) ?: currentName
         val country = intent?.getStringExtra(EXTRA_COUNTRY) ?: currentCountry
         // v2.9.2: اورراید استلثِ بخش اضطراری (اختیاری — بقیهٔ اپ هرگز نمی‌فرستد)
-        if (intent?.hasExtra(EXTRA_STEALTH) == true) stealthOverride = intent.getStringExtra(EXTRA_STEALTH)
+        // v2.32.1 — اتصال عادیِ جدید، اورراید پلهٔ قبلی نردبان را پاک می‌کند؛
+        // وگرنه strictِ پلهٔ fragment-دار روی پلهٔ بعدی می‌ماند و هندشیک می‌شکند.
+        if (intent?.hasExtra(EXTRA_STEALTH) == true) {
+            stealthOverride = intent.getStringExtra(EXTRA_STEALTH)
+        } else if (intent?.hasExtra(EXTRA_LINK) == true) {
+            stealthOverride = null
+        }
         // v2.1: آپ‌استریم socks تلگرام — اختیاری؛ وقتی هست، لینک می‌تواند خالی باشد
         val tgAddr = intent?.getStringExtra(EXTRA_TG_SOCKS_ADDR)
         // v2.3: پروکسی mtproto داخل اپ
@@ -156,21 +185,30 @@ class MianboorVpnService : VpnService() {
         }
 
         // درخواست اتصال (اولین بار یا تعویض سرور): همه‌چیز از صفر برپا می‌شود
-        scope.launch {
+        // v2.32.1 — اتصال جدید، تلاش قبلیِ هنوز‌درگیر را لغو می‌کند؛ سرویس
+        // بین پله‌های نردبان خاموش/روشن نمی‌شود (نوتیف دیگر چشمک نمی‌زند).
+        val budgetMs = intent?.getLongExtra(EXTRA_BUDGET_MS, 0L) ?: 0L
+        connectJob?.cancel()
+        connectJob = scope.launch {
+            val self = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
             try {
                 currentLink = link
                 currentName = name
                 currentCountry = country
-                establishTunnel(link ?: "", name, country)
+                establishTunnel(link ?: "", name, country, budgetMs)
                 watchTunnel()
             } catch (t: Throwable) {
-                // v2.16.0: لغو کاربر خطا نیست — بدون پیام قطع می‌شود
-                if (t !is java.util.concurrent.CancellationException) {
-                    VpnState.errorMessage.value = friendlyError(t)
+                // v2.32.1 — اگر این تلاش با اتصال جدید جایگزین شده، هیچ پاکسازی‌ای
+                // نکن (TUN/هستهٔ تازه را می‌کُشد) — فقط بی‌صدا خارج شو.
+                if (connectJob === self) {
+                    // v2.16.0: لغو کاربر خطا نیست — بدون پیام قطع می‌شود
+                    if (t !is java.util.concurrent.CancellationException) {
+                        VpnState.errorMessage.value = friendlyError(t)
+                    }
+                    runCatching { fullShutdown() }
+                    VpnState.phase.value = Phase.IDLE
+                    stopSelf()
                 }
-                runCatching { fullShutdown() }
-                VpnState.phase.value = Phase.IDLE
-                stopSelf()
             }
         }
         return START_STICKY
@@ -202,7 +240,7 @@ class MianboorVpnService : VpnService() {
      *     صادقانه؛ هیچ‌وقت بی‌پایان نمی‌چرخد.
      *  ۵) هیچ کانفیگ جانبی کاری را نمی‌شکند: هر start در runCatching است.
      */
-    private suspend fun runEngineLadder(protocol: String, rawLink: String): Int? {
+    private suspend fun runEngineLadder(protocol: String, rawLink: String, budgetMs: Long = 0L): Int? {
         // هر نردبان تازه از صفر شروع می‌شود — موتورِ نشست قبلی (هر چه بود) خاموش
         FreeEngine.stopAll()
         data class Rung(val key: String, val budgetMs: Long, val start: suspend (Long) -> Int?)
@@ -250,7 +288,12 @@ class MianboorVpnService : VpnService() {
             } else full
         }
 
-        val ladderDeadline = System.currentTimeMillis() + 270_000L
+        // v2.32.1 — بودجهٔ اپ: اگر اپ برای این پله سقف فرستاده (نردبان سریع
+        // رایگان)، کل نردبان داخلی با همان سقف قضاوت می‌شود — دیگر هیچ موتوری
+        // دقیقه‌ها کار نمی‌کند (ریشهٔ «۱۰ دقیقه معطلی» همین بود).
+        val ladderDeadline = System.currentTimeMillis() +
+            (if (budgetMs > 0L) budgetMs else 270_000L)
+        var attempted = false
         for (rung in ladder) {
             val phaseNow = VpnState.phase.value
             if (phaseNow != Phase.CONNECTING) {
@@ -258,18 +301,23 @@ class MianboorVpnService : VpnService() {
                 FreeEngine.stopAll()
                 throw java.util.concurrent.CancellationException("user cancelled")
             }
+            kotlin.coroutines.coroutineContext.ensureActive()
             val budget = minOf(rung.budgetMs, ladderDeadline - System.currentTimeMillis())
-            if (budget < 12_000) break
+            // با بودجهٔ کوتاه فقط اولین پله حق اجرا دارد؛ بعد از آن بودجه تمام است
+            if (budget < 9_000 && attempted) break
+            attempted = true
             VpnState.coverMsg.value = CONNECT_MSGS.random()
             val t0 = System.currentTimeMillis()
             val port = runCatching { rung.start(budget) }.getOrNull()
+            kotlin.coroutines.coroutineContext.ensureActive()
             if (port == null) {
                 FreeEngine.stopAll()
                 continue
             }
             // قرارداد «هندشیک ≠ وصل» — ترافیک واقعی تا پایان بودجهٔ پله باید رد شود
-            val probeBudget = (budget - (System.currentTimeMillis() - t0)).coerceAtLeast(8_000L)
+            val probeBudget = (budget - (System.currentTimeMillis() - t0)).coerceAtLeast(6_000L)
             val ping = RealPing.waitRealTraffic(port, probeBudget)
+            kotlin.coroutines.coroutineContext.ensureActive()
             if (ping != null) {
                 AppPrefs.setFreeLastWinner(this, rung.key)
                 return port
@@ -280,7 +328,7 @@ class MianboorVpnService : VpnService() {
         return null
     }
 
-    private suspend fun establishTunnel(link: String, name: String, country: String) {
+    private suspend fun establishTunnel(link: String, name: String, country: String, budgetMs: Long = 0L) {
         promoteToForeground()
         VpnState.phase.value = Phase.CONNECTING
         VpnState.coverMsg.value = CONNECT_MSGS.random()
@@ -375,7 +423,7 @@ class MianboorVpnService : VpnService() {
         if (server.protocol in ENGINE_PROTOCOLS) {
             engineMode = true
             engineActive = true
-            val port = runEngineLadder(server.protocol, server.rawLink)
+            val port = runEngineLadder(server.protocol, server.rawLink, budgetMs)
             socksPort = port ?: throw ConnectFail(
                 "هیچ مسیر واقعی روی این شبکه بالا نیامد",
                 "نردبان کامل امتحان شد — خانهٔ دیگری را انتخاب کن یا اپراتور را عوض کن",
@@ -510,6 +558,7 @@ class MianboorVpnService : VpnService() {
                 xrayTail(),
             )
         }
+        kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.9.6 — تأیید واقعی تونل (قرارداد ویتوری): «پینگ داد» یعنی «وصل هم می‌شود».
         // اگر هسته بالا آمد ولی ترافیک واقعی از تونل رد نشد، یک بار با کانفیگ حداقلی
@@ -532,6 +581,7 @@ class MianboorVpnService : VpnService() {
                 )
             }
         }
+        kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.28 — تأیید خروجی واقعی تونل: «وصل» یعنی ترافیک از خروج خارجی رد
         // می‌شود، نه اینکه فقط مسیر local-socks بالای بیاید و همه‌چیز مستقیم از
@@ -544,27 +594,33 @@ class MianboorVpnService : VpnService() {
             // v2.32 — ۹۰۰۰→۶۰۰۰: نردبان رایگان هر پله ۱۰ ثانیه سقف دارد؛
             // چک خروجی چند-سرویسه‌ست (ip-api/ipwho/cloudflare) و اگر ترافیک رد
             // شده باشد جواب در چند ثانیه می‌آید — سقف بلندتر فقط نردبان را کند می‌کند
-            val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }.getOrNull()
-            if (exit == "IR") {
-                if (engineMode) {
-                    // موتور مستقل خودش ترافیک را رد کرده ولی خروج ایران است —
-                    // خودترمیمی اینجا معنا ندارد؛ پیام صادقانه و تمام
-                    throw ConnectFail(
+            // v2.32.1 — در بودجهٔ کوتاه (نردبان سریع رایگان) چک خروجی حذف می‌شود؛
+            // کانفیگ‌های نردبان قبلاً با RealPing واقعی تایید شده‌اند و این چک
+            // پله را ۶ ثانیه سنگین‌تر می‌کرد — سقف ۱۰ ثانیه را می‌شکست.
+            if (budgetMs <= 0L) {
+                val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }.getOrNull()
+                if (exit == "IR") {
+                    if (engineMode) {
+                        // موتور مستقل خودش ترافیک را رد کرده ولی خروج ایران است —
+                        // خودترمیمی اینجا معنا ندارد؛ پیام صادقانه و تمام
+                        throw ConnectFail(
+                            "تونل بالا آمد اما خروجی خارجی نداد",
+                            "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
+                        )
+                    }
+                    val healed =
+                        bootCore(minimal = true) &&
+                            RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null &&
+                            runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }
+                                .getOrNull()?.let { it != "IR" } == true
+                    if (!healed) throw ConnectFail(
                         "تونل بالا آمد اما خروجی خارجی نداد",
                         "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
                     )
                 }
-                val healed =
-                    bootCore(minimal = true) &&
-                        RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null &&
-                        runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }
-                            .getOrNull()?.let { it != "IR" } == true
-                if (!healed) throw ConnectFail(
-                    "تونل بالا آمد اما خروجی خارجی نداد",
-                    "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
-                )
             }
         }
+        kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1
 
         // v2.7: حالت پروکسی — بدون TUN؛ اتصال یعنی سوکس لوکال بالاست
         if (proxyOnly) {

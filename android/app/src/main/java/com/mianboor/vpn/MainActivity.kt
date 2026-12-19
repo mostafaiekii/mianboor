@@ -639,7 +639,18 @@ private fun MbAppInner(
                         AppPrefs.addPopupSeen(context, pn.id)
                     }
                 }
-                if (unread > beforeUnread) postNoticeNotification(unread)
+                if (unread > beforeUnread) {
+                    // v2.32.1 — ضدتکرار واقعی: فقط اعلان‌هایی که تا حالا نوتیف
+                    // نگرفته‌اند نوتیف می‌گیرند. مقایسهٔ صرف شمارنده بین دو منبع
+                    // ناهمگون (سرور زنده ↔ اسنپ‌شات) بود که نوتیف را پشت‌سرهم
+                    // می‌فرستاد — دقیقاً گزارشِ «پاک می‌کنم، چند ثانیه بعد دوباره میاد»
+                    val unseenIds = fresh.filter { !it.read && it.id !in AppPrefs.sysNotifiedNotices(context) }
+                        .map { it.id }
+                    if (unseenIds.isNotEmpty()) {
+                        AppPrefs.addSysNotifiedNotices(context, unseenIds)
+                        postNoticeNotification(unseenIds.size)
+                    }
+                }
             }
         }
     }
@@ -1867,7 +1878,28 @@ private fun MbAppInner(
      * (EXTRA_STEALTH، همان سازوکار مسیر اضطراری) بدون دست‌زدن به تنظیم کاربر.
      * قبل از vpnPermission اعلان می‌شود چون callback آن آن را صدا می‌زند.
      */
-    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false) {
+    // ── v2.32.1 — بودجهٔ زمانی هر پله (میلی‌ثانیه) ──
+    // ریشهٔ «۱۰ دقیقه معطلی»: سرویسِ بدون بودجه نردبان داخلی ۲۷۰ ثانیه‌ای داشت
+    // و قطعِ اپ کوروتینش را لغو نمی‌کرد — پله‌ها روی هم سوار می‌شدند. حالا هر
+    // پله بودجهٔ خودش را دارد: وایرگارد ۱۵ ثانیه، سایفون و موتورهای مستقل
+    // ۲۲ ثانیه، تور ۳۰ ثانیه، کانفیگ ۱۰ ثانیه. تپ مستقیم روی خانهٔ موتوردار
+    // کمی بلندتر (کاربر همان را خواسته)؛ کانفیگ معمولی بدون بودجه (رفتار قدیمی).
+    fun ladderBudgetMs(p: String): Long = when (p) {
+        "wgae" -> 15_000L
+        "tor" -> 30_000L
+        "psiphon", "lan", "gool", "aether" -> 22_000L
+        else -> 10_000L
+    }
+
+    /** تپ مستقیم روی خانهٔ موتوردار / وصل دوبارهٔ همان کانفیگ. */
+    fun directBudgetMs(p: String): Long = when (p) {
+        "wgae" -> 25_000L
+        "tor" -> 45_000L
+        "psiphon", "lan", "gool", "aether" -> 40_000L
+        else -> 0L
+    }
+
+    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false, budgetMs: Long = 0L) {
         tgActive = false
         VpnState.freeSession.value = true
         freeActiveConfig = server
@@ -1877,6 +1909,8 @@ private fun MbAppInner(
             .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
             .putExtra(MianboorVpnService.EXTRA_NAME, server.name)
             .putExtra(MianboorVpnService.EXTRA_COUNTRY, server.country)
+        // v2.32.1 — بودجهٔ پله: سرویس با همین سقف خودش را تمام می‌کند
+        if (budgetMs > 0L) intent.putExtra(MianboorVpnService.EXTRA_BUDGET_MS, budgetMs)
         if (fragRequired) intent.putExtra(MianboorVpnService.EXTRA_STEALTH, "strict")
         VpnState.reset()
         VpnState.phase.value = Phase.CONNECTING
@@ -2094,7 +2128,8 @@ private fun MbAppInner(
                     .setAction(MianboorVpnService.ACTION_DISCONNECT),
             )
         }
-        val stopBy = System.currentTimeMillis() + 8_000
+        // v2.32.1 — سرویس حالا قطع واقعی دارد (لغو کوروتین)؛ ۶ ثانیه کافی است
+        val stopBy = System.currentTimeMillis() + 6_000
         while (VpnState.phase.value != Phase.IDLE && System.currentTimeMillis() < stopBy) {
             kotlinx.coroutines.delay(200)
         }
@@ -2106,8 +2141,11 @@ private fun MbAppInner(
      * (از launcher اجازه و از freeFastConnect) صدا می‌شود.
      * v2.29 — اجرای نردبان کامل: هر پله تا CONNECTED دنبال می‌شود، شکست پله
      * یعنی پلهٔ بعدی؛ تنها خروج زودهنگام، قطعِ خودِ کاربر است.
-     * v2.32 — هر پله سقف ۱۰ ثانیه؛ لمس دکمه حین اتصال (فاز DISCONNECTING)
-     * کل نردبان را می‌بندد — نه پیام «نشد»، نه شروع دوبارهٔ خودکار.
+     * v2.32 — لمس دکمه حین اتصال (فاز DISCONNECTING) کل نردبان را می‌بندد —
+     * نه پیام «نشد»، نه شروع دوبارهٔ خودکار.
+     * v2.32.1 — هر پله بودجهٔ خودش را دارد (۱۰ ثانیه کانفیگ، ۱۵/۲۲/۳۰ موتورها)؛
+     * بودجه با EXTRA_BUDGET_MS به سرویس می‌رود و سرویس با همان سقف تمام‌قد
+     * خودش را تمام می‌کند — دیگر هیچ‌وقت دقیقه‌ها معطلی نیست.
      */
     fun runFreeFastConnect() {
         val ph = VpnState.phase.value
@@ -2138,13 +2176,25 @@ private fun MbAppInner(
                     break
                 }
                 val isEngine = step.first.protocol in engineProtos
+                // v2.32.1 — کلید ذخیره = کلید خانهٔ صفحهٔ رایگان ("wgae" → "wireguard"،
+                // "lan" → "lantern"، "gool" → "wow"، "aether" → "masque")
+                val familyKey = when (step.first.protocol) {
+                    "wgae" -> "wireguard"
+                    "lan" -> "lantern"
+                    "gool" -> "wow"
+                    "aether" -> "masque"
+                    else -> step.first.protocol
+                }
+                // v2.32.1 — بودجهٔ پله به سرویس می‌رود: قطع واقعی کوروتین، بدون
+                // هم‌پوشانی پله‌ها؛ هر پله با سقف خودش تمام می‌شود، نه دقیقه‌ها
+                val stepBudget = ladderBudgetMs(step.first.protocol)
                 withContext(Dispatchers.Main) {
                     // خانهٔ فعال نشست رایگان — صفحهٔ رایگان با همین خانه باز می‌شود
-                    AppPrefs.setFreeActiveFamily(context, if (isEngine) step.first.protocol else "shard")
-                    launchVpnFree(step.first, step.second)
+                    AppPrefs.setFreeActiveFamily(context, if (isEngine) familyKey else "shard")
+                    launchVpnFree(step.first, step.second, stepBudget)
                 }
-                // v2.32 — سقف هر پروتکل ۱۰ ثانیه: تست تند، تعویض سریع، بدون معطلی
-                val verdict = awaitFreeConnectStep(10_000L)
+                // سقف پله = بودجهٔ سرویس + ۲ ثانیه حاشیه
+                val verdict = awaitFreeConnectStep(stepBudget + 2_000L)
                 if (verdict == 1) {
                     connected = true
                     break
@@ -2200,7 +2250,8 @@ private fun MbAppInner(
             }
             tg != null -> launchVpnTg(tg)
             // v2.9.8: اتصال رایگان — بدون gate پرمیوم (به سرورهای اپ دست نمی‌زند)
-            free && server != null -> launchVpnFree(server, freeFrag)
+            // v2.32.1 — بودجهٔ موتور در مسیر اجازهٔ VPN هم حفظ می‌شود؛ همهٔ موتورها
+            free && server != null -> launchVpnFree(server, freeFrag, directBudgetMs(server.protocol))
             // v2.27: کانکت سریع رایگان — بعد از اجازهٔ VPN، اسکن + وصل
             // (runFreeFastConnect قبل از همین launcher تعریف شده؛ مرجع جلو مجاز است)
             fastFree -> runFreeFastConnect()
@@ -2289,7 +2340,9 @@ private fun MbAppInner(
         scope.launch {
             delay(900)
             if (freeCfg != null) {
-                launchVpnFree(freeCfg, freeActiveFrag)
+                // v2.32.1 — وصل دوبارهٔ همان کانفیگ هم بودجه دارد تا نردبان داخلی
+                // موتور بی‌سقف نماند (همان «۱۰ دقیقه معطلی»)
+                launchVpnFree(freeCfg, freeActiveFrag, directBudgetMs(freeCfg.protocol))
             } else {
                 val target = selectedConfig ?: return@launch
                 launchVpn(target)
@@ -2413,6 +2466,9 @@ private fun MbAppInner(
      */
     fun freeConnect(server: ConfigItem, fragRequired: Boolean = false) {
         requestNotificationsIfNeeded()
+        // v2.32.1 — تپ مستقیم روی خانهٔ موتوردار هم بودجه دارد؛ وگرنه نردبان
+        // داخلی موتور تا ۲۷۰ ثانیه می‌توانست کار کند (همان «۱۰ دقیقه معطلی»)
+        val engineBudget = directBudgetMs(server.protocol)
         val prepare = VpnService.prepare(context)
         if (prepare != null) {
             pendingTarget = server
@@ -2420,7 +2476,7 @@ private fun MbAppInner(
             pendingFreeFrag = fragRequired
             vpnPermission.launch(prepare)
         } else {
-            launchVpnFree(server, fragRequired)
+            launchVpnFree(server, fragRequired, engineBudget)
         }
     }
 
@@ -2789,7 +2845,14 @@ private fun MbAppInner(
     LaunchedEffect(screen) {
         if (screen == Screen.SERVERS) refreshRemote()
         if (screen == Screen.ADMIN) loadAdminData()
-        if (screen == Screen.INBOX) refreshNotices()
+        if (screen == Screen.INBOX) {
+            refreshNotices()
+            // v2.32.1 — کاربر صندوق را باز کرد: نوتیفِ صندوق دیگر لازم نیست
+            runCatching {
+                val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+                nm.cancel(4101)
+            }
+        }
         if (screen == Screen.REFERRAL) loadReferral()
     }
     BackHandler(enabled = screen in setOf(Screen.SERVERS, Screen.SETTINGS, Screen.SPLIT, Screen.INBOX, Screen.REFERRAL, Screen.SUPPORT, Screen.LOGIN, Screen.ACCOUNT, Screen.EMERGENCY, Screen.FREE, Screen.IPCHECK)) {

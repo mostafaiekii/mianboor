@@ -678,4 +678,20 @@ object AppPrefs {
     /** اعلان‌های push که نوتیف سیستم برایشان فرستاده شده — تا پایش دوره‌ای تکرارشان نکند. */
     fun pushedNotices(c: Context): Set<String> = stringSet(c, "pushed_notices")
     fun addPushedNotice(c: Context, id: String) { setStringSet(c, "pushed_notices", pushedNotices(c) + id) }
+
+    /**
+     * v2.32.1 — ضدتکرار نوتیف صندوق (id 4101): اعلان‌هایی که برایشان نوتیف
+     * سیستم فرستاده شده. ریشهٔ «نوتیف پشت‌سرهم»: مقایسهٔ شمارندهٔ نخوانده‌ها
+     * بین دو منبع ناهمگون (سرور زنده ↔ اسنپ‌شات) مدام آستانه را رد می‌کرد.
+     * حالا هر id اعلان فقط یک‌بار در عمر اپ نوتیف می‌گیرد — پاک‌شدنش توسط
+     * کاربر دیگر دلیلی برای دوباره‌آمدن نیست.
+     */
+    fun sysNotifiedNotices(c: Context): Set<String> = stringSet(c, "sys_notified_notices")
+    fun addSysNotifiedNotices(c: Context, ids: List<String>) {
+        if (ids.isEmpty()) return
+        val all = (sysNotifiedNotices(c) + ids).toMutableList()
+        // مجموعهٔ dedupe محدود بماند
+        while (all.size > 300) all.removeAt(0)
+        setStringSet(c, "sys_notified_notices", all.toSet())
+    }
 }
