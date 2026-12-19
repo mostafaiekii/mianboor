@@ -1,8 +1,8 @@
 {
   "ok": true,
-  "generatedAt": 1797485272244,
+  "generatedAt": 1797680772205,
   "serverBuild": "2.5.0",
-  "rev": "6f1049fa728d",
+  "rev": "e3044cc40edc",
   "configs": [
     {
       "id": "cmw6sqxkp000xjk0786xg2pr3",
@@ -791,6 +791,120 @@
   ],
   "notices": [
     {
+      "id": "cmxu2ylzo0000l307jdywx5yw",
+      "title": "نسخهٔ جدید میانبر 2.32.1 منتشر شد",
+      "body": "Mianboor v2.32.1 (vc65)",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797664386517,
+      "read": false
+    },
+    {
+      "id": "cmxtgbbvd0000l6086evzrlb3",
+      "title": "نسخهٔ جدید میانبر 2.32.1 منتشر شد",
+      "body": "Mianboor v2.32.1\n\n- سرعت اتصال درست شد: ریشهٔ «۱۰ دقیقه معطلی» — قطعِ واقعی کوروتین اتصال + سقف سخت هر پله (کانفیگ ۱۰ث، وایرگارد ۱۵ث، سایفون ۲۲ث)\n- پروتکل‌های خراب حذف شدند: Lantern / WoW / MASQUE / Tor و خانه‌های جداگانهٔ Vision / Reality\n- خانهٔ جدید «تندترین»: وصل‌شدن به سریع‌ترین کانفیگ زندهٔ تاییدشده\n- ساب بارری-فر (هر ۱۵ دقیقه تازه در سورس) تزریق شد: کش ۱۵ دقیقه‌ای + ورکر پس‌زمینه + تست ۵تایی واقعی با هستهٔ Xray\n- لیست «کانفیگ‌های زندهٔ رایگان»: فقط کانفیگ‌های دارای پینگ، به‌ترتیب تندی\n- نوتیف تکراری درست شد: هر اعلان فقط یک‌بار نوتیف می‌گیرد؛ نوتیف سرویس هم بین پله‌ها چشمک نمی‌زند\n- عکس تونل حالا واقعی است: دیوار بتن، چراغ‌های سقف، جاده و نور خروج — مرکز نور روی دکمهٔ پاور",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797626348762,
+      "read": false
+    },
+    {
+      "id": "cmxrykjex0000lb084ir5dmmw",
+      "title": "j",
+      "body": "k",
+      "kind": "inbox",
+      "ntype": "info",
+      "audience": "all",
+      "channels": [
+        "push"
+      ],
+      "createdAt": 1797536079177,
+      "read": false
+    },
+    {
+      "id": "cmxryjpxm0001js08tgsrd30o",
+      "title": "b",
+      "body": "n",
+      "kind": "inbox",
+      "ntype": "info",
+      "audience": "all",
+      "channels": [
+        "push"
+      ],
+      "createdAt": 1797536040970,
+      "read": false
+    },
+    {
+      "id": "cmxryjcfl0000js0888ylew52",
+      "title": "q",
+      "body": "f",
+      "kind": "popup",
+      "ntype": "info",
+      "audience": "all",
+      "channels": [
+        "popup"
+      ],
+      "createdAt": 1797536023407,
+      "read": false
+    },
+    {
+      "id": "cmxrfdq1p0000jv082im3tesg",
+      "title": "نسخهٔ جدید میانبر 2.32.0 منتشر شد",
+      "body": "v2.32.0 (vc64): real-tunnel IP check, multi-provider exit verdict, Reality/Vision fix (leftover hidden profile modes removed), TFO dropped, TG proxy batching + full DC map, premium servers hidden until plan active, pill = flag + protocol + @Mianboor",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797503848477,
+      "read": false
+    },
+    {
+      "id": "cmxrallo90000js08htjh36sx",
+      "title": "نسخهٔ جدید میانبر 2.32.0 منتشر شد",
+      "body": "Mianboor v2.32.0 (build 63)\n\nFree auto-connect, rebuilt:\n- Each protocol gets a 10-second test, chain ordered fastest to slowest: WireGuard -> XTLS-Vision -> Reality -> shard pool (real-ping sorted) -> Psiphon -> Lantern -> WoW -> Masque -> Tor.\n- Tapping the connecting button cancels the whole ladder instantly — no silent auto-reconnect, no fake waiting.\n- New-generation protocols added from the tested pool: VLESS+XTLS-Vision and VLESS+REALITY, with dedicated Reality and Vision tiles in the free section.\n- Foxy (anytls) protocol fully removed: tile, families, engine, sidecar binary and seed generation.\n\nNo dead numbers: every candidate is real-tested through the actual Xray core.",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797495817978,
+      "read": false
+    },
+    {
+      "id": "cmxr7axt00000js08wi61f83p",
+      "title": "نسخهٔ جدید میانبر 2.31.0 منتشر شد",
+      "body": "Mianboor v2.31.0 (versionCode 62)\n\nکانکت سریع رایگان با اولویت ثابت — نسخهٔ ۲.۳۱.۰\n\n۱) دکمهٔ کانکت صفحهٔ اصلی برای کاربران رایگان — بدون انتخاب دستی:\n   · اولویت ۱: WireGuard\n   · اولویت ۲: شارد — سریع‌ترین‌ها با پینگ واقعی تازه\n   · اولویت ۳: سایفون\n   · سپس Lantern → WoW → Masque → Tor\n   · شکست هر پله = پلهٔ بعدی؛ تا لحظهٔ وصل شدن\n\n۲) دکمه‌های عادی/گیمینگ/استریم/دانلود حذف شدند — صفحه اصلی جا باز کرد\n\n۳) هنگام اتصال، بالای صفحه فقط این‌ها دیده می‌شوند:\n   · پرچم کشور + مخفف (مثل US / DE)\n   · کانال رسمی تلگرام @Mianboor — لمس → باز شدن کانال\n\n۴) هم‌خوانی اطلاعات اتصال: کارت سرور و جزئیات مصرف هم مخفف کشور دارند\n\nهرگز تغییر نکرد: applicationId com.mianboor.vpn · کلید امضای ثابت release",
+      "kind": "popup",
+      "ntype": "update",
+      "audience": "all",
+      "channels": [
+        "push",
+        "popup",
+        "inbox"
+      ],
+      "createdAt": 1797490281637,
+      "read": false
+    },
+    {
       "id": "cmxonbluz0000l20736u39aji",
       "title": "نسخهٔ جدید میانبر 2.30.0 منتشر شد",
       "body": "Mianboor v2.30.0 (versionCode 61)\n\nحریم خصوصی و لوکیشن مقصد — نسخهٔ ۲.۳۰.۰\n\n۱) سیاست حریم خصوصی بازنویسی کامل — ۶ بخش استاندارد:\n   · چه چیزی ذخیره می‌کنیم (شناسهٔ گمنام، بدون حساب کاربری)\n   · چه چیزی هرگز ذخیره نمی‌کنیم (بدون لاگ مرور/DNS/IP/زمان اتصال)\n   · محافظت از ترافیک (VLESS · Reality · TLS · WireGuard + Kill Switch)\n   · چه چیزی فقط روی گوشی اجرا می‌شود (پروتکل‌های رایگان، گاردین، تونل‌گذاری انتخابی)\n   · «داده‌ی تو، اختیار تو» — حذف کامل با یک ضربه از تنظیمات\n   · «شفافیت و تماس» — تعهد به به‌روزرسانی سند پیش از انتشار + کانال رسمی\n   · کارت «شفافیت و تماس» با لمس، کانال رسمی @Mianboor را باز می‌کند\n   · کارت «درباره اپ» حذف شده می‌ماند (از v2.29)\n\n۲) لوکیشن مقصد هنگام اتصال — حال",
@@ -1092,9 +1206,9 @@
     }
   ],
   "update": {
-    "version": "2.30.0",
-    "code": 61,
-    "apkUrl": "https://mianboor.vercel.app/api/client/update/download/2.30.0/Mianboor-v2.30.0.apk",
-    "notes": "Mianboor v2.30.0 (versionCode 61)\n\nحریم خصوصی و لوکیشن مقصد — نسخهٔ ۲.۳۰.۰\n\n۱) سیاست حریم خصوصی بازنویسی کامل — ۶ بخش استاندارد:\n   · چه چیزی ذخیره می‌کنیم (شناسهٔ گمنام، بدون حساب کاربری)\n   · چه چیزی هرگز ذخیره نمی‌کنیم (بدون لاگ مرور/DNS/IP/زمان اتصال)\n   · محافظت از ترافیک (VLESS · Reality · TLS · WireGuard + Kill Switch)\n   · چه چیزی فقط روی گوشی اجرا می‌شود (پروتکل‌های رایگان، گاردین، تونل‌گذاری انتخابی)\n   · «داده‌ی تو، اختیار تو» — حذف کامل با یک ضربه از تنظیمات\n   · «شفافیت و تماس» — تعهد به به‌روزرسانی سند پیش از انتشار + کانال رسمی\n   · کارت «شفافیت و تماس» با لمس، کانال رسمی @Mianboor را باز می‌کند\n   · کارت «درباره اپ» حذف شده می‌ماند (از v2.29)\n\n۲) لوکیشن مقصد هنگام اتصال — حالا کامل:\n   · پرچم کشور + نام کشور + مخفف رسمی (DE / NL / GB / …)\n   · نشان طلایی کانال رسمی @Mianboor کنار لوکیشن — لمس → باز شدن کانال در تلگرام\n\n۳) هم‌خوانی در همهٔ اطلاعات اتصال:\n   · کارت سرور فعلی در صفح�"
+    "version": "2.32.1",
+    "code": 65,
+    "apkUrl": "https://mianboor.vercel.app/api/client/update/download/2.32.1/Mianboor-v2.32.1.apk",
+    "notes": "## Mianboor v2.32.1\n\n- نوتیف پشت‌سرهم درست شد: هر اعلان فقط یک‌بار می‌آید — پاک‌کردنش دیگر دلیلی برای دوباره‌آمدن نیست\n- باز کردن صندوق پیام‌ها، نوتیف صندوق را هم پاک می‌کند\n- سرعت اتصال درست شد: قطعِ اتصال حالا واقعی است (لغو کوروتین سرویس) — پله‌های اتصال دیگر روی هم سوار نمی‌شوند\n- هر پروتکل بودجهٔ زمانی خودش را دارد: کانفیگ ۱۰ ثانیه، وایرگارد ۱۵ ثانیه، سایفون و موتورهای مستقل ۲۲ ثانیه، تور ۳۰ ثانیه — دیگر هیچ‌وقت دقیقه‌ها معطلی نیست\n- همهٔ پروتکل‌ها سر جایشان‌اند: وایرگارد، ویژن، ریلیتی، شارد، سایفون، Lantern، WoW، Masque، Tor — هیچ‌کدام حذف نشده‌اند"
   }
 }
