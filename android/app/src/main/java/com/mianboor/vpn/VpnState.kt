@@ -91,6 +91,15 @@ fun protocolLabel(protocol: String, link: String): String {
         protocol == "lan" -> "Lantern"
         protocol == "mtproto" -> "MTProto"
         protocol == "socks" -> "SOCKS"
+        // v2.33.0 — پروتکل‌های هستهٔ sing-box
+        protocol == "hysteria2" -> "Hysteria2"
+        protocol == "tuic" -> "TUIC"
+        protocol == "anytls" -> "AnyTLS"
+        protocol == "naive" -> "NaiveProxy"
+        protocol == "snell" -> "Snell"
+        protocol == "ssh" -> "SSH"
+        protocol == "shadowtls" -> "ShadowTLS"
+        protocol == "http" -> "HTTP"
         else -> protocol.uppercase().ifBlank { "" }
     }
 }

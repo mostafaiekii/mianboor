@@ -56,6 +56,18 @@ jobs:
           cp /tmp/xraybin/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           file android/app/src/main/jniLibs/arm64-v8a/libxray.so
 
+      # v2.33.0 — هستهٔ دوم اپ: sing-box برای Hysteria2/TUIC/AnyTLS/Naive/
+      # Snell/SSH/ShadowTLS/SOCKS/HTTP. نسخه پین‌شده (schemaها با همین نسخه
+      # واقعاً تست شده‌اند: check + اتصال واقعی روی همهٔ پروتکل‌ها).
+      - name: Download sing-box core (Android arm64)
+        run: |
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          curl -sSL -o /tmp/sb.tar.gz \
+            https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-android-arm64.tar.gz
+          tar -xzf /tmp/sb.tar.gz -C /tmp
+          cp /tmp/sing-box-1.14.11-android-arm64/sing-box android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+          file android/app/src/main/jniLibs/arm64-v8a/libsingbox.so
+
       # v2.28 — اسنپ‌شات عمومی داخل APK باندل می‌شود: آخرین پناهِ «ایران بدون VPN»
       # (وقتی دامنهٔ سرور فیلتر است و آینه‌های jsDelivr هم جواب نمی‌دهند، اپ از
       # همین کپی داخل خودش کانفیگ‌های رایگان/اعلان‌ها/اعلام نسخه را نشان می‌دهد)

@@ -58,33 +58,46 @@ object RealPing {
      * زودتر قضاوت می‌شوند (پیش‌فرض بدون تغییر برای بقیهٔ مسیرها).
      */
     fun test(ctx: Context, link: String, useFragment: Boolean? = null, timeoutMs: Int = HTTP_TIMEOUT_MS): Long? {
-        val bin = File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
-        if (!bin.exists()) return null
         val parsed = runCatching { XrayConfigBuilder.parseLink(link, "realping", "—") }.getOrNull()
             ?: return null
+        // v2.33.0 — پروتکل‌های sing-box (Hysteria2/TUIC/AnyTLS/Naive/Snell/SSH/
+        // ShadowTLS/SOCKS/HTTP) با هستهٔ sing-box سنجیده می‌شوند، نه xray
+        val useSingBox = SingBox.isSingBoxProtocol(parsed.protocol)
+        val bin = if (useSingBox) {
+            File(ctx.applicationInfo.nativeLibraryDir, "libsingbox.so")
+        } else {
+            File(ctx.applicationInfo.nativeLibraryDir, "libxray.so")
+        }
+        if (!bin.exists()) return null
         val port = freePort() ?: return null
         val confFile = File(ctx.cacheDir, "realping_$port.json")
         var proc: Process? = null
         try {
-            // همان سازندهٔ کانفیگ سرویس اصلی — با ماژول DNS؛ فقط ساده و بدون تنظیمات جانبی
-            val confJson = runCatching {
-                XrayConfigBuilder.buildConfigJson(
-                    parsed,
-                    blockQuic = false,
-                    stealth = "normal",
-                    fragment = useFragment ?: AppPrefs.fragment(ctx), // v2.9.8: override برای بخش رایگان
-                    dnsMode = "auto",
-                    tgSocks = null,
-                    tgOnly = false,
-                    mux = false,
-                    guardian = emptySet(),
-                    blockIr = false,
-                    socksPort = port,
-                    listenAll = false,
-                    withHttpInbound = false,
-                    minimal = false,
-                )
-            }.getOrNull() ?: return null
+            val confJson = if (useSingBox) {
+                // sing-box: کانفیگ کامل با سوکس لوکال از سازندهٔ خودش — بدون
+                // تنظیمات جانبی (fragment/mux مال xray‌اند و معنا ندارند)
+                runCatching { SingBox.buildConfig(parsed.rawLink, port) }.getOrNull() ?: return null
+            } else {
+                // همان سازندهٔ کانفیگ سرویس اصلی — با ماژول DNS؛ فقط ساده و بدون تنظیمات جانبی
+                runCatching {
+                    XrayConfigBuilder.buildConfigJson(
+                        parsed,
+                        blockQuic = false,
+                        stealth = "normal",
+                        fragment = useFragment ?: AppPrefs.fragment(ctx), // v2.9.8: override برای بخش رایگان
+                        dnsMode = "auto",
+                        tgSocks = null,
+                        tgOnly = false,
+                        mux = false,
+                        guardian = emptySet(),
+                        blockIr = false,
+                        socksPort = port,
+                        listenAll = false,
+                        withHttpInbound = false,
+                        minimal = false,
+                    )
+                }.getOrNull() ?: return null
+            }
             confFile.writeText(confJson)
             proc = ProcessBuilder(bin.absolutePath, "run", "-c", confFile.absolutePath)
                 .redirectErrorStream(true)

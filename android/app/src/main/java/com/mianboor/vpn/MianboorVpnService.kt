@@ -96,6 +96,8 @@ class MianboorVpnService : VpnService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var tun: ParcelFileDescriptor? = null
     private var xray: Process? = null
+    /** v2.33.0: هستهٔ sing-box برای پروتکل‌های Hysteria2/TUIC/AnyTLS/… */
+    private var singbox: Process? = null
     /** v2.14.0: نشست فعلی با موتور مستقل (tor/psiphon/aether) بالاست؟ */
     private var engineActive = false
     private var statsJob: Job? = null
@@ -483,6 +485,33 @@ class MianboorVpnService : VpnService() {
             engineActive = false
             FreeEngine.stopAll()
         }
+
+        // v2.33.0 — پروتکل‌های هستهٔ sing-box (Hysteria2/TUIC/AnyTLS/Naive/
+        // Snell/SSH/ShadowTLS/SOCKS/HTTP): کانفیگ با SingBox.buildConfig ساخته
+        // و با libsingbox.so بالا می‌آید؛ بقیهٔ مسیر (TUN/probe/شمارنده) بدون
+        // تغییر به همان سوکس پل می‌زند. مثل موتورها، xray بالا نمی‌آید.
+        var sbMode = false
+        if (mp == null && socks == null && SingBox.isSingBoxProtocol(server.protocol)) {
+            runCatching { singbox?.destroy() }
+            singbox = null
+            var sbPort = AppPrefs.socksPort(this@MianboorVpnService)
+            if (isPortBusy(sbPort)) sbPort = freeSocksPort(sbPort)
+            val proc = SingBox.start(this@MianboorVpnService, server.rawLink, sbPort)
+            val up = proc != null && waitForSocks(sbPort, timeoutMs = 6000)
+            if (!up) {
+                runCatching { proc?.destroy() }
+                throw ConnectFail(
+                    "هستهٔ این پروتکل راه نیفتاد",
+                    "sing-box برای " + server.protocol + " بالا نیامد — کانفیگ ناقص است یا پورت اشغال",
+                )
+            }
+            singbox = proc
+            socksPort = sbPort
+            sbMode = true
+        } else {
+            runCatching { singbox?.destroy() }
+            singbox = null
+        }
         val tether = AppPrefs.tetherOn(this) && !proxyOnly
         val confFile = File(filesDir, "xray.json")
         val bin = File(applicationInfo.nativeLibraryDir, "libxray.so")
@@ -496,7 +525,7 @@ class MianboorVpnService : VpnService() {
          * خروجی هسته همیشه به فایل لاگ چسبانده می‌شود تا خطای واقعی در پیام خطا بیاید.
          */
         fun bootCore(minimal: Boolean): Boolean {
-            if (engineMode) return false  // موتور مستقل — xray اصلاً بالا نمی‌آید
+            if (engineMode || sbMode) return false  // موتور مستقل / هستهٔ sing-box — xray اصلاً بالا نمی‌آید
             // v2.8.1: ساخت کانفیگ هم گارد دارد — هر خطای غیرمنتظره پیام مرحله‌دار می‌گیرد
             val confJson = try {
                 // v2.32 — دکمه‌های حالت (عادی/استریم/گیمینگ/دانلود) در v2.31 حذف
@@ -550,7 +579,8 @@ class MianboorVpnService : VpnService() {
         //    حداقلی (بدون قابلیت‌های اختیاری) دوباره تلاش می‌شود — v2.9 خودترمیم:
         //    اتصال دیگر هیچ‌وقت به‌خاطر تنظیمات جانبی شکست نمی‌خورد.
         //    v2.14.0: حالت موتور — از این مسیر رد می‌شود (موتور خودش بالا آمده)
-        if (!engineMode && !bootCore(minimal = false) && !bootCore(minimal = true)) {
+        //    v2.33.0: حالت sing-box هم — هستهٔ خودش بالاست
+        if (!engineMode && !sbMode && !bootCore(minimal = false) && !bootCore(minimal = true)) {
             val dead = xray?.isAlive != true
             throw ConnectFail(
                 if (dead) "هستهٔ اتصال راه نیفتاد"
@@ -567,10 +597,10 @@ class MianboorVpnService : VpnService() {
         // v2.16.0: موتورهای مستقل قبل از رسیدن به این نقطه در نردبان خودشان
         // تأیید واقعی ترافیک گرفته‌اند — اینجا فقط نگهبانِ probe تکی است.
         if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
-            if (engineMode) {
+            if (engineMode || sbMode) {
                 throw ConnectFail(
                     "تونل بالا آمد ولی ترافیک رد نشد",
-                    "موتور روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
+                    "این مسیر روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
                 )
             } else {
                 val healed = bootCore(minimal = true) &&
@@ -600,9 +630,9 @@ class MianboorVpnService : VpnService() {
             if (budgetMs <= 0L) {
                 val exit = runCatching { RealPing.exitCodeThroughSocks(socksPort, 6000) }.getOrNull()
                 if (exit == "IR") {
-                    if (engineMode) {
-                        // موتور مستقل خودش ترافیک را رد کرده ولی خروج ایران است —
-                        // خودترمیمی اینجا معنا ندارد؛ پیام صادقانه و تمام
+                    if (engineMode || sbMode) {
+                        // موتور مستقل / هستهٔ sing-box خودش ترافیک را رد کرده ولی
+                        // خروج ایران است — خودترمیمی اینجا معنا ندارد؛ پیام صادقانه و تمام
                         throw ConnectFail(
                             "تونل بالا آمد اما خروجی خارجی نداد",
                             "خروجی: IR — این مسیر ترافیک را مستقیم از ایران رد می‌کند؛ خانه یا سرور دیگری را امتحان کن",
@@ -838,6 +868,9 @@ class MianboorVpnService : VpnService() {
         runCatching { TProxyService.stop() }
         runCatching { xray?.destroy() }
         xray = null
+        // v2.33.0: هستهٔ sing-box هم خاموش می‌شود
+        runCatching { singbox?.destroy() }
+        singbox = null
         engineActive = false
         // v2.14.0: موتورهای مستقل بخش رایگان هم خاموش می‌شوند
         runCatching { FreeEngine.stopAll() }

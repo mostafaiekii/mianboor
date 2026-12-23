@@ -75,6 +75,11 @@ object FreeNet {
         "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
         "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt",
         "https://raw.githubusercontent.com/v2FreeHub/v2hub-configs/refs/heads/main/Sub-AutoUpdate",
+        // v2.33.0 — سورس‌های پروتکل‌های sing-box: TUIC (مجموعه‌گر اختصاصی)،
+        // anytls اضافه (NoMoreWalls)، و SOCKS5/HTTP CONNECT (فهرست تست‌شدهٔ روزانه)
+        "https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/servers/tuic_servers.txt",
+        "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
+        "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/proxies/all.txt",
     )
 
     /** واریانت‌های 127.0.0.1 بدون پل محلی کار نمی‌کنند — دور ریخته می‌شوند. */
@@ -148,6 +153,11 @@ object FreeNet {
      * نسخهٔ قبلی پشت‌سرهم بود؛ روی اپراتوری که هر سورس را تا timeout نگه می‌دارد
      * یعنی بیش از دو دقیقه چرخش بی‌حاصل — همان چیزی که کاربر «فقط می‌چرخد»
      * می‌دید. حالا کل دریافت حداکثر ~۱۰ ثانیه است.
+     *
+     * v2.33.0 — سهمیهٔ هر پروتکل: قبلاً سقفِ کلِ ۴۰۰ لینک بود و سورس‌های
+     * اولیه با vmess/vless سقف را پر می‌کردند — Hysteria2/TUIC/AnyTLS/SOCKS/HTTP
+     * هیچ‌وقت به استخر نمی‌رسیدند و کاشی‌هایشان خالی می‌ماند. حالا هر پروتکل
+     * سهمیهٔ خودش را دارد و سورس‌ها تا پرشدن همهٔ سهمیه‌ها جمع می‌شوند.
      */
     private fun fetchInto(cache: File): Boolean {
         val deadline = System.currentTimeMillis() + FETCH_DEADLINE_MS
@@ -175,10 +185,26 @@ object FreeNet {
         var got = false
         for (text in texts) {
             val t = text ?: continue
-            if (extractLinks(t).isNotEmpty()) {
-                combined.append(t).append('\n')
+            // v2.33.0 — فقط تا سقف سهمیهٔ هر پروتکل از هر سورس بردار —
+            // وگرنه سورس‌های اولیه با هزاران vmess/vless همه‌چیز را می‌خوردند و
+            // Hysteria2/TUIC/AnyTLS/SOCKS/HTTP هیچ‌وقت به استخر نمی‌رسیدند
+            val need = remainingQuota(combined.toString())
+            if (need.isEmpty()) break   // همهٔ سهمیه‌ها پر شد
+            val links = extractLinks(t)
+            if (links.isEmpty()) continue
+            val kept = ArrayList<String>(links.size)
+            val taken = HashMap<String, Int>(16)
+            for (l in links) {
+                val p = l.substringBefore("://")
+                val room = need[p] ?: continue
+                val used = taken.getOrDefault(p, 0)
+                if (used >= room) continue
+                taken[p] = used + 1
+                kept.add(l)
+            }
+            if (kept.isNotEmpty()) {
+                combined.append(kept.joinToString("\n")).append('\n')
                 got = true
-                if (extractLinks(combined.toString()).size >= 400) break   // استخر کافی است
             }
         }
         if (got) runCatching {
@@ -190,6 +216,29 @@ object FreeNet {
             if (!tmp.renameTo(cache)) runCatching { cache.writeText(combined.toString()) }
         }
         return got   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
+    }
+
+    /** سهمیهٔ هر پروتکل در استخر — استخر متنوع بماند و سنگین نشود. */
+    private val PROTO_QUOTA = mapOf(
+        "vless" to 120, "vmess" to 120, "trojan" to 90, "ss" to 90,
+        "hysteria2" to 90, "hy2" to 90, "tuic" to 30, "anytls" to 30,
+        "socks" to 110, "socks5" to 110, "http" to 110,
+        "naive" to 20, "snell" to 20, "ssh" to 20, "shadowtls" to 20,
+    )
+
+    /** ظرفیهٔ باقی‌ماندهٔ هر پروتکل — خالی یعنی همهٔ سهمیه‌ها پر شده. */
+    private fun remainingQuota(poolText: String): Map<String, Int> {
+        val counts = HashMap<String, Int>(16)
+        for (l in extractLinks(poolText)) {
+            val p = l.substringBefore("://")
+            counts[p] = (counts[p] ?: 0) + 1
+        }
+        val need = HashMap<String, Int>(16)
+        for ((p, q) in PROTO_QUOTA) {
+            val left = q - (counts[p] ?: 0)
+            if (left > 0) need[p] = left
+        }
+        return need
     }
 
     private fun httpGet(url: String, connectTimeoutMs: Int = CONNECT_TIMEOUT_MS): String? = runCatching {
@@ -212,6 +261,7 @@ object FreeNet {
      * لینک‌ها از بدنهٔ خام یا ساب base64. خروجی ترتیب سورس را حفظ می‌کند.
      * Regex برش‌های متن‌های چندلینکه (HTML سورس‌ها) را هم می‌گیرد.
      * v2.14.0: چند-پروتکلی — vless/vmess/trojan/ss (بذر و کش).
+     * v2.33.0: Hysteria2/TUIC/AnyTLS/Naive/Snell/SSH/ShadowTLS/SOCKS/HTTP هم.
      */
     fun extractLinks(body: String): List<String> {
         val raw = body.trim()
@@ -219,13 +269,57 @@ object FreeNet {
         else runCatching {
             String(java.util.Base64.getMimeDecoder().decode(raw), Charsets.UTF_8)
         }.getOrDefault(raw)
-        return Regex("(?:vless|vmess|trojan|ss)://[^\\s\"'<>]+").findAll(text)
+        val hits = Regex("(?:vless|vmess|trojan|ss|hysteria2|hy2|tuic|anytls|socks5|socks|http|naive\\+https|naive|snell|ssh|shadowtls)://[^\\s\"'<>|]+")
+            .findAll(text)
             .map { it.value }
             .toList()
+        // v2.33.0 — http:// و socks:// فقط وقتی «پروکسی» هستند که authority
+        // پورت عددی دارد (با یا بدون user:pass@) — نه یک URL معمولی مثل t.me/…
+        val proxyish = Regex(":[0-9]{1,5}$")
+        val domain = Regex("^[A-Za-z0-9._-]+$")
+        return hits.filter { h ->
+            val s = h.substringBefore("://")
+            if (s != "http" && s != "socks" && s != "socks5") return@filter true
+            val auth = h.substringAfter("://").substringBefore('/')
+            val hostPart = auth.substringAfterLast('@')
+            val noPort = hostPart.substringBeforeLast(':')
+            proxyish.containsMatchIn(hostPart) &&
+                (auth.contains('@') || (domain.matches(noPort) && noPort.contains('.')))
+        }
     }
 
     /** ورودی استخر با مشخصهٔ انتقال — برای فیلتر خانوادهٔ هر خانه. */
-    private data class PoolEntry(val node: FreeNode, val net: String, val sec: String)
+    private data class PoolEntry(val node: FreeNode, val net: String, val sec: String, val ss2022: Boolean = false)
+
+    /**
+     * v2.33.0 — خانواده‌های صریح پروتکل: کاندیدها فقط از همان پروتکل — حتی
+     * اگر کم باشند (خانهٔ خالی بهتر از چرخش کل استخر است). انشعابِ >=۶ برای
+     * خانواده‌های ماسک‌محور (Masque/Lantern/…) حفظ شده است.
+     */
+    private val STRICT_FAMILIES = setOf(
+        "vless", "vmess", "trojan", "ss", "ss2022",
+        "hysteria2", "tuic", "anytls", "socks", "http",
+        "naive", "snell", "ssh", "shadowtls",
+    )
+
+    /** اسکیم‌های مجاز هر خانوادهٔ صریح — برای پارس سبک فقط لینک‌های خودش؛
+     *  null یعنی خانوادهٔ ماسک‌محور/گردشی — کل استخر پارس می‌شود. */
+    private fun strictSchemes(key: String): List<String>? = when (key) {
+        "vless" -> listOf("vless://")
+        "vmess" -> listOf("vmess://")
+        "trojan" -> listOf("trojan://")
+        "ss", "ss2022" -> listOf("ss://")
+        "hysteria2" -> listOf("hysteria2://", "hy2://")
+        "tuic" -> listOf("tuic://")
+        "anytls" -> listOf("anytls://")
+        "socks" -> listOf("socks://", "socks5://")
+        "http" -> listOf("http://")
+        "naive" -> listOf("naive://", "naive+https://")
+        "snell" -> listOf("snell://")
+        "ssh" -> listOf("ssh://")
+        "shadowtls" -> listOf("shadowtls://")
+        else -> null
+    }
 
     /**
      * فیلترهای خانوادهٔ هر خانه — به‌ترتیب سخت‌گیر به ساده؛ اولین فیلتری که
@@ -266,6 +360,26 @@ object FreeNet {
             { e -> e.sec == "reality" && e.node.link.contains("xtls-rprx-vision") },
             { e -> e.sec == "reality" },
         )
+        // ── v2.33.0 — خانواده‌های پروتکل‌های صریح ──
+        // vless → VLESS خالص (ویزن/ریلیتی خانهٔ خودشان را دارند)
+        "vless" -> listOf(
+            { e -> e.node.protocol == "vless" && e.sec != "reality" },
+        )
+        "vmess" -> listOf({ e -> e.node.protocol == "vmess" })
+        "trojan" -> listOf({ e -> e.node.protocol == "trojan" })
+        // سایه‌سوکس معمولی (متد‌های کلاسیک) و سایه‌سوکس ۲۰۲۲ — دو خانهٔ جدا
+        "ss" -> listOf({ e -> e.node.protocol == "shadowsocks" && !e.ss2022 })
+        "ss2022" -> listOf({ e -> e.node.protocol == "shadowsocks" && e.ss2022 })
+        // هستهٔ sing-box — پارسر و اجرا در SingBox.kt
+        "hysteria2" -> listOf({ e -> e.node.protocol == "hysteria2" })
+        "tuic" -> listOf({ e -> e.node.protocol == "tuic" })
+        "anytls" -> listOf({ e -> e.node.protocol == "anytls" })
+        "socks" -> listOf({ e -> e.node.protocol == "socks" })
+        "http" -> listOf({ e -> e.node.protocol == "http" })
+        "naive" -> listOf({ e -> e.node.protocol == "naive" })
+        "snell" -> listOf({ e -> e.node.protocol == "snell" })
+        "ssh" -> listOf({ e -> e.node.protocol == "ssh" })
+        "shadowtls" -> listOf({ e -> e.node.protocol == "shadowtls" })
         // shard → چرخش روی کل استخر (بالا بسته نیست)
         else -> listOf({ _ -> true })
     }
@@ -306,10 +420,17 @@ object FreeNet {
         return familyCandidates(ctx, key)
     }
 
-    /** کاندیدهای خانوادهٔ یک خانه از استخر/بذر — مسیر قدیمی و همیشه‌کار. */
+    /** کاندیدهای خانوادهٔ یک خانه از استخر/بذر — مسیر قدیمی و همیشه‌کار.
+     *  v2.33.0 — خانواده‌های صریح فقط لینک‌های اسکیم خودشان را پارس می‌کنند
+     *  (پارس کل استخر برای هر خانواده ×۱۹ خانه سنگین بود). */
     private fun familyCandidates(ctx: Context, key: String): List<FreeNode> {
         val poolText = runCatching { cacheFile(ctx).takeIf { it.exists() }?.readText().orEmpty() }.getOrDefault("")
-        val links = extractLinks(poolText) + seedLinks(ctx)
+        val allLinks = extractLinks(poolText) + seedLinks(ctx)
+        if (allLinks.isEmpty()) return emptyList()
+        val schemes = strictSchemes(key)
+        val links = if (schemes == null) allLinks else allLinks.filter { l ->
+            schemes.any { l.startsWith(it) }
+        }
         if (links.isEmpty()) return emptyList()
         val seen = HashSet<String>()
         val perProto = LinkedHashMap<String, MutableList<FreeNode>>()
@@ -317,13 +438,17 @@ object FreeNet {
         for (link in links) {
             val parsed = runCatching { XrayConfigBuilder.parseLink(link, "", "xx") }.getOrNull() ?: continue
             if (parsed.host in LOCAL_HOSTS) continue
-            // v2.32: فاکسی حذف شده — نودهای anytls دیگر هیچ خانواده‌ای ندارند
-            if (parsed.protocol == "anytls") continue
             val dedup = "${parsed.protocol}|${parsed.host}|${parsed.port}|${secretOf(link)}|${pathOf(parsed)}"
             if (!seen.add(dedup)) continue
             val stream = runCatching { parsed.outbound.optJSONObject("streamSettings") }.getOrNull()
             val net = stream?.optString("network").orEmpty().lowercase()
             val sec = stream?.optString("security").orEmpty().lowercase()
+            // v2.33.0 — سایه‌سوکس ۲۰۲۲ از روی متدِ خروجی واقعی تشخیص داده می‌شود
+            val ss2022 = parsed.protocol == "shadowsocks" &&
+                runCatching {
+                    parsed.outbound.optJSONObject("settings")?.optJSONArray("servers")?.optJSONObject(0)
+                        ?.optString("method").orEmpty().contains("2022")
+                }.getOrDefault(false)
             val node = FreeNode(
                 link = link,
                 name = cleanName(parsed.name).ifBlank { "${parsed.host}:${parsed.port}" },
@@ -332,7 +457,7 @@ object FreeNet {
                 fm = hasFragment(link),
             )
             perProto.getOrPut(parsed.protocol) { ArrayList() }.add(node)
-            ordered += PoolEntry(node, net, sec)
+            ordered += PoolEntry(node, net, sec, ss2022)
         }
         if (ordered.isEmpty()) return emptyList()
         if (key == "shard" || key == "all") {
@@ -354,6 +479,12 @@ object FreeNet {
             return out
         }
         // خانه‌های خانواده‌دار — اولین فیلتری که کاندید کافی بدهد
+        // v2.33.0 — خانواده‌های صریح پروتکل: حتی با کاندید کم، همان خانوادهٔ
+        // واقعی برمی‌گردد (نه کل استخر) — خانهٔ خالی بهتر از خانهٔ دروغین است
+        if (key in STRICT_FAMILIES) {
+            val f = tileFilters(key).first()
+            return ordered.filter(f).map { it.node }.take(MAX_POOL)
+        }
         for (f in tileFilters(key)) {
             val hit = ordered.filter(f).map { it.node }
             if (hit.size >= 6) return hit.take(MAX_POOL)

@@ -68,6 +68,21 @@ object XrayConfigBuilder {
                 link.startsWith("wgae://") -> parseEngine(link, name, country, "wgae", FreeEngine.AETHER_SOCKS_PORT)
                 link.startsWith("gool://") -> parseEngine(link, name, country, "gool", FreeEngine.AETHER_SOCKS_PORT)
                 link.startsWith("lan://") -> parseEngine(link, name, country, "lan", FreeEngine.AETHER_SOCKS_PORT)
+                // v2.33.0 — پروتکل‌های هستهٔ sing-box: اینجا فقط معرفی می‌شوند
+                // (host/port/اسم)؛ کانفیگ واقعی‌شان در SingBox.buildConfig ساخته
+                // می‌شود و با libsingbox.so اجرا می‌شود، نه xray
+                link.startsWith("hysteria2://") || link.startsWith("hy2://") ->
+                    parseSbMarker(link, name, country, "hysteria2")
+                link.startsWith("tuic://") -> parseSbMarker(link, name, country, "tuic")
+                link.startsWith("anytls://") -> parseSbMarker(link, name, country, "anytls")
+                link.startsWith("naive+https://") || link.startsWith("naive://") ->
+                    parseSbMarker(link, name, country, "naive")
+                link.startsWith("snell://") -> parseSbMarker(link, name, country, "snell")
+                link.startsWith("ssh://") -> parseSbMarker(link, name, country, "ssh")
+                link.startsWith("shadowtls://") -> parseSbMarker(link, name, country, "shadowtls")
+                link.startsWith("socks5://") || link.startsWith("socks://") ->
+                    parseSbMarker(link, name, country, "socks")
+                link.startsWith("http://") -> parseSbMarker(link, name, country, "http")
                 else -> null
             }
         } catch (t: Throwable) {
@@ -169,6 +184,29 @@ object XrayConfigBuilder {
             country = country,
             protocol = engine,
             host = engine,
+            port = port,
+            rawLink = link,
+            outbound = JSONObject().put("protocol", "freedom").put("settings", JSONObject()),
+        )
+    }
+
+    // ----- v2.33.0 — معرفی پروتکل‌های sing-box برای بقیهٔ مسیر اپ -----
+    // این کانفیگ‌ها داخل xray اجرا نمی‌شوند؛ outbound فقط نشانه است — مثل
+    // parseEngine. ساخت کانفیگ واقعی و اجرا در SingBox.kt و RealPing/سرویس
+    // با انشعابِ protocol انجام می‌شود.
+    private fun parseSbMarker(link: String, name: String, country: String, proto: String): ParsedServer? {
+        val rest = link.substringAfter("://")
+        val body = rest.substringBefore('?').trimEnd('/')
+        val hp = if (body.contains('@')) body.substringAfterLast('@') else body
+        val (host, port) = splitHostPort(hp) ?: return null
+        val frag = rest.substringAfter('#', "").takeIf { it.isNotBlank() }?.let {
+            runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+        }
+        return ParsedServer(
+            name = frag ?: name.ifBlank { proto },
+            country = country,
+            protocol = proto,
+            host = host,
             port = port,
             rawLink = link,
             outbound = JSONObject().put("protocol", "freedom").put("settings", JSONObject()),

@@ -16,7 +16,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -143,8 +145,15 @@ private const val TILE_PING_TIMEOUT_MS = 4_000
 /** حداکثر ۴ هستهٔ موقت همزمان — با کادنس ۵ ثانیه‌ای، کل صفحه هر ~۵-۶ ثانیه تازه می‌شود. */
 private const val TILE_PING_PARALLEL = 4
 
-/** فقط پروتکل‌هایی که هستهٔ Xray موقت می‌تواند واقعاً بسازد و بسنجد. */
-private val TILE_PROBEABLE = setOf("vless", "vmess", "trojan", "ss")
+/** فقط پروتکل‌هایی که هستهٔ موقت می‌تواند واقعاً بسازد و بسنجد —
+ *  v2.33.0: سایه‌سوکس با «shadowsocks» می‌آید (اسم پارسر) + پروتکل‌های sing-box.
+ *  میرو/ناایو/اس‌نل/اس‌اس‌اچ/شدوتل‌اس هم پارس و اجرا دارند ولی فعلاً در
+ *  استخرهای عمومی کانفیگ زنده‌ای ندارند — اگر آمدند خودکار شنیده می‌شوند. */
+private val TILE_PROBEABLE = setOf(
+    "vless", "vmess", "trojan", "shadowsocks", "ss",
+    "hysteria2", "tuic", "anytls", "socks", "http",
+    "naive", "snell", "ssh", "shadowtls",
+)
 
 /** یک سلول آمار کارت نشست — برچسب زیر مقدار، مثل اپ اصلی. */
 @Composable
@@ -163,7 +172,10 @@ private fun FreeStatCell(label: String, value: String, mb: MbColors) {
 
 // fmtBytes از HomeScreen همان بسته استفاده می‌شود — تعریف تکراری ممنوع (v2.13.1)
 
-/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. v2.19: فقط اسم، بدون لوگو. */
+/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. v2.19: فقط اسم، بدون لوگو.
+ *  v2.33.0 — ۱۰ خانوادهٔ پروتکل جدید: VLESS/VMess/Trojan/SS/SS2022/Hysteria2/
+ *  TUIC/AnyTLS/SOCKS5/HTTP — هر کدام پینگ زندهٔ واقعی خودش را زیرش می‌گیرند.
+ *  ردیف‌های ۳ تا ۵ در یک گرید اسکرول‌شونده با سقف ارتفاع نشسته‌اند. */
 private val FREE_ROW1 = listOf(
     FreeCell("masque", "MASQUE"),
     FreeCell("wireguard", "WireGuard"),
@@ -175,9 +187,25 @@ private val FREE_ROW2 = listOf(
     FreeCell("tor", "Tor"),
     FreeCell("reality", "Reality"),
     FreeCell("vision", "Vision"),
-    FreeCell("shard", "SHARD"),
 )
-private val FREE_TILES = FREE_ROW1 + FREE_ROW2
+private val FREE_ROW3 = listOf(
+    FreeCell("shard", "SHARD"),
+    FreeCell("vless", "VLESS"),
+    FreeCell("vmess", "VMess"),
+    FreeCell("trojan", "Trojan"),
+)
+private val FREE_ROW4 = listOf(
+    FreeCell("ss", "Shadowsocks"),
+    FreeCell("ss2022", "SS2022"),
+    FreeCell("hysteria2", "Hysteria2"),
+    FreeCell("tuic", "TUIC"),
+)
+private val FREE_ROW5 = listOf(
+    FreeCell("anytls", "AnyTLS"),
+    FreeCell("socks", "SOCKS5"),
+    FreeCell("http", "HTTP"),
+)
+private val FREE_TILES = FREE_ROW1 + FREE_ROW2 + FREE_ROW3 + FREE_ROW4 + FREE_ROW5
 private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 
 /**
@@ -802,6 +830,45 @@ fun FreeScreen(
                 )
                 FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
+                }
+                // v2.33.0 — خانواده‌های پروتکل جدید (۱۰ خانه): گرید اسکرول‌شونده
+                // با سقف ارتفاع تا کارت وضعیت/دکمهٔ پاور از صفحه بیرون نزند
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 208.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                            .height(1.dp)
+                            .background(mb.panelEdge),
+                    )
+                    FreeProtoRow(FREE_ROW3, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                        pickTile(picked)
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                            .height(1.dp)
+                            .background(mb.panelEdge),
+                    )
+                    FreeProtoRow(FREE_ROW4, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                        pickTile(picked)
+                    }
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 5.dp)
+                            .height(1.dp)
+                            .background(mb.panelEdge),
+                    )
+                    FreeProtoRow(FREE_ROW5, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                        pickTile(picked)
+                    }
                 }
             }
         }
