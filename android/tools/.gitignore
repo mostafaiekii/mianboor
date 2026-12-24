@@ -1,2 +1,3 @@
-# The xray binary is downloaded by CI (never commit it)
+# The xray/sing-box binaries are downloaded by CI (never commit them)
 xray
+sing-box

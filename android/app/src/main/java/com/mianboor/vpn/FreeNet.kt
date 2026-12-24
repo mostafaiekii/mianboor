@@ -54,6 +54,9 @@ object FreeNet {
     // (raw.githubusercontent روی بعضی اپراتورهای ایران گرم می‌شود؛
     // jsDelivr معمولاً رد می‌شود).
     private val SOURCES = listOf(
+        // v2.34 — آینهٔ سرور خودمان اول: هرجا سورس‌های گیتهاب روی اپراتور گرم شده
+        // باشند، استخر از دامنهٔ خود اپ می‌آید (کش سمت سرور، همان محتوا)
+        BuildConfig.SERVER_URL + "/api/free/pool",
         "https://raw.githubusercontent.com/patterniha/Free-Configs/main/configs.txt",
         "https://cdn.jsdelivr.net/gh/patterniha/Free-Configs@main/configs.txt",
         "https://raw.githubusercontent.com/itsyebekhe/PSG/main/subscriptions/xray/mix",
@@ -80,6 +83,8 @@ object FreeNet {
         "https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/servers/tuic_servers.txt",
         "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
         "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/proxies/all.txt",
+        // v2.34 — SOCKS5/HTTP با اسکیم آماده (proxifly — چند هزار خط تازه هر روز)
+        "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.txt",
     )
 
     /** واریانت‌های 127.0.0.1 بدون پل محلی کار نمی‌کنند — دور ریخته می‌شوند. */

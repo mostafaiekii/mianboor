@@ -55,6 +55,39 @@ object VpnState {
      */
     val protocolName = MutableStateFlow("")
 
+    /**
+     * v2.34 — درصد اتصال واقعی (۰ تا ۱۰۰). هیچ تایمر نمایشی‌ای وجود ندارد؛
+     * هر عدد فقط در یک نقطهٔ واقعی از خط لوله پر می‌شود:
+     *   ۸  → شروع اتصال
+     *   ۳۵ → هسته/موتور بالا آمد
+     *   ۷۰ → ترافیک واقعی از دل تونل رد شد (probe)
+     *   ۸۰ → خروجی خارجی تأیید شد
+     *   ۹۲ → تونل امن روی کل سیستم برپا شد (TUN)
+     *   ۱۰۰ → وصل (فقط بعد از تأیید واقعی)
+     * فازهای خط لولهٔ بخش رایگان هم همان‌جا عدد واقعی خودشان را می‌زنند
+     * (دریافت استخر/موج‌ها) — عدد فقط بالا می‌رود و هرگز پرش نمایشی ندارد.
+     */
+    val connectProgress = MutableStateFlow(0)
+
+    /** v2.34 — برچسب مرحلهٔ واقعی پیشرفت (متن کوتاه زیر درصد). */
+    val connectStage = MutableStateFlow("")
+
+    /** v2.34 — افزایش یک‌طرفهٔ درصد: عدد فقط تا رسیدن به ۱۰۰ بالا می‌رود. */
+    fun bumpProgress(v: Int, stage: String = "") {
+        if (v > connectProgress.value) {
+            connectProgress.value = v.coerceIn(0, 100)
+            if (stage.isNotBlank()) connectStage.value = stage
+        } else if (stage.isNotBlank() && v == connectProgress.value) {
+            connectStage.value = stage
+        }
+    }
+
+    /** v2.34 — صفر کردن درصد (شروع اتصال جدید / قطع). */
+    fun resetProgress() {
+        connectProgress.value = 0
+        connectStage.value = ""
+    }
+
     fun reset() {
         coverMsg.value = ""
         serverName.value = ""
@@ -65,6 +98,8 @@ object VpnState {
         connectedAt.value = 0L
         socksPort.value = 0
         protocolName.value = ""
+        connectProgress.value = 0
+        connectStage.value = ""
     }
 }
 

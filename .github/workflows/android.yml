@@ -50,8 +50,10 @@ jobs:
       - name: Download Xray core (Android arm64)
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          # v2.34 — نسخهٔ پین‌شده: 26.12.22 ساختار vnext/servers و allowInsecure را
+          # حذف کرده و کانفیگ‌های اپ دیگر بوت نمی‌شوند؛ v26.11.9 آخرین نسخهٔ سازگار است
           curl -sSL -o /tmp/xray.zip \
-            https://github.com/XTLS/Xray-core/releases/latest/download/Xray-android-arm64-v8a.zip
+            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-arm64-v8a.zip
           unzip -o /tmp/xray.zip -d /tmp/xraybin
           cp /tmp/xraybin/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
           file android/app/src/main/jniLibs/arm64-v8a/libxray.so

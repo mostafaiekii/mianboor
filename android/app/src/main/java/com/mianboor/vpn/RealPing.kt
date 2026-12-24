@@ -117,6 +117,32 @@ object RealPing {
     }
 
     /**
+     * v2.34 — پینگِ فوری TCP: دست‌دادن واقعی TCP به host:port خودِ کانفیگ.
+     * عدد در کمتر از ~۲ ثانیه آماده می‌شود — برای نمایش «همان لحظه» زیر هر
+     * پروتکل، قبل از هر تست تونلی. این پینگ فقط باز بودن پورت سرور را می‌سنجد
+     * (تونل را تأیید نمی‌کند)؛ تأیید نهایی همان RealPing.test است که عدد سبزِ
+     * تونل واقعی را می‌دهد. دو تلاش — بهترین عدد.
+     * لینک‌های موتوردار (psiphon:// …) host واقعی ندارند → null.
+     */
+    fun tcpPing(link: String, timeoutMs: Int = 1400, tries: Int = 2): Long? {
+        val parsed = runCatching { XrayConfigBuilder.parseLink(link, "tcping", "—") }.getOrNull()
+            ?: return null
+        val host = parsed.host
+        val port = parsed.port
+        if (host.isBlank() || port <= 0) return null
+        var best: Long? = null
+        repeat(tries) {
+            val ms = runCatching {
+                val t0 = System.currentTimeMillis()
+                Socket().use { s -> s.connect(InetSocketAddress(host, port), timeoutMs) }
+                System.currentTimeMillis() - t0
+            }.getOrNull()
+            if (ms != null && (best == null || ms < (best ?: Long.MAX_VALUE))) best = ms
+        }
+        return best
+    }
+
+    /**
      * چند کانفیگ را موازی (حداکثر ۳ هستهٔ همزمان) واقعاً می‌سنجد.
      * خروجی هم‌تراز ورودی است — null یعنی آن کانفیگ تونل واقعی نداشت.
      */

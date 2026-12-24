@@ -27,18 +27,29 @@ jobs:
 
       - name: Download Xray core (linux amd64)
         run: |
+          # v2.34 — پین‌شده به v26.11.9: 26.12.22 vnext/allowInsecure را حذف کرده
+          # (تست واقعی: کانفیگ‌های اپ با آن بوت نمی‌شوند) — همان نسخهٔ داخل اپ
           curl -sSL -o xray.zip \
-            https://github.com/XTLS/Xray-core/releases/latest/download/Xray-linux-64.zip
+            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
           unzip -o -q xray.zip xray
           chmod +x xray
           mv xray android/tools/xray
           android/tools/xray version | head -1
 
+      - name: Download sing-box core (linux amd64)
+        run: |
+          curl -sSL -o sb.tar.gz \
+            https://github.com/SagerNet/sing-box/releases/download/v1.14.11/sing-box-1.14.11-linux-amd64.tar.gz
+          tar -xzf sb.tar.gz
+          mv sing-box-1.14.11-linux-amd64/sing-box android/tools/sing-box
+          chmod +x android/tools/sing-box
+          android/tools/sing-box version | head -1
+
       - name: Test configs through real tunnels and rebuild seed
         run: |
           node android/tools/free-seed-sync.mjs
           echo "---- seed summary ----"
-          grep -c '^vless\|^vmess\|^trojan\|^ss' android/app/src/main/assets/free_seed.txt || true
+          grep -c '^vless\|^vmess\|^trojan\|^ss\|^hysteria2\|^tuic\|^anytls\|^socks5\|^socks\|^http' android/app/src/main/assets/free_seed.txt || true
 
       - name: Commit refreshed seed
         run: |

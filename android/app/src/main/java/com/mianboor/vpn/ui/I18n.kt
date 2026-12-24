@@ -497,6 +497,9 @@ interface Strings {
     val freeStepEngine: String
     val freePingEngine: String
     val freePingAlive: String
+    // ── v2.34: بخش‌بندی گرید شبکه‌ها ──
+    val freeSecMain: String
+    val freeSecProto: String
     val freeStatTime: String
     val freeStatUp: String
     val freeStatDown: String
@@ -1053,6 +1056,8 @@ object EnStrings : Strings {
     override val freeStepEngine = "Starting the real engine…"
     override val freePingEngine = "engine"
     override val freePingAlive = "alive"
+    override val freeSecMain = "Main app networks"
+    override val freeSecProto = "Anti-censorship protocols"
     override val freeStatTime = "Time"
     override val freeStatUp = "Upload"
     override val freeStatDown = "Download"
@@ -1609,6 +1614,8 @@ object FaStrings : Strings {
     override val freeStepEngine = "در حال راه‌اندازی موتور واقعی…"
     override val freePingEngine = "موتور واقعی"
     override val freePingAlive = "زنده"
+    override val freeSecMain = "شبکه‌های اصلی"
+    override val freeSecProto = "پروتکل‌های ضدسانسور"
     override val freeStatTime = "زمان"
     override val freeStatUp = "ارسال"
     override val freeStatDown = "دریافت"

@@ -413,7 +413,12 @@ object XrayConfigBuilder {
                 val tls = JSONObject()
                     // v2.9.7: fallback کامل — sni ← host لینک ← آدرس خود سرور
                     .put("serverName", q["sni"]?.takeIf { it.isNotBlank() } ?: q["host"]?.takeIf { it.isNotBlank() } ?: serverHost)
-                    .put("allowInsecure", q["allowInsecure"] == "1" || q["allowInsecure"] == "true")
+                // v2.34 — allowInsecure فقط وقتی true نوشته می‌شود؛ هستهٔ 26.12.22
+                // خودِ وجود فیلد را حتی با false هم رد می‌کند (پین به 26.11.9 زده شد
+                // اما سازنده باید آینده‌پذیر بماند)
+                if (q["allowInsecure"] == "1" || q["allowInsecure"] == "true") {
+                    tls.put("allowInsecure", true)
+                }
                 q["alpn"]?.takeIf { it.isNotBlank() }?.let {
                     tls.put("alpn", JSONArray(it.split(',').map { a -> a.trim() }.filter { a -> a.isNotEmpty() }))
                 }
@@ -435,7 +440,10 @@ object XrayConfigBuilder {
                 // (قبلاً alpn/fp/allowInsecure دور ریخته می‌شد و کانفیگ ناقص می‌ساخت)
                 val tls = JSONObject()
                     .put("serverName", q["sni"]?.takeIf { it.isNotBlank() } ?: q["host"]?.takeIf { it.isNotBlank() } ?: serverHost)
-                    .put("allowInsecure", q["allowInsecure"] == "1" || q["allowInsecure"] == "true")
+                // v2.34 — فقط وقتی true (بنگر به توضیح شاخهٔ tls)
+                if (q["allowInsecure"] == "1" || q["allowInsecure"] == "true") {
+                    tls.put("allowInsecure", true)
+                }
                 q["alpn"]?.takeIf { it.isNotBlank() }?.let {
                     tls.put("alpn", JSONArray(it.split(',').map { a -> a.trim() }.filter { a -> a.isNotEmpty() }))
                 }

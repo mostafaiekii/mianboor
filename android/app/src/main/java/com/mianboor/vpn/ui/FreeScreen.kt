@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -129,12 +128,15 @@ private data class FreeCell(val key: String, val label: String)
  *  ms = null (هنوز سنجیده نشده) | >0 (تاخیر واقعی از دل تونل) | -1 (مرده)
  *  ts = زمان آخرین سنجش واقعی؛ testing = هستهٔ موقت الان در حال سنجش است («…»)
  *  engine = خانهٔ موتوردار — تست زندهٔ ارزان ندارد؛ فقط «زنده/موتور واقعی»
+ *  v2.34 — tcpMs = پینگ فوری TCP (دست‌دادن واقعی به خودِ سرور) — عددی که
+ *  در ~۱-۲ ثانیهٔ اول زیر هر خانه می‌آید؛ عدد سبز تونلِ واقعی بعداً جایگزینش می‌شود.
  */
 private data class TilePing(
     val ms: Long? = null,
     val ts: Long = 0L,
     val testing: Boolean = false,
     val engine: Boolean = false,
+    val tcpMs: Long? = null,
 )
 
 /** هر خانهٔ قابل‌تست حداکثر هر ۵ ثانیه یک‌بار با تونل واقعی از نو سنجیده می‌شود (v2.25 — قبلاً ۲۰ ثانیه). */
@@ -287,6 +289,9 @@ fun FreeScreen(
     val tx by VpnState.txBytes.collectAsState()
     val rx by VpnState.rxBytes.collectAsState()
     val connectedAt by VpnState.connectedAt.collectAsState()
+    // v2.34 — درصد اتصال واقعی (از خط لوله + سرویس؛ عدد فقط بالا می‌رود)
+    val connectProgress by VpnState.connectProgress.collectAsState()
+    val connectStage by VpnState.connectStage.collectAsState()
 
     // v2.24 — چرخش متن‌های واقعی هنگام CONNECTING سرویس (ساخت تونل + تأیید
     // عبور ترافیک واقعی — همان چیزی که سرویس در این فاز واقعاً انجام می‌دهد)
@@ -329,6 +334,30 @@ fun FreeScreen(
             }
             probeLinks[key] = links
             tilePings[key] = if (links.isEmpty()) TilePing(engine = true) else TilePing()
+        }
+        // v2.34 — موج اول: پینگ TCP فوری برای همهٔ خانه‌ها به‌طور همزمان —
+        // عدد واقعیِ «همان لحظه» زیر هر پروتکل، قبل از هر تست تونلی.
+        // این فقط دست‌دادن TCP به خودِ سرور است (تایم‌اوت ۱٫۴s، دو تلاش)؛
+        // عدد سبز تأیید تونل واقعی با RealPing بعداً جایگزین می‌شود.
+        launch(Dispatchers.IO) {
+            for (key in FREE_KEYS) {
+                val st = tilePings[key] ?: continue
+                if (st.engine) continue
+                val links = probeLinks[key].orEmpty()
+                if (links.isEmpty()) continue
+                var bestMs: Long? = null
+                for (l in links.take(2)) {
+                    if (bestMs != null && bestMs!! < 90L) break   // خیلی سریع — کافی است
+                    RealPing.tcpPing(l)?.let { if (bestMs == null || it < (bestMs ?: Long.MAX_VALUE)) bestMs = it }
+                }
+                withContext(Dispatchers.Main) {
+                    val cur = tilePings[key] ?: return@withContext
+                    // عدد سبز تونل اگر قبلاً آمده، TCP جایگزینش نمی‌شود
+                    if ((cur.ms ?: 1L) <= 0 && !cur.testing) {
+                        tilePings[key] = cur.copy(tcpMs = bestMs)
+                    }
+                }
+            }
         }
         while (true) {
             familyTick = System.currentTimeMillis()
@@ -381,6 +410,7 @@ fun FreeScreen(
                             ms = ms ?: -1L,
                             ts = System.currentTimeMillis(),
                             testing = false,
+                            tcpMs = tilePings[key]?.tcpMs,
                         )
                     }
                 }
@@ -479,6 +509,10 @@ fun FreeScreen(
         pipelineJob = scope.launch {
             stage = FreeStage.WORKING
             stageMsg = t.freeStepPool
+            // v2.34 — درصد واقعی اتصال از همین‌جا شروع می‌شود؛ هر عدد فقط در یک
+            // نقطهٔ واقعی پر می‌شود (دریافت استخر، موج‌های تست، سرویس) — هیچ تایمری نیست
+            VpnState.resetProgress()
+            VpnState.bumpProgress(4, t.freeStepPool)
             // تونل اشتراک فعلی؟ اول قطع — و تا خاموشی کامل صبر
             if (phase == Phase.CONNECTED && !VpnState.freeSession.value) {
                 ctx.startService(
@@ -490,6 +524,7 @@ fun FreeScreen(
                     System.currentTimeMillis() < stopBy
                 ) kotlinx.coroutines.delay(150)
             }
+            VpnState.bumpProgress(10, t.freeStepPool)
             val startedAt = System.currentTimeMillis()
             val key = cellKey
             // v2.16.0: سقف فقط برای موج‌های استخر (شارد/Reality/Vision) است —
@@ -499,6 +534,7 @@ fun FreeScreen(
             // v2.24 — سرعت: کش استخر فوراً خوانده می‌شود؛ مسیرهای اتصالِ بی‌درنگ
             // قبل از هر دریافت شبکه‌ای اجرا می‌شوند — نه حتی یک میلی‌ثانیه انتظار.
             var list = withContext(Dispatchers.IO) { computeRows(key) }
+            VpnState.bumpProgress(14, t.freeStepPool)
             // اولویت مطلق موتور واقعی (v2.15.0) — حتی روی کشِ همین اول کار
             val engineRowNow = list.firstOrNull { r ->
                 r.node.link.startsWith("psiphon://") ||
@@ -524,6 +560,8 @@ fun FreeScreen(
                     stageMsg = null
                     stage = FreeStage.IDLE
                     pipelineJob = null
+                    // v2.34 — نتیجهٔ تازهٔ کش انتخاب شد؛ سرویس ادامهٔ درصد را می‌گیرد
+                    VpnState.bumpProgress(30, t.freeConnecting)
                     connect(freshBest)
                     return@launch
                 }
@@ -532,9 +570,21 @@ fun FreeScreen(
             val fetched = withContext(Dispatchers.IO) { if (force) FreeNet.forceFetch(ctx) else FreeNet.fetch(ctx) }
             if (list.isEmpty() || fetched) list = withContext(Dispatchers.IO) { computeRows(key) }
             if (list.isEmpty()) {
-                stageMsg = null
-                stage = if (fetched || FreeNet.hasPool(ctx)) FreeStage.ERR_NONE else FreeStage.ERR_FETCH
+                // v2.34 — هیچ کاندیدی برای این خانواده نبود (سورس‌ها در دسترس نبودند یا
+                // استخر خالی است)؟ پیام خطا نه — زنجیرهٔ ضمانت: موتور واقعی (همان مسیر
+                // همهٔ خانه‌ها) مستقیم وصل می‌شود؛ سرویس نردبان کامل را با تأیید
+                // ترافیک واقعی اجرا می‌کند. نتیجه یا تونل واقعی است یا پیام صادقانه.
+                stage = FreeStage.IDLE
                 pipelineJob = null
+                stageMsg = t.freeStepEngine
+                VpnState.bumpProgress(62, t.freeStepEngine)
+                connect(
+                    FreeRow(
+                        FreeNet.FreeNode("aether://v1#Masque", "Masque", "", "aether", fm = false),
+                        delay = 0L,
+                        ts = System.currentTimeMillis(),
+                    ),
+                )
                 return@launch
             }
             // v2.15.0 — خانه‌های موتوردار (Psiphon/Tor/Masque):
@@ -591,6 +641,8 @@ fun FreeScreen(
                 val tested = withContext(Dispatchers.IO) {
                     FreeNet.testNodes(ctx, wave.map { it.node }, limit = wave.size, timeoutMs = timeout) { _, _ -> }
                 }
+                // v2.34 — درصد واقعی موج‌های تست‌شده (هر موج واقعاً سنجیده شده)
+                VpnState.bumpProgress((30 + (cursor + waveSize - 1) / waveSize * 8).coerceAtMost(58), t.freeStepWave("${(cursor + waveSize - 1) / waveSize}"))
                 list = list.map { r ->
                     tested.firstOrNull { it.node.link == r.node.link }?.let { hit ->
                         if ((hit.delay ?: 0) > 0) testedNow.add(r.node.link)
@@ -606,6 +658,7 @@ fun FreeScreen(
                 stageMsg = null
                 stage = FreeStage.IDLE
                 pipelineJob = null
+                VpnState.bumpProgress(60, t.freeConnecting)
                 connect(picked)
             } else if (
                 !fallbackDone &&
@@ -627,6 +680,7 @@ fun FreeScreen(
                 stage = FreeStage.IDLE
                 pipelineJob = null
                 stageMsg = t.freeStepEngine
+                VpnState.bumpProgress(62, t.freeStepEngine)
                 connect(
                     FreeRow(
                         FreeNet.FreeNode("aether://v1#Masque", "Masque", "", "aether", fm = false),
@@ -731,7 +785,10 @@ fun FreeScreen(
             Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                // v2.34 — کل صفحه اسکرول‌شونده است؛ گرید کامل همهٔ پروتکل‌ها را
+                // می‌بینی و دکمهٔ پاور/وضعیت همیشه قابل‌دسترس‌اند (بدون قابِ داخلی)
+                .verticalScroll(rememberScrollState()),
         ) {
         // ── header ──
         Row(
@@ -785,7 +842,10 @@ fun FreeScreen(
                     if (okAt > 0L && familyTick - okAt < 48L * 3_600_000L) t.freePingAlive to mb.glow
                     else t.freePingEngine to mb.dim
                 }
+                // v2.34 — عدد سبز = تأیید تونل واقعی؛ عدد طلایی = پینگ TCP زندهٔ
+                // همین لحظه (سرور بالاست — تأیید تونل در جریان است)
                 (st.ms ?: 0L) > 0 -> "${st.ms}ms" to mb.glow
+                st.tcpMs != null && st.tcpMs > 0 -> "${st.tcpMs}ms" to mb.gold
                 st.ms != null -> "—" to mb.dim
                 else -> null
             }
@@ -819,6 +879,14 @@ fun FreeScreen(
                     .padding(vertical = 8.dp),
             ) {
                 // v2.13: click a network => instant connect (like Mianboor), silent switch while connected
+                // v2.34 — بخش‌بندی تمیز: «شبکه‌های اصلی» (موتورهای اپ) و «پروتکل‌های ضدسانسور»
+                Text(
+                    t.freeSecMain,
+                    color = mb.dim,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 6.dp, start = 16.dp, bottom = 4.dp),
+                )
                 FreeProtoRow(FREE_ROW1, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
@@ -832,52 +900,53 @@ fun FreeScreen(
                 FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
-                // v2.33.0 — خانواده‌های پروتکل جدید (۱۰ خانه): گرید اسکرول‌شونده
-                // با سقف ارتفاع تا کارت وضعیت/دکمهٔ پاور از صفحه بیرون نزند
-                Column(
+                // v2.34 — خانواده‌های پروتکل: بدون قابِ داخلی — کل صفحه اسکرول می‌شود
+                // و همهٔ ردیف‌ها با فاصلهٔ یکنواخت زیر عنوان خودشان می‌نشینند
+                Text(
+                    t.freeSecProto,
+                    color = mb.dim,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 10.dp, start = 16.dp, bottom = 4.dp),
+                )
+                Box(
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 208.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 5.dp)
-                            .height(1.dp)
-                            .background(mb.panelEdge),
-                    )
-                    FreeProtoRow(FREE_ROW3, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                        .height(1.dp)
+                        .background(mb.panelEdge),
+                )
+                FreeProtoRow(FREE_ROW3, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                         pickTile(picked)
                     }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 5.dp)
-                            .height(1.dp)
-                            .background(mb.panelEdge),
-                    )
-                    FreeProtoRow(FREE_ROW4, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
-                        pickTile(picked)
-                    }
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 5.dp)
-                            .height(1.dp)
-                            .background(mb.panelEdge),
-                    )
-                    FreeProtoRow(FREE_ROW5, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
-                        pickTile(picked)
-                    }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                        .height(1.dp)
+                        .background(mb.panelEdge),
+                )
+                FreeProtoRow(FREE_ROW4, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                    pickTile(picked)
+                }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 5.dp)
+                        .height(1.dp)
+                        .background(mb.panelEdge),
+                )
+                FreeProtoRow(FREE_ROW5, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                    pickTile(picked)
                 }
             }
         }
 
-        // ── دکمهٔ پاور — همان دکمهٔ صفحهٔ اصلی ──
+        // ── دکمهٔ پاور — همان دکمهٔ صفحهٔ اصلی؛ حین اتصال قوسِ واقعی درصد پر می‌شود ──
         FreePowerRing(
             on = ringOn,
             busy = busy,
+            progress = if (busy) connectProgress else 0,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = 26.dp)
@@ -1070,9 +1139,12 @@ private fun FreeProtoRow(
  * دکمهٔ پاور این صفحه — دقیقاً همان زبان بصری دکمهٔ صفحهٔ اصلی:
  * حلقهٔ ضربان‌دار + هالهٔ تنفس وقتی وصل، قوس چرخان هنگام کار،
  * رفلکس نرم شیشه روی قرص مرکزی و بازخورد لمس نرم.
+ * v2.34 — حین اتصال، قوسِ واقعیِ درصد (progress) پر می‌شود؛ هر درجه‌اش
+ * یک نقطهٔ واقعی از خط لوله را نشان می‌دهد — نه انیمیشن نمایشی. عدد درصد
+ * هم داخل قرص می‌نشیند؛ با ۱۰۰٪ اتصال تأیید شده است.
  */
 @Composable
-private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifier: Modifier = Modifier) {
+private fun FreePowerRing(on: Boolean, busy: Boolean, progress: Int = 0, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val mb = LocalMb.current
     val spin = rememberInfiniteTransition(label = "freespin")
     val angle by spin.animateFloat(
@@ -1177,6 +1249,18 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
                         drawCircle(mb.glow, radius = r, style = Stroke(4.dp.toPx()))
                         drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(9.dp.toPx()))
                     }
+                    busy && progress > 0 -> {
+                        // v2.34 — قوسِ واقعی پیشرفت: هر درجه = یک نقطهٔ واقعی از اتصال؛
+                        // حلقهٔ کم‌رنگ مرجع + قوس پرشده به اندازهٔ درصد واقعی
+                        drawCircle(mb.glow.copy(alpha = 0.18f), radius = r, style = Stroke(4.dp.toPx()))
+                        drawArc(
+                            mb.glow, startAngle = -90f, sweepAngle = (progress * 3.6f).coerceAtMost(360f),
+                            useCenter = false,
+                            style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
+                            topLeft = Offset(center.x - r, center.y - r),
+                            size = Size(r * 2, r * 2),
+                        )
+                    }
                     busy -> {
                         drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(4.dp.toPx()))
                         rotate(angle, Offset(center.x, center.y)) {
@@ -1216,11 +1300,29 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, onTap: () -> Unit, modifie
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    ic(R.drawable.ic_power), null,
-                    tint = if (on) mb.glow else mb.dim,
-                    modifier = Modifier.size(48.dp),
-                )
+                if (!on && busy && progress > 0 && progress < 100) {
+                    // v2.34 — عدد واقعی درصد داخل قرص؛ با ۱۰۰٪ اتصال تأیید شده است
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            ic(R.drawable.ic_power), null,
+                            tint = mb.glow,
+                            modifier = Modifier.size(36.dp),
+                        )
+                        Spacer(Modifier.height(3.dp))
+                        Text(
+                            "$progress%",
+                            color = mb.glow,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                } else {
+                    Icon(
+                        ic(R.drawable.ic_power), null,
+                        tint = if (on) mb.glow else mb.dim,
+                        modifier = Modifier.size(48.dp),
+                    )
+                }
             }
         }
     }

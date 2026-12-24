@@ -334,6 +334,8 @@ class MianboorVpnService : VpnService() {
         promoteToForeground()
         VpnState.phase.value = Phase.CONNECTING
         VpnState.coverMsg.value = CONNECT_MSGS.random()
+        // v2.34 — درصد واقعی اتصال؛ هر عدد فقط در یک نقطهٔ واقعی از همین مسیر پر می‌شود
+        VpnState.bumpProgress(8, "شروع اتصال")
 
         // 1) Parse the link into an xray outbound (never surfaced in UI)
         //    v2.1: در حالت پروکسی تلگرام socks به‌جای لینک، outbound socks خام ساخته می‌شود
@@ -430,6 +432,9 @@ class MianboorVpnService : VpnService() {
                 "هیچ مسیر واقعی روی این شبکه بالا نیامد",
                 "نردبان کامل امتحان شد — خانهٔ دیگری را انتخاب کن یا اپراتور را عوض کن",
             )
+            // v2.34 — نردبان فقط وقتی برنده است که ترافیک واقعی رد شده باشد؛
+            // پس اینجا همان نقطهٔ «تأیید واقعی» است
+            VpnState.bumpProgress(70, "عبور ترافیک واقعی")
             // v2.29 — گاردین در حالت موتور: مشکل واقعی این بود که در این حالت
             // هستهٔ xray اصلاً بالا نمی‌آید و ترافیک TUN مستقیم به سوکسِ موتور
             // می‌رود — یعنی قوانین مسدودسازی گاردین هیچ اثری نداشتند (دقیقاً
@@ -508,6 +513,7 @@ class MianboorVpnService : VpnService() {
             singbox = proc
             socksPort = sbPort
             sbMode = true
+            VpnState.bumpProgress(35, "هستهٔ پروتکل بالا آمد")
         } else {
             runCatching { singbox?.destroy() }
             singbox = null
@@ -588,6 +594,7 @@ class MianboorVpnService : VpnService() {
                 xrayTail(),
             )
         }
+        VpnState.bumpProgress(35, "هسته بالا آمد")
         kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.9.6 — تأیید واقعی تونل (قرارداد ویتوری): «پینگ داد» یعنی «وصل هم می‌شود».
@@ -611,6 +618,8 @@ class MianboorVpnService : VpnService() {
                 )
             }
         }
+        // v2.34 — اینجا یعنی درخواست واقعی HTTPS از دل تونل جواب گرفته است
+        VpnState.bumpProgress(70, "عبور ترافیک واقعی")
         kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.28 — تأیید خروجی واقعی تونل: «وصل» یعنی ترافیک از خروج خارجی رد
@@ -650,6 +659,8 @@ class MianboorVpnService : VpnService() {
                 }
             }
         }
+        // v2.34 — خروجی خارجی تأیید شد (یا چک در بودجهٔ کوتاه رد شد)
+        VpnState.bumpProgress(80, "تأیید خروجی")
         kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1
 
         // v2.7: حالت پروکسی — بدون TUN؛ اتصال یعنی سوکس لوکال بالاست
@@ -663,6 +674,7 @@ class MianboorVpnService : VpnService() {
             VpnState.coverMsg.value = ""
             VpnState.errorMessage.value = null
             VpnState.connectedAt.value = System.currentTimeMillis()
+            VpnState.connectProgress.value = 100
             VpnState.phase.value = Phase.CONNECTED
             return
         }
@@ -684,6 +696,8 @@ class MianboorVpnService : VpnService() {
             waited += 60
         }
         if (!TProxyService.isRunning()) throw ConnectFail("تونل امن راه نیفتاد")
+        // v2.34 — تونل امن روی کل سیستم برپا شد
+        VpnState.bumpProgress(92, "برپایی تونل امن")
 
         // 6) Connected — remember for boot auto-connect, then start the stats loop
         //    (حالت پروکسی تلگرام لینک ندارد — برای auto-connect بوت ذخیره نمی‌شود)
@@ -698,6 +712,7 @@ class MianboorVpnService : VpnService() {
         VpnState.errorMessage.value = null
         // v2.13.1: زمان واقعی اتصال — شمارندهٔ مشترک صفحهٔ اصلی و بخش رایگان
         VpnState.connectedAt.value = System.currentTimeMillis()
+        VpnState.connectProgress.value = 100
         VpnState.phase.value = Phase.CONNECTED
     }
 
