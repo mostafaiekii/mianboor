@@ -78,13 +78,7 @@ object FreeNet {
         "https://raw.githubusercontent.com/ripaojiedian/freenode/main/sub",
         "https://raw.githubusercontent.com/SoliSpirit/v2ray-configs/refs/heads/main/all_configs.txt",
         "https://raw.githubusercontent.com/v2FreeHub/v2hub-configs/refs/heads/main/Sub-AutoUpdate",
-        // v2.33.0 — سورس‌های پروتکل‌های sing-box: TUIC (مجموعه‌گر اختصاصی)،
-        // anytls اضافه (NoMoreWalls)، و SOCKS5/HTTP CONNECT (فهرست تست‌شدهٔ روزانه)
-        "https://raw.githubusercontent.com/MohammadBahemmat/V2ray-Collector/main/servers/tuic_servers.txt",
         "https://raw.githubusercontent.com/peasoft/NoMoreWalls/master/list_raw.txt",
-        "https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/proxies/all.txt",
-        // v2.34 — SOCKS5/HTTP با اسکیم آماده (proxifly — چند هزار خط تازه هر روز)
-        "https://raw.githubusercontent.com/proxifly/free-proxy-list/main/proxies/all/data.txt",
     )
 
     /** واریانت‌های 127.0.0.1 بدون پل محلی کار نمی‌کنند — دور ریخته می‌شوند. */
@@ -223,12 +217,10 @@ object FreeNet {
         return got   // سورس‌ها در دسترس نبودند — کش قبلی (اگر هست) هنوز کار می‌کند
     }
 
-    /** سهمیهٔ هر پروتکل در استخر — استخر متنوع بماند و سنگین نشود. */
+    /** سهمیهٔ هر پروتکل در استخر — استخر متنوع بماند و سنگین نشود.
+     *  v2.35 — فقط خانواده‌های xray (هستهٔ sing-box از اپ خارج شد). */
     private val PROTO_QUOTA = mapOf(
         "vless" to 120, "vmess" to 120, "trojan" to 90, "ss" to 90,
-        "hysteria2" to 90, "hy2" to 90, "tuic" to 30, "anytls" to 30,
-        "socks" to 110, "socks5" to 110, "http" to 110,
-        "naive" to 20, "snell" to 20, "ssh" to 20, "shadowtls" to 20,
     )
 
     /** ظرفیهٔ باقی‌ماندهٔ هر پروتکل — خالی یعنی همهٔ سهمیه‌ها پر شده. */
@@ -266,7 +258,8 @@ object FreeNet {
      * لینک‌ها از بدنهٔ خام یا ساب base64. خروجی ترتیب سورس را حفظ می‌کند.
      * Regex برش‌های متن‌های چندلینکه (HTML سورس‌ها) را هم می‌گیرد.
      * v2.14.0: چند-پروتکلی — vless/vmess/trojan/ss (بذر و کش).
-     * v2.33.0: Hysteria2/TUIC/AnyTLS/Naive/Snell/SSH/ShadowTLS/SOCKS/HTTP هم.
+     * v2.35 — فقط خانواده‌های xray؛ لینک‌های sing-box دیگر وارد استخر نمی‌شوند
+     * (هستهٔ دوم از APK خارج شد — تست‌کردنشان هدرِدادن موج‌های تست است).
      */
     fun extractLinks(body: String): List<String> {
         val raw = body.trim()
@@ -274,23 +267,10 @@ object FreeNet {
         else runCatching {
             String(java.util.Base64.getMimeDecoder().decode(raw), Charsets.UTF_8)
         }.getOrDefault(raw)
-        val hits = Regex("(?:vless|vmess|trojan|ss|hysteria2|hy2|tuic|anytls|socks5|socks|http|naive\\+https|naive|snell|ssh|shadowtls)://[^\\s\"'<>|]+")
+        return Regex("(?:vless|vmess|trojan|ss)://[^\\s\"'<>|]+")
             .findAll(text)
             .map { it.value }
             .toList()
-        // v2.33.0 — http:// و socks:// فقط وقتی «پروکسی» هستند که authority
-        // پورت عددی دارد (با یا بدون user:pass@) — نه یک URL معمولی مثل t.me/…
-        val proxyish = Regex(":[0-9]{1,5}$")
-        val domain = Regex("^[A-Za-z0-9._-]+$")
-        return hits.filter { h ->
-            val s = h.substringBefore("://")
-            if (s != "http" && s != "socks" && s != "socks5") return@filter true
-            val auth = h.substringAfter("://").substringBefore('/')
-            val hostPart = auth.substringAfterLast('@')
-            val noPort = hostPart.substringBeforeLast(':')
-            proxyish.containsMatchIn(hostPart) &&
-                (auth.contains('@') || (domain.matches(noPort) && noPort.contains('.')))
-        }
     }
 
     /** ورودی استخر با مشخصهٔ انتقال — برای فیلتر خانوادهٔ هر خانه. */
@@ -300,11 +280,10 @@ object FreeNet {
      * v2.33.0 — خانواده‌های صریح پروتکل: کاندیدها فقط از همان پروتکل — حتی
      * اگر کم باشند (خانهٔ خالی بهتر از چرخش کل استخر است). انشعابِ >=۶ برای
      * خانواده‌های ماسک‌محور (Masque/Lantern/…) حفظ شده است.
+     * v2.35 — فقط خانواده‌های xray باقی‌اند.
      */
     private val STRICT_FAMILIES = setOf(
         "vless", "vmess", "trojan", "ss", "ss2022",
-        "hysteria2", "tuic", "anytls", "socks", "http",
-        "naive", "snell", "ssh", "shadowtls",
     )
 
     /** اسکیم‌های مجاز هر خانوادهٔ صریح — برای پارس سبک فقط لینک‌های خودش؛
@@ -314,15 +293,6 @@ object FreeNet {
         "vmess" -> listOf("vmess://")
         "trojan" -> listOf("trojan://")
         "ss", "ss2022" -> listOf("ss://")
-        "hysteria2" -> listOf("hysteria2://", "hy2://")
-        "tuic" -> listOf("tuic://")
-        "anytls" -> listOf("anytls://")
-        "socks" -> listOf("socks://", "socks5://")
-        "http" -> listOf("http://")
-        "naive" -> listOf("naive://", "naive+https://")
-        "snell" -> listOf("snell://")
-        "ssh" -> listOf("ssh://")
-        "shadowtls" -> listOf("shadowtls://")
         else -> null
     }
 
@@ -375,16 +345,6 @@ object FreeNet {
         // سایه‌سوکس معمولی (متد‌های کلاسیک) و سایه‌سوکس ۲۰۲۲ — دو خانهٔ جدا
         "ss" -> listOf({ e -> e.node.protocol == "shadowsocks" && !e.ss2022 })
         "ss2022" -> listOf({ e -> e.node.protocol == "shadowsocks" && e.ss2022 })
-        // هستهٔ sing-box — پارسر و اجرا در SingBox.kt
-        "hysteria2" -> listOf({ e -> e.node.protocol == "hysteria2" })
-        "tuic" -> listOf({ e -> e.node.protocol == "tuic" })
-        "anytls" -> listOf({ e -> e.node.protocol == "anytls" })
-        "socks" -> listOf({ e -> e.node.protocol == "socks" })
-        "http" -> listOf({ e -> e.node.protocol == "http" })
-        "naive" -> listOf({ e -> e.node.protocol == "naive" })
-        "snell" -> listOf({ e -> e.node.protocol == "snell" })
-        "ssh" -> listOf({ e -> e.node.protocol == "ssh" })
-        "shadowtls" -> listOf({ e -> e.node.protocol == "shadowtls" })
         // shard → چرخش روی کل استخر (بالا بسته نیست)
         else -> listOf({ _ -> true })
     }

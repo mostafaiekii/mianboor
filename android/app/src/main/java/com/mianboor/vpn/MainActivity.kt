@@ -1953,6 +1953,59 @@ private fun MbAppInner(
     )
 
     /**
+     * v2.35 — پیش‌گرم بخش رایگان: هنگام باز شدن اپ، یک‌بار در پس‌زمینه استخر
+     * تازه می‌شود و ۱۰ کاندید برتر پینگ واقعی می‌گیرند (همان RealPing از دل
+     * تونل موقت) و در کش free_delays می‌نشینند. نتیجه: وقتی کاربر روی دکمهٔ
+     * کانکت می‌زند، اتصال از «سریع‌ترین پینگ تازه» شروع می‌شود — نه اسکن از صفر.
+     * single-flight و فقط در حالت IDLE — هیچ مزاحمتی برای نشست فعلی ندارد.
+     */
+    var freePreheatJob: kotlinx.coroutines.Job? = null
+    fun startFreePreheat() {
+        if (freePreheatJob?.isActive == true) return
+        if (VpnState.phase.value != Phase.IDLE) return
+        freePreheatJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
+                val fresh = System.currentTimeMillis() - 2 * 3_600_000L
+                var freshAlive = 0
+                for (k in delays.keys()) {
+                    val a = delays.optJSONArray(k) ?: continue
+                    if (a.optLong(0) > 0 && a.optLong(1) >= fresh) freshAlive++
+                }
+                // کش تازه و پر؟ هیچ کاری لازم نیست — دکمهٔ کانکت همان را می‌خواند
+                if (freshAlive >= 3) return@launch
+                if (!FreeNet.hasPool(context) || FreeNet.cacheAge(context) > 6 * 3_600_000L) {
+                    FreeNet.fetch(context)
+                }
+                // کاربر وسط پیش‌گرم کانکت زد؟ بی‌صدا رد شو — نردبان خودش تست می‌کند
+                if (VpnState.phase.value != Phase.IDLE) return@launch
+                val probeable = setOf("vless", "vmess", "trojan", "ss")
+                val nodes = runCatching {
+                    FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
+                }.getOrDefault(emptyList())
+                if (nodes.isEmpty()) return@launch
+                // برتر = سریع‌ترین‌های کش قدیمی اول، بعد بی‌پینگ‌ها؛ ۱۰ کاندید، ۷ ثانیه سقف
+                val top = nodes.sortedBy { n ->
+                    delays.optJSONArray(linkKeyOf(n.link))?.optLong(0)?.takeIf { it > 0 } ?: Long.MAX_VALUE
+                }.take(10)
+                val results = runCatching {
+                    FreeNet.testNodes(context, top, limit = 10, timeoutMs = 7_000)
+                }.getOrDefault(emptyList())
+                // ذخیره در همان کش پینگ بخش رایگان — نردبان و خانهٔ شارد از همین می‌خوانند
+                val j = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
+                for (r in results) {
+                    val ms = r.delay ?: continue
+                    j.put(
+                        linkKeyOf(r.node.link),
+                        org.json.JSONArray().put(ms).put(System.currentTimeMillis()).put(r.viaFragment),
+                    )
+                }
+                AppPrefs.setFreeDelays(context, j.toString())
+            }
+        }
+    }
+
+    /**
      * v2.32 — نردبان کامل «کانکت سریع رایگان» — از سریع‌ترین کلاس به کندترین:
      *
      *   ۱) WireGuard (wgae) — تونل واقعی UDP؛ سریع‌ترین کلاس
@@ -2074,9 +2127,10 @@ private fun MbAppInner(
         )
 
         // موتورهای مستقل — نردبان داخلی خودشان در سرویس
+        // v2.35 — گول (WoW) از نردبان حذف شد (خانه‌اش از بخش رایگان خارج شد)؛
+        // ماسک به‌عنوان ضمانت پنهان می‌ماند — هرگز تبلیغ نمی‌شود ولی آخرین مسیر است
         val engines = listOf(
             "lan" to ("lan://v1" to "Lantern"),
-            "gool" to ("gool://v1" to "WoW"),
             "aether" to ("aether://v1" to "Masque"),
             "tor" to ("tor://v1" to "Tor"),
         )
@@ -2153,6 +2207,9 @@ private fun MbAppInner(
         VpnState.reset()
         VpnState.fastCancel.value = false // v2.32 — تلاش تازه: لغو قبلی پاک می‌شود
         VpnState.phase.value = Phase.SCANNING
+        // v2.35 — درصد واقعی نردبان: هر عدد فقط وقتی یک پلهٔ واقعاً شروع می‌شود پر می‌شود
+        VpnState.resetProgress()
+        VpnState.bumpProgress(6, "شروع اسکن رایگان")
         scope.launch(Dispatchers.IO) {
             val ladder = buildFreeFastLadder()
             if (ladder.isEmpty()) {
@@ -2169,6 +2226,7 @@ private fun MbAppInner(
             val engineProtos = setOf("tor", "psiphon", "aether", "wgae", "gool", "lan")
             var connected = false
             var userCancelled = false
+            var stepIdx = 0
             for (step in ladder) {
                 // کاربر بین پله‌ها قطع کرده؟ نردبان تمام — دوباره وصل نکن
                 if (VpnState.fastCancel.value || VpnState.phase.value == Phase.DISCONNECTING) {
@@ -2189,10 +2247,16 @@ private fun MbAppInner(
                 // هم‌پوشانی پله‌ها؛ هر پله با سقف خودش تمام می‌شود، نه دقیقه‌ها
                 val stepBudget = ladderBudgetMs(step.first.protocol)
                 withContext(Dispatchers.Main) {
+                    // v2.35 — برچسب واقعی پله + درصد واقعی (هر پله که واقعاً شروع می‌شود)
+                    VpnState.bumpProgress(
+                        (12 + stepIdx * 10).coerceAtMost(85),
+                        "اتصال از مسیر «" + step.first.name + "»…",
+                    )
                     // خانهٔ فعال نشست رایگان — صفحهٔ رایگان با همین خانه باز می‌شود
                     AppPrefs.setFreeActiveFamily(context, if (isEngine) familyKey else "shard")
                     launchVpnFree(step.first, step.second, stepBudget)
                 }
+                stepIdx++
                 // سقف پله = بودجهٔ سرویس + ۲ ثانیه حاشیه
                 val verdict = awaitFreeConnectStep(stepBudget + 2_000L)
                 if (verdict == 1) {
@@ -2261,6 +2325,9 @@ private fun MbAppInner(
     }
 
     // ── v2: Failover — سرور فعال مرد و کاربر خواسته؟ فوراً بهترین جایگزین ──
+    // v2.35 — پیش‌گرم رایگان: ورود اپ → پینگ پس‌زمینهٔ پروتکل‌های رایگان تا
+    // دکمهٔ کانکت همان لحظه به سریع‌ترین وصل شود
+    LaunchedEffect(Unit) { startFreePreheat() }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(2000)

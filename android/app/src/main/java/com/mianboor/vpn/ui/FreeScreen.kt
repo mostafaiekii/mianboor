@@ -3,6 +3,7 @@ package com.mianboor.vpn.ui
 import android.content.Intent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -149,13 +150,10 @@ private const val TILE_PING_TIMEOUT_MS = 4_000
 private const val TILE_PING_PARALLEL = 4
 
 /** فقط پروتکل‌هایی که هستهٔ موقت می‌تواند واقعاً بسازد و بسنجد —
- *  v2.33.0: سایه‌سوکس با «shadowsocks» می‌آید (اسم پارسر) + پروتکل‌های sing-box.
- *  میرو/ناایو/اس‌نل/اس‌اس‌اچ/شدوتل‌اس هم پارس و اجرا دارند ولی فعلاً در
- *  استخرهای عمومی کانفیگ زنده‌ای ندارند — اگر آمدند خودکار شنیده می‌شوند. */
+ *  v2.35: فقط خانواده‌های xray (شارد/ریلیتی/ویزن با همین‌ها سنجیده می‌شوند)؛
+ *  هستهٔ sing-box از APK خارج شده و لینک‌هایش دیگر وارد استخر نمی‌شوند. */
 private val TILE_PROBEABLE = setOf(
     "vless", "vmess", "trojan", "shadowsocks", "ss",
-    "hysteria2", "tuic", "anytls", "socks", "http",
-    "naive", "snell", "ssh", "shadowtls",
 )
 
 /** یک سلول آمار کارت نشست — برچسب زیر مقدار، مثل اپ اصلی. */
@@ -175,40 +173,19 @@ private fun FreeStatCell(label: String, value: String, mb: MbColors) {
 
 // fmtBytes از HomeScreen همان بسته استفاده می‌شود — تعریف تکراری ممنوع (v2.13.1)
 
-/** ترتیب خانه‌ها — ردیف بالا از چپ به راست. v2.19: فقط اسم، بدون لوگو.
- *  v2.33.0 — ۱۰ خانوادهٔ پروتکل جدید: VLESS/VMess/Trojan/SS/SS2022/Hysteria2/
- *  TUIC/AnyTLS/SOCKS5/HTTP — هر کدام پینگ زندهٔ واقعی خودش را زیرش می‌گیرند.
- *  ردیف‌های ۳ تا ۵ در یک گرید اسکرول‌شونده با سقف ارتفاع نشسته‌اند. */
+/** ترتیب خانه‌ها — v2.35: فقط پنج شبکهٔ اصلی به انتخاب کاربر: وایرگارد، لنترن،
+ *  سایفون، تور و شارد (چرخش هوشمند کل استخر). بقیهٔ خانه‌ها حذف شدند تا بخش
+ *  رایگان سبک و شفاف باشد — موتورها همان‌اند، هستهٔ sing-box از APK خارج شد. */
 private val FREE_ROW1 = listOf(
-    FreeCell("masque", "MASQUE"),
     FreeCell("wireguard", "WireGuard"),
-    FreeCell("wow", "WoW"),
     FreeCell("lantern", "Lantern"),
-)
-private val FREE_ROW2 = listOf(
     FreeCell("psiphon", "Psiphon"),
     FreeCell("tor", "Tor"),
-    FreeCell("reality", "Reality"),
-    FreeCell("vision", "Vision"),
 )
-private val FREE_ROW3 = listOf(
-    FreeCell("shard", "SHARD"),
-    FreeCell("vless", "VLESS"),
-    FreeCell("vmess", "VMess"),
-    FreeCell("trojan", "Trojan"),
+private val FREE_ROW2 = listOf(
+    FreeCell("shard", "Shard"),
 )
-private val FREE_ROW4 = listOf(
-    FreeCell("ss", "Shadowsocks"),
-    FreeCell("ss2022", "SS2022"),
-    FreeCell("hysteria2", "Hysteria2"),
-    FreeCell("tuic", "TUIC"),
-)
-private val FREE_ROW5 = listOf(
-    FreeCell("anytls", "AnyTLS"),
-    FreeCell("socks", "SOCKS5"),
-    FreeCell("http", "HTTP"),
-)
-private val FREE_TILES = FREE_ROW1 + FREE_ROW2 + FREE_ROW3 + FREE_ROW4 + FREE_ROW5
+private val FREE_TILES = FREE_ROW1 + FREE_ROW2
 private val FREE_KEYS = FREE_TILES.map { it.key }.toSet()
 
 /**
@@ -878,8 +855,7 @@ fun FreeScreen(
                     }
                     .padding(vertical = 8.dp),
             ) {
-                // v2.13: click a network => instant connect (like Mianboor), silent switch while connected
-                // v2.34 — بخش‌بندی تمیز: «شبکه‌های اصلی» (موتورهای اپ) و «پروتکل‌های ضدسانسور»
+                // v2.35 — فقط پنج شبکهٔ اصلی؛ شارد کل استخر را هوشمند می‌چرخاند
                 Text(
                     t.freeSecMain,
                     color = mb.dim,
@@ -898,45 +874,6 @@ fun FreeScreen(
                         .background(mb.panelEdge),
                 )
                 FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
-                    pickTile(picked)
-                }
-                // v2.34 — خانواده‌های پروتکل: بدون قابِ داخلی — کل صفحه اسکرول می‌شود
-                // و همهٔ ردیف‌ها با فاصلهٔ یکنواخت زیر عنوان خودشان می‌نشینند
-                Text(
-                    t.freeSecProto,
-                    color = mb.dim,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 10.dp, start = 16.dp, bottom = 4.dp),
-                )
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 5.dp)
-                        .height(1.dp)
-                        .background(mb.panelEdge),
-                )
-                FreeProtoRow(FREE_ROW3, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
-                        pickTile(picked)
-                    }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 5.dp)
-                        .height(1.dp)
-                        .background(mb.panelEdge),
-                )
-                FreeProtoRow(FREE_ROW4, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
-                    pickTile(picked)
-                }
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 5.dp)
-                        .height(1.dp)
-                        .background(mb.panelEdge),
-                )
-                FreeProtoRow(FREE_ROW5, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
             }
@@ -1146,6 +1083,13 @@ private fun FreeProtoRow(
 @Composable
 private fun FreePowerRing(on: Boolean, busy: Boolean, progress: Int = 0, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val mb = LocalMb.current
+    // v2.35 — قوسِ درصد نرم و روان حرکت می‌کند (بدون پرش)؛ عدد نشان‌داده‌شده
+    // همچنان عدد واقعی است — فقط حرکت قوس انیمیت شده است
+    val smoothProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0, 100).toFloat(),
+        animationSpec = tween(700, easing = FastOutSlowInEasing),
+        label = "freeprogress",
+    )
     val spin = rememberInfiniteTransition(label = "freespin")
     val angle by spin.animateFloat(
         0f, 360f,
@@ -1250,11 +1194,11 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, progress: Int = 0, onTap: 
                         drawCircle(mb.glow.copy(alpha = 0.25f), radius = r, style = Stroke(9.dp.toPx()))
                     }
                     busy && progress > 0 -> {
-                        // v2.34 — قوسِ واقعی پیشرفت: هر درجه = یک نقطهٔ واقعی از اتصال؛
-                        // حلقهٔ کم‌رنگ مرجع + قوس پرشده به اندازهٔ درصد واقعی
+                        // v2.35 — قوسِ واقعی پیشرفت، با حرکت نرم؛ عدد داخل قرص واقعی است
                         drawCircle(mb.glow.copy(alpha = 0.18f), radius = r, style = Stroke(4.dp.toPx()))
                         drawArc(
-                            mb.glow, startAngle = -90f, sweepAngle = (progress * 3.6f).coerceAtMost(360f),
+                            mb.glow, startAngle = -90f,
+                            sweepAngle = (smoothProgress * 3.6f).coerceIn(0f, 360f),
                             useCenter = false,
                             style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
                             topLeft = Offset(center.x - r, center.y - r),

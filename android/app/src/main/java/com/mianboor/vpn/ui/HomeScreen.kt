@@ -1,12 +1,15 @@
 package com.mianboor.vpn.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -145,6 +148,9 @@ fun HomeScreen(
     val on = state == "on"
     val busy = state == "connecting"
     val blocked = state == "blocked"
+    // v2.35 — درصد اتصال واقعی + برچسب مرحلهٔ واقعی (از خط لوله/سرویس)
+    val connectProgress by com.mianboor.vpn.VpnState.connectProgress.collectAsState()
+    val connectStage by com.mianboor.vpn.VpnState.connectStage.collectAsState()
     val label = when {
         blocked -> t.blockedTitle
         on -> t.connected
@@ -375,7 +381,9 @@ fun HomeScreen(
                     )
                 }
                 PowerRing(
-                    on = on, busy = busy, blocked = blocked, onTap = onToggle,
+                    on = on, busy = busy, blocked = blocked,
+                    progress = if (busy) connectProgress else 0,
+                    onTap = onToggle,
                     modifier = Modifier
                         .size(176.dp)
                         .onGloballyPositioned { btnCoords = it },
@@ -403,6 +411,19 @@ fun HomeScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                // v2.35 — خط مرحلهٔ واقعی حین اتصال: هر چیزی که اینجا می‌آید
+                // همین لحظه واقعاً در جریان است + درصد واقعی، با حرکت نرم
+                if (busy && connectProgress > 0 && connectProgress < 100) {
+                    Text(
+                        if (connectStage.isNotBlank()) "$connectStage  •  $connectProgress%"
+                        else "$connectProgress%",
+                        color = mb.dim,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
                 if (stealthOn && on) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -781,14 +802,21 @@ private fun SpeedChart(title: String, histDown: List<Long>, histUp: List<Long>, 
 /**
  * The demo power button: static panel-edge ring when off, glowing double ring
  * when on, spinning arc when connecting — and a red blocked ring for Kill Switch.
+ * v2.35 — حین اتصال، قوسِ واقعی درصد با حرکت نرم پر می‌شود و عدد داخل قرص می‌نشیند.
  */
 @Composable
-private fun PowerRing(on: Boolean, busy: Boolean, blocked: Boolean = false, onTap: () -> Unit, modifier: Modifier = Modifier) {
+private fun PowerRing(on: Boolean, busy: Boolean, blocked: Boolean = false, progress: Int = 0, onTap: () -> Unit, modifier: Modifier = Modifier) {
     val mb = LocalMb.current
     val spin = rememberInfiniteTransition(label = "spin")
     val angle by spin.animateFloat(
         0f, 360f,
         infiniteRepeatable(tween(1000, easing = LinearEasing), RepeatMode.Restart), label = "angle",
+    )
+    // v2.35 — حرکت نرم قوس درصد (عدد همچنان واقعی است)
+    val smoothProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0, 100).toFloat(),
+        animationSpec = tween(700, easing = FastOutSlowInEasing),
+        label = "hprogress",
     )
 
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -807,6 +835,16 @@ private fun PowerRing(on: Boolean, busy: Boolean, blocked: Boolean = false, onTa
             } else if (blocked) {
                 drawCircle(mb.danger, radius = rOuter, style = Stroke(4.dp.toPx()))
                 drawCircle(mb.danger.copy(alpha = 0.25f), radius = rOuter, style = Stroke(9.dp.toPx()))
+            } else if (busy && progress > 0) {
+                // v2.35 — قوسِ واقعی درصد + حلقهٔ کم‌رنگ مرجع
+                drawCircle(mb.glow.copy(alpha = 0.18f), radius = rOuter, style = Stroke(4.dp.toPx()))
+                drawArc(
+                    mb.glow, startAngle = -90f,
+                    sweepAngle = (smoothProgress * 3.6f).coerceIn(0f, 360f), useCenter = false,
+                    style = Stroke(4.dp.toPx(), cap = StrokeCap.Round),
+                    topLeft = Offset(cx - rOuter, cy - rOuter),
+                    size = androidx.compose.ui.geometry.Size(rOuter * 2, rOuter * 2),
+                )
             } else if (busy) {
                 rotate(angle, Offset(cx, cy)) {
                     drawArc(
@@ -828,15 +866,33 @@ private fun PowerRing(on: Boolean, busy: Boolean, blocked: Boolean = false, onTa
                 .background(mb.panel),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                ic(R.drawable.ic_power), null,
-                tint = when {
-                    on -> mb.glow
-                    blocked -> mb.danger
-                    else -> mb.dim
-                },
-                modifier = Modifier.size(48.dp),
-            )
+            if (!on && busy && progress > 0 && progress < 100) {
+                // v2.35 — عدد واقعی درصد داخل قرص حین اتصال
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        ic(R.drawable.ic_power), null,
+                        tint = mb.glow,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "$progress%",
+                        color = mb.glow,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            } else {
+                Icon(
+                    ic(R.drawable.ic_power), null,
+                    tint = when {
+                        on -> mb.glow
+                        blocked -> mb.danger
+                        else -> mb.dim
+                    },
+                    modifier = Modifier.size(48.dp),
+                )
+            }
         }
     }
 }
