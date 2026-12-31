@@ -255,7 +255,7 @@ fun MbApp() {
 
     var lang by remember { mutableStateOf(if (AppPrefs.lang(context) == "fa") Lang.FA else Lang.EN) }
     var themeName by remember {
-        mutableStateOf(runCatching { ThemeName.valueOf(AppPrefs.theme(context)) }.getOrDefault(ThemeName.MIDNIGHT))
+        mutableStateOf(MbThemes.themOf(AppPrefs.theme(context)))
     }
     val mb = MbThemes.of(themeName)
 
@@ -1881,11 +1881,14 @@ private fun MbAppInner(
     // ── v2.32.1 — بودجهٔ زمانی هر پله (میلی‌ثانیه) ──
     // ریشهٔ «۱۰ دقیقه معطلی»: سرویسِ بدون بودجه نردبان داخلی ۲۷۰ ثانیه‌ای داشت
     // و قطعِ اپ کوروتینش را لغو نمی‌کرد — پله‌ها روی هم سوار می‌شدند. حالا هر
-    // پله بودجهٔ خودش را دارد: وایرگارد ۱۵ ثانیه، سایفون و موتورهای مستقل
-    // ۲۲ ثانیه، تور ۳۰ ثانیه، کانفیگ ۱۰ ثانیه. تپ مستقیم روی خانهٔ موتوردار
-    // کمی بلندتر (کاربر همان را خواسته)؛ کانفیگ معمولی بدون بودجه (رفتار قدیمی).
+    // پله بودجهٔ خودش را دارد.
+    // v2.35.1 — ریشهٔ «وایرگارد/لنترن وصل نمی‌شوند»: بودجهٔ کوتاهِ قبلی با
+    // ددلاینِ تک‌پله‌ای سرویس ترکیب شده بود و فقط پلهٔ اول نردبان اجرا می‌شد.
+    // حالا سرویس سقف را بین پله‌ها توزیع می‌کند و بودجهٔ اینجا هم بلندتر شده
+    // تا وایرگارد (اسکن + هندشیک UDP) و لنترن (سه پلهٔ MASQUE) واقعاً شانس
+    // داشته باشند؛ تپ مستقیم روی خانهٔ موتوردار بلندتر از نردبان سریع است.
     fun ladderBudgetMs(p: String): Long = when (p) {
-        "wgae" -> 15_000L
+        "wgae" -> 30_000L
         "tor" -> 30_000L
         "psiphon", "lan", "gool", "aether" -> 22_000L
         else -> 10_000L
@@ -1893,9 +1896,9 @@ private fun MbAppInner(
 
     /** تپ مستقیم روی خانهٔ موتوردار / وصل دوبارهٔ همان کانفیگ. */
     fun directBudgetMs(p: String): Long = when (p) {
-        "wgae" -> 25_000L
+        "wgae" -> 50_000L
         "tor" -> 45_000L
-        "psiphon", "lan", "gool", "aether" -> 40_000L
+        "psiphon", "lan", "gool", "aether" -> 45_000L
         else -> 0L
     }
 
@@ -2006,18 +2009,17 @@ private fun MbAppInner(
     }
 
     /**
-     * v2.32 — نردبان کامل «کانکت سریع رایگان» — از سریع‌ترین کلاس به کندترین:
+     * v2.32 — نردبان کامل «کانکت سریع رایگان».
+     * v2.35.1 — ترتیب هوشمند بر اساس پینگ واقعی، نه کلاس فرضی:
      *
-     *   ۱) WireGuard (wgae) — تونل واقعی UDP؛ سریع‌ترین کلاس
-     *   ۲) Vision — نودهای VLESS+XTLS-Vision روی Reality (جدیدترین نسل Xray)
-     *   ۳) Reality — بقیهٔ نودهای REALITY (بدون flow ویزن)
-     *   ۴) شارد — بقیهٔ استخر vless/vmess/trojan/ss:
-     *      کش پینگ واقعیِ ۲ ساعته، از سریع‌ترین به کندتر
-     *      پینگ تازه نبود؟ موج تست واقعی — تا ۴ کاندید بدون پینگ
-     *      شکست هر پله یعنی پلهٔ بعدی، نه پیام خطا
-     *   ۵) سایفون → Lantern → WoW → Masque → Tor — موتورهای مستقل؛ کندترین کلاس
+     *   ۱) سریع‌ترین کانفیگ‌های پینگ‌دار تازه — ترکیبی (Vision/Reality/ساده)
+     *      صرفاً با تاخیر واقعی تونل، از تند به کند (کش ۲ ساعته)
+     *   ۲) پینگ تازه نبود؟ موج تست واقعی و بعد همان ترتیب تندی
+     *   ۳) WireGuard (wgae) — بدون پینگ؛ بعد از پینگ‌دارها
+     *   ۴) کاندیدهای بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند
+     *   ۵) سایفون → Lantern → Masque → Tor — موتورهای مستقل؛ کندترین کلاس
      *
-     * v2.32 — سقف هر پله ۱۰ ثانیه است؛ لمس دکمه در حال اتصال کل نردبان را
+     * v2.32 — سقف هر پله بودجه‌دار است؛ لمس دکمه در حال اتصال کل نردبان را
      * لغو می‌کند (فاز DISCONNECTING — نه پیام «نشد»، نه اتصال خودکار دوباره).
      */
     suspend fun buildFreeFastLadder(): List<Pair<ConfigItem, Boolean>> = withContext(Dispatchers.IO) {
@@ -2042,24 +2044,27 @@ private fun MbAppInner(
         val realityNodes = nodes.filter { !isVision(it.link) && isReality(it.link) }
         val plainNodes = nodes.filter { !isVision(it.link) && !isReality(it.link) }
 
-        // ۱) WireGuard — سریع‌ترین کلاس؛ موتور واقعی بدون کانفیگ، نردبان داخلی در سرویس
-        out.add(
-            ConfigItem(
-                key = "free-fast:wgae",
-                name = "WireGuard",
-                country = "",
-                protocol = "wgae",
-                host = "",
-                port = 0,
-                ping = 0,
-                premium = false,
-                enabled = true,
-                link = "wgae://v1#WireGuard",
-                local = false,
-            ) to false,
-        )
+        // v2.35.1 — «کانکت هوشمند» واقعی: اول سریع‌ترینِ پینگ‌دارهای تازه،
+        // ترکیبی و صرفاً بر اساس تاخیر واقعی تونل (ویزن/ریلیتی/ساده با هم
+        // رتبه‌بندی می‌شوند — هرچه پینگش کمتر است اول). وایرگاردِ بدون پینگ
+        // بعد از آن‌ها می‌آید، بعد کاندیدهای بی‌پینگ، و موتورهای مستقل در انتها.
+        // wgae برای پینگ TCP جواب نمی‌دهد — همین‌جا ساخته می‌شود و بعد از
+        // پینگ‌دارها به نردبان اضافه می‌شود.
+        val wgEntry = ConfigItem(
+            key = "free-fast:wgae",
+            name = "WireGuard",
+            country = "",
+            protocol = "wgae",
+            host = "",
+            port = 0,
+            ping = 0,
+            premium = false,
+            enabled = true,
+            link = "wgae://v1#WireGuard",
+            local = false,
+        ) to false
 
-        // ۲-الف) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر، به‌ترتیب تأخیر
+        // ۱) کش پینگ واقعی — فقط نتایج تازهٔ ۲ ساعت اخیر، به‌ترتیب تأخیر
         val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
         val fresh = System.currentTimeMillis() - 2 * 3_600_000L
         val alive = ArrayList<Triple<FreeNet.FreeNode, Long, Boolean>>()
@@ -2071,15 +2076,8 @@ private fun MbAppInner(
             alive.add(Triple(n, ms, a.optBoolean(2)))
         }
         alive.sortBy { it.second }
-        // ۲) Vision — Reality + XTLS-Vision؛ سریع‌ترین کلاس Xray — از تند به کند
-        alive.filter { isVision(it.first.link) }.take(4)
-            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
-        // ۳) Reality — بقیهٔ نودهای REALITY
-        alive.filter { !isVision(it.first.link) && isReality(it.first.link) }.take(3)
-            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
-        // ۴) شارد — بقیهٔ استخر
-        alive.filter { !isVision(it.first.link) && !isReality(it.first.link) }.take(5)
-            .forEach { out.add(it.first.toFastConfigItem() to it.third) }
+        // ۲) سریع‌ترین‌های تازه — ترکیبی، صرفاً با تاخیر واقعی (تا ۶ مسیر)
+        alive.take(6).forEach { out.add(it.first.toFastConfigItem() to it.third) }
 
         // هیچ پینگ تازه‌ای نبود؟ موج تست واقعی — نسل جدید اول، بعد بقیه
         if (alive.isEmpty() && nodes.isNotEmpty()) {
@@ -2089,15 +2087,13 @@ private fun MbAppInner(
                 FreeNet.testNodes(context, wave, limit = 14, timeoutMs = 5_000)
             }.getOrDefault(emptyList())
             val ok = results.filter { it.delay != null }.sortedBy { it.delay ?: Long.MAX_VALUE }
-            ok.filter { isVision(it.node.link) }.take(4)
-                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
-            ok.filter { !isVision(it.node.link) && isReality(it.node.link) }.take(3)
-                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
-            ok.filter { !isVision(it.node.link) && !isReality(it.node.link) }.take(5)
-                .forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
+            ok.take(6).forEach { out.add(it.node.toFastConfigItem() to it.viaFragment) }
         }
 
-        // تا ~۷ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
+        // ۳) وایرگارد — سریع‌ترین کلاس وقتی UDP زنده است؛ بعد از پینگ‌دارهای تازه
+        out.add(wgEntry)
+
+        // ۴) تا ~۶ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
         val used = out.map { it.first.link }.toHashSet()
         visionNodes.filter { it.link !in used }.take(2).forEach {
             out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
@@ -2105,7 +2101,7 @@ private fun MbAppInner(
         realityNodes.filter { it.link !in used }.take(2).forEach {
             out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
         }
-        plainNodes.filter { it.link !in used }.take(3).forEach {
+        plainNodes.filter { it.link !in used }.take(2).forEach {
             out.add(it.toFastConfigItem() to FreeNet.hasFragment(it.link))
         }
 
@@ -2998,7 +2994,7 @@ private fun MbAppInner(
                             !effectivePremium && trialLocked -> t.trialOverUpsell
                             else -> null
                         },
-                        onPickServer = { screen = Screen.SERVERS },
+                        onPickServer = { if (!freeAll) screen = Screen.SERVERS },
                         onSupport = { openTelegram() },
                         unreadNotices = notices.count { !it.read },
                         onOpenInbox = { screen = Screen.INBOX },
@@ -3141,7 +3137,8 @@ private fun MbAppInner(
                         serverName = selectedConfig?.name ?: "",
                         serverHost = selectedConfig?.host ?: "",
                         vpnOn = phase == Phase.CONNECTED,
-                        onOpenServers = { screen = Screen.SERVERS },
+                        // v2.36 — در حالت همه‌رایگان بخش سرورها مخفی است؛ مسیر حساب هم بسته می‌شود
+                        onOpenServers = { if (!freeAll) screen = Screen.SERVERS },
                         onDeleteAcc = {
                             AppPrefs.wipeAll(context)
                             toast(t.deleteAccDone)
@@ -3492,11 +3489,10 @@ private fun MbAppInner(
                     BottomNav(
                         lang = lang,
                         screen = screen,
-                        // v2.25 — دکمهٔ اینترنت رایگان فقط وقتی از پنل مدیر خاموش نشده
-                        showFree = freeNetOn,
+                        // v2.36 — «سرورها» فقط وقتی بخش پرمیوم فعال است (حالت فروش)
+                        showServers = !freeAll,
                         onHome = { screen = Screen.HOME },
                         onServers = { screen = Screen.SERVERS },
-                        onFree = { if (freeNetOn) screen = Screen.FREE else toast(t.freeDisabled) },
                         onSettings = { screen = Screen.SETTINGS },
                         onAccountTap = { screen = Screen.ACCOUNT },
                         onAdminHold = {
@@ -3852,11 +3848,11 @@ private fun PassUnlockDialog(
 private fun BottomNav(
     lang: Lang,
     screen: Screen,
-    // v2.25 — دکمهٔ بخش رایگان فقط وقتی از پنل مدیر خاموش نشده باشد
-    showFree: Boolean = true,
+    // v2.36 — دکمهٔ «سرورها» فقط وقتی بخش پرمیوم از پنل مدیر فعال است؛
+    // بخش رایگان دیگر دکمهٔ نوار پایین ندارد — دکمهٔ طلایی صفحهٔ اصلی
+    showServers: Boolean = true,
     onHome: () -> Unit,
     onServers: () -> Unit,
-    onFree: () -> Unit,
     onSettings: () -> Unit,
     onAccountTap: () -> Unit,
     onAdminHold: () -> Unit,
@@ -3901,24 +3897,18 @@ private fun BottomNav(
             modifier = Modifier.weight(1f),
             onClick = onHome,
         )
-        NavBtn(
-            iconRes = com.mianboor.vpn.R.drawable.ic_globe,
-            label = t.servers,
-            active = screen == Screen.SERVERS,
-            modifier = Modifier.weight(1f),
-            onClick = onServers,
-        )
-        // ── v2.13: بخش «اینترنت رایگان» — یک بخش کامل مخصوص خودش (مثل تنظیمات/حساب/سرورها) ──
-        // v2.25: وقتی از پنل مدیر خاموش شده، دکمه هم کاملاً حذف می‌شود — کاربر هیچ ردی نمی‌بیند
-        if (showFree) {
+        // ── v2.36 — دکمهٔ «سرورها» فقط وقتی بخش پرمیوم از پنل مدیر فعال است ──
+        if (showServers) {
             NavBtn(
-                iconRes = com.mianboor.vpn.R.drawable.ic_wifi,
-                label = t.freeNav,
-                active = screen == Screen.FREE,
+                iconRes = com.mianboor.vpn.R.drawable.ic_globe,
+                label = t.servers,
+                active = screen == Screen.SERVERS,
                 modifier = Modifier.weight(1f),
-                onClick = onFree,
+                onClick = onServers,
             )
         }
+        // ── v2.13 بخش رایگان — v2.36: دکمهٔ نوار پایین حذف شد؛ دکمهٔ طلایی
+        // صفحهٔ اصلی (با پروتکل‌های شناور) جای آن را می‌گیرد تا صفحه سبک‌تر شود
         Box(Modifier.weight(1f)) {
             NavBtn(
                 iconRes = com.mianboor.vpn.R.drawable.ic_user,

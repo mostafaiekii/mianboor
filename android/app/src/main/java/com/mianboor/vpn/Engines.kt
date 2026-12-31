@@ -177,8 +177,10 @@ object AetherEngine {
             runCatching { p.inputStream.bufferedReader().forEachLine { } }
         }.apply { isDaemon = true }.start()
         // بودجهٔ listener: سهم کامل پله نیست — bind سوکس معمولاً زیر یک ثانیه
-        // است؛ ۲۰ ثانیه فرصتِ سخاوتمندانه‌ای برای همین کار است.
-        if (waitSocks(FreeEngine.AETHER_SOCKS_PORT, (timeoutMs / 3).coerceIn(15_000, 20_000))) {
+        // است. v2.35.1: کفِ ۱۵ ثانیه حذف شد — وقتی اپ برای پله بودجهٔ کوتاه
+        // می‌فرستد (توزیع سقف بین پله‌ها)، انتظارِ listener نباید از بودجهٔ
+        // پله بلندتر شود وگرنه پله‌های بعدی نردبان هرگز جا نمی‌شدند.
+        if (waitSocks(FreeEngine.AETHER_SOCKS_PORT, (timeoutMs / 3).coerceIn(5_000, 20_000))) {
             return FreeEngine.AETHER_SOCKS_PORT
         }
         Log.e(TAG, "aether ${mode.key} listener never came up")
@@ -326,7 +328,8 @@ object TorEngine {
         Thread {
             runCatching { p.inputStream.bufferedReader().forEachLine { } }
         }.apply { isDaemon = true }.start()
-        if (waitSocks(FreeEngine.TOR_SOCKS_PORT, budget.coerceAtLeast(15_000))) {
+        // v2.35.1 — انتظارِ bind هم از بودجهٔ پله بلندتر نمی‌شود (هم‌قرارداد با Aether)
+        if (waitSocks(FreeEngine.TOR_SOCKS_PORT, budget.coerceIn(6_000, 30_000))) {
             return FreeEngine.TOR_SOCKS_PORT
         }
         runCatching { p.destroy() }

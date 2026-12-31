@@ -24,6 +24,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
  * به سمت نور خروج». حالت عادی: رانش بسیار آرام. وقتی اتصال موفق شد (`fast`)
  * حرکت نرم تندتر می‌شود و نور انتهای تونل بزرگ‌تر و پرنورتر می‌شود.
  *
+ * v2.36 — سرعت با «درصد واقعی اتصال» بالا می‌رود: حین اتصال، هرچه درصدِ
+ * واقعی جلوتر باشد حلقه‌ها تندتر رو به مرکزِ تونل (مرکز دقیق دکمهٔ اتصال)
+ * می‌گذرند و نور خروج پرنورتر می‌شود — حس سرعت و موفقیت همراه خودِ عدد.
+ *
  * `focus` مرکز تونل بر حسب پیکسل داخل همین Canvas است — هر صفحه آن را دقیقاً
  * روی مرکز دکمهٔ پاور خودش می‌گذارد (صفحهٔ اصلی و بخش رایگان). اگر null باشد
  * از مرکز پیش‌فرض استفاده می‌شود.
@@ -36,10 +40,14 @@ fun TunnelBackdrop(
     fast: Boolean,
     modifier: Modifier = Modifier,
     focus: Offset? = null,
+    progress: Int = 0,
 ) {
-    // سرعت رانش و نور خروج — با tween نرم بین حالت آرام و «رو به جلو» جابه‌جا می‌شوند
-    val speed by animateFloatAsState(if (fast) 1f else 0.30f, tween(1600), label = "tunnelSpeed")
-    val glowA by animateFloatAsState(if (fast) 0.34f else 0.13f, tween(1600), label = "tunnelGlowA")
+    // سرعت رانش و نور خروج — با tween نرم بین حالت آرام، «با درصد واقعی» و
+    // «رو به جلو» جابه‌جا می‌شوند: ۰٫۳ آرام → تا ~۱٫۲ در ۹۰٪ → ۱ بعد از وصل
+    val speedTarget = if (fast) 1f else 0.30f + (progress.coerceIn(0, 100) / 100f) * 0.9f
+    val speed by animateFloatAsState(speedTarget, tween(1200), label = "tunnelSpeed")
+    val glowTarget = if (fast) 0.34f else 0.13f + (progress.coerceIn(0, 100) / 100f) * 0.12f
+    val glowA by animateFloatAsState(glowTarget, tween(1200), label = "tunnelGlowA")
     val glowR by animateFloatAsState(if (fast) 0.34f else 0.20f, tween(1600), label = "tunnelGlowR")
     // فاز رانش — با حلقهٔ فریم به‌روز می‌شود؛ خواندنش داخل Canvas فقط «نقاشی» را
     // دوباره اجرا می‌کند، نه recompose کل صفحه

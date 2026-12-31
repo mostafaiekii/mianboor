@@ -163,6 +163,10 @@ fun AccountScreen(
             }
 
             // ── plan card ──
+            // v2.36 — با غیرفعال‌کردن بخش پرمیوم در پنل مدیریت (حالت همه‌رایگان)
+            // این کارت وضعیت — هر دو شکلش — مخفی می‌شود؛ هیچ ردی از «پرمیوم»
+            // یا مسیر فروش برای کاربر نمی‌ماند.
+            if (!freeAll) {
             if (premium) {
                 Row(
                     Modifier
@@ -216,6 +220,7 @@ fun AccountScreen(
                     }
                 }
             }
+            } // ── if (!freeAll) — پایان مخفی‌سازی کارت وضعیت ──
 
             // ── usage ── (لمس → شیت جزئیات مصرف)
             PanelCard(Modifier.padding(top = 12.dp), onClick = { showUsage = true }) {
@@ -308,8 +313,11 @@ fun AccountScreen(
                             .height(1.dp)
                             .background(mb.panelEdge),
                     )
-                    InnerRow(R.drawable.ic_server, t.allServices, rtl, onClick = onOpenServers)
-                    Spacer(Modifier.height(8.dp))
+                    // v2.36 — ردیف «سرورها» هم در حالت همه‌رایگان (پرمیوم خاموش) مخفی می‌شود
+                    if (!freeAll) {
+                        InnerRow(R.drawable.ic_server, t.allServices, rtl, onClick = onOpenServers)
+                        Spacer(Modifier.height(8.dp))
+                    }
                     InnerRow(
                         R.drawable.ic_settings,
                         if (moreOpen) t.lessOptions else t.moreOptions,

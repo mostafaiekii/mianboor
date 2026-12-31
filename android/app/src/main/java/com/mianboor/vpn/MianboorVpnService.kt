@@ -289,13 +289,23 @@ class MianboorVpnService : VpnService() {
                 full.filter { it.key == winner } + full.filter { it.key != winner }
             } else full
         }
+        val familyKeys = family.map { it.key }.toHashSet()
 
-        // v2.32.1 — بودجهٔ اپ: اگر اپ برای این پله سقف فرستاده (نردبان سریع
-        // رایگان)، کل نردبان داخلی با همان سقف قضاوت می‌شود — دیگر هیچ موتوری
-        // دقیقه‌ها کار نمی‌کند (ریشهٔ «۱۰ دقیقه معطلی» همین بود).
+        // v2.32.1 — بودجهٔ اپ: اگر اپ برای این اتصال سقف فرستاده، سقف تمام‌قد
+        // نردبان داخلی با همان عدد قضاوت می‌شود.
+        // v2.35.1 — ریشهٔ واقعی «وایرگارد/لنترن وصل نمی‌شوند»: سقفِ اپ به‌صورت
+        // ددلاینِ کل نردبان اعمال می‌شد و پلهٔ اول (بودجهٔ داخلی ۷۵ ثانیه‌ای‌اش)
+        // کل سقف را می‌خورد؛ پله‌های پشتیبان (Gool، Masque، سایفون) هرگز اجرا
+        // نمی‌شدند — «وایرگارد» عملاً فقط یک تلاشِ UDP بود. حالا سقفِ اپ بین
+        // پله‌ها «توزیع» می‌شود: برندهٔ قبلی ۴۰٪، پلهٔ اول خانواده ۳۵٪، بقیهٔ
+        // خانواده ۲۰٪ و هر پلهٔ ضمانت (سایفون/مسیر ضد-DPI) ۲۵٪ — همه با
+        // کفِ حداقلی (خانواده ۹ ثانیه، ضمانت ۱۲ ثانیه). اگر باقی‌ماندهٔ سقف
+        // کمتر از حداقل شد، نردبان صادقانه تمام می‌شود. برای اتصال‌های بدون
+        // سقف (رفتار قدیمی) بودجهٔ داخلی هر پله سر جایش است.
         val ladderDeadline = System.currentTimeMillis() +
             (if (budgetMs > 0L) budgetMs else 270_000L)
         var attempted = false
+        var familyFirstUsed = false
         for (rung in ladder) {
             val phaseNow = VpnState.phase.value
             if (phaseNow != Phase.CONNECTING) {
@@ -304,8 +314,28 @@ class MianboorVpnService : VpnService() {
                 throw java.util.concurrent.CancellationException("user cancelled")
             }
             kotlin.coroutines.coroutineContext.ensureActive()
-            val budget = minOf(rung.budgetMs, ladderDeadline - System.currentTimeMillis())
-            // با بودجهٔ کوتاه فقط اولین پله حق اجرا دارد؛ بعد از آن بودجه تمام است
+            val left = ladderDeadline - System.currentTimeMillis()
+            // توزیع سقف اپ بین پله‌ها — نه خوردنِ همهٔ سقف توسط پلهٔ اول:
+            // برندهٔ قبلی ۴۰٪ · پلهٔ اول خانواده ۳۵٪ · بقیهٔ خانواده ۲۰٪ ·
+            // هر پلهٔ ضمانت ۲۵٪ — با کف حداقلی (خانواده ۹s، ضمانت و برنده ۱۲s)
+            val share = if (budgetMs > 0L) {
+                when {
+                    rung.key == winner ->
+                        (budgetMs * 0.40).toLong().coerceAtLeast(12_000L)
+                    rung.key in familyKeys -> {
+                        if (!familyFirstUsed) {
+                            familyFirstUsed = true
+                            (budgetMs * 0.35).toLong().coerceAtLeast(9_000L)
+                        } else {
+                            (budgetMs * 0.20).toLong().coerceAtLeast(9_000L)
+                        }
+                    }
+                    else ->
+                        (budgetMs * 0.25).toLong().coerceAtLeast(12_000L)
+                }
+            } else rung.budgetMs
+            val budget = minOf(rung.budgetMs, share, left)
+            // با بودجهٔ کوتاه فقط پلهٔ جاری حق اجرا دارد؛ بعد از آن بودجه تمام است
             if (budget < 9_000 && attempted) break
             attempted = true
             VpnState.coverMsg.value = CONNECT_MSGS.random()
@@ -970,14 +1000,35 @@ class MianboorVpnService : VpnService() {
         }
     }
 
-    private fun baseNotification(pi: PendingIntent): Notification =
-        Notification.Builder(this, CHANNEL_ID)
+    /**
+     * v2.35.1 — اکشن «قطع اتصال» روی نوتیف: کاربر از خود نوار اعلان هم می‌تواند
+     * تونل را قطع کند — همان ACTION_DISCONNECT سرویس، بدون باز شدن اپ.
+     */
+    private fun disconnectAction(): Notification.Action? {
+        val pi = PendingIntent.getService(
+            this, 20260101,
+            Intent(this, MianboorVpnService::class.java).setAction(ACTION_DISCONNECT),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return runCatching {
+            Notification.Action.Builder(
+                android.graphics.drawable.Icon.createWithResource(this, R.drawable.ic_power),
+                getString(R.string.notif_disconnect),
+                pi,
+            ).build()
+        }.getOrNull()
+    }
+
+    private fun baseNotification(pi: PendingIntent): Notification {
+        val b = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(R.string.notif_title))
             .setContentText(getString(R.string.notif_text))
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentIntent(pi)
             .setOngoing(true)
-            .build()
+        disconnectAction()?.let { b.addAction(it) }
+        return b.build()
+    }
 
     /** به‌روزرسانی متن نوتیف در فاز BLOCKED — کاربر حتی بیرون از اپ می‌فهمد اینترنت بسته است. */
     private fun updateNotification(text: String) {
@@ -988,16 +1039,14 @@ class MianboorVpnService : VpnService() {
             PendingIntent.FLAG_IMMUTABLE
         )
         runCatching {
-            nm.notify(
-                NOTIF_ID,
-                Notification.Builder(this, CHANNEL_ID)
-                    .setContentTitle(getString(R.string.notif_title))
-                    .setContentText(text)
-                    .setSmallIcon(R.drawable.ic_launcher_monochrome)
-                    .setContentIntent(pi)
-                    .setOngoing(true)
-                    .build()
-            )
+            val b = Notification.Builder(this, CHANNEL_ID)
+                .setContentTitle(getString(R.string.notif_title))
+                .setContentText(text)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentIntent(pi)
+                .setOngoing(true)
+            disconnectAction()?.let { b.addAction(it) }
+            nm.notify(NOTIF_ID, b.build())
         }
     }
 

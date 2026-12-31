@@ -140,7 +140,7 @@ fun SettingsScreen(
             }
         }
 
-        // ── ۲) تم‌ها — همیشه دومین بخش تنظیمات ──
+        // ── ۲) تم‌ها — v2.36: فقط تیره (مشکی) و روشن (سفید) ──
         PanelCard(Modifier.padding(top = 12.dp)) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -150,57 +150,44 @@ fun SettingsScreen(
                 }
                 Text(t.themeSub, color = mb.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
                 Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(mb.night)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     MbThemes.ORDER.forEach { name ->
                         val th = MbThemes.of(name)
                         val active = theme == name
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
+                        Box(
+                            Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(mb.night)
-                                .border(
-                                    2.dp,
-                                    if (active) mb.glow else androidx.compose.ui.graphics.Color.Transparent,
-                                    RoundedCornerShape(12.dp),
-                                )
+                                .clip(RoundedCornerShape(9.dp))
+                                .background(if (active) mb.panel else androidx.compose.ui.graphics.Color.Transparent)
                                 .clickable { setTheme(name) }
-                                .padding(vertical = 8.dp, horizontal = 2.dp),
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Box(
-                                Modifier
-                                    .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(th.night)
-                                    .border(1.dp, mb.ink.copy(alpha = 0.1f), CircleShape),
-                            ) {
-                                // swatch slices like the demo circles
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                // نمونهٔ رنگ پس‌زمینهٔ همان تم — مشکی یا سفید
                                 Box(
                                     Modifier
-                                        .fillMaxWidth()
-                                        .height(11.dp)
-                                        .background(th.glow)
-                                        .align(Alignment.TopCenter),
+                                        .size(14.dp)
+                                        .clip(CircleShape)
+                                        .background(th.night)
+                                        .border(1.dp, mb.ink.copy(alpha = 0.25f), CircleShape),
                                 )
-                                Box(
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(10.dp)
-                                        .background(th.panel)
-                                        .align(Alignment.BottomCenter),
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    if (lang == Lang.FA) name.labelFa else name.labelEn,
+                                    color = if (active) mb.ink else mb.dim,
+                                    fontSize = 14.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1,
                                 )
                             }
-                            Text(
-                                if (lang == Lang.FA) name.labelFa else name.labelEn,
-                                color = if (active) mb.ink else mb.dim,
-                                fontSize = 10.sp, lineHeight = 12.sp,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-                            )
                         }
                     }
                 }
@@ -250,38 +237,15 @@ fun SettingsScreen(
                         Text(t.connSection, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
                     Spacer(Modifier.height(12.dp))
+                    // v2.36 — بازنگری ترتیب: اتصال خودکار قبل از failover
                     SettingSwitchRow(t.killSwitch, t.killSwitchSub, killSwitch) { setKillSwitch(it) }
-                    SettingSwitchRow(t.failover, t.failoverSub, failover) { setFailover(it) }
                     SettingSwitchRow(t.autoReconn, t.autoReconnSub, autoReconn) { setAutoReconn(it) }
+                    SettingSwitchRow(t.failover, t.failoverSub, failover) { setFailover(it) }
                     // v2.7: مسدودسازی دامنه‌های .ir — از تونل خارج می‌مانند
                     SettingSwitchRow(t.blockIr, t.blockIrSub, blockIr) { setBlockIr(it) }
                 }
             }
-            PanelCard(Modifier.padding(top = 12.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text(t.stealth, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(t.stealthSub, color = mb.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = 12.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(mb.night)
-                            .padding(4.dp),
-                    ) {
-                        LangButton(t.stealthNormal, stealth == "normal", Modifier.weight(1f)) { setStealth("normal") }
-                        LangButton(t.stealthStrict, stealth == "strict", Modifier.weight(1f)) { setStealth("strict") }
-                    }
-                    // v2.1: یک خط توضیح کوتاه زیر سگمنت — دقیقاً چیزی که حالت سخت‌گیر انجام می‌دهد
-                    Text(
-                        t.stealthNote, color = mb.dim, fontSize = 12.sp, lineHeight = 16.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
-                    // v2.9.7: fragment واقعی — مستقل از حالت سخت‌گیر هم قابل روشن‌شدن است
-                    Spacer(Modifier.height(10.dp))
-                    SettingSwitchRow(t.fragment, t.fragmentSub, fragment) { setFragment(it) }
-                }
-            }
+            // v2.36 — DNS قبل از حالت ضد-فیلترینگ: تنظیم پرتکرارتر بالاتر
             PanelCard(Modifier.padding(top = 12.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(t.dns, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -323,6 +287,31 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+            PanelCard(Modifier.padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text(t.stealth, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.stealthSub, color = mb.dim, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = 12.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(mb.night)
+                            .padding(4.dp),
+                    ) {
+                        LangButton(t.stealthNormal, stealth == "normal", Modifier.weight(1f)) { setStealth("normal") }
+                        LangButton(t.stealthStrict, stealth == "strict", Modifier.weight(1f)) { setStealth("strict") }
+                    }
+                    // v2.1: یک خط توضیح کوتاه زیر سگمنت — دقیقاً چیزی که حالت سخت‌گیر انجام می‌دهد
+                    Text(
+                        t.stealthNote, color = mb.dim, fontSize = 12.sp, lineHeight = 16.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                    // v2.9.7: fragment واقعی — مستقل از حالت سخت‌گیر هم قابل روشن‌شدن است
+                    Spacer(Modifier.height(10.dp))
+                    SettingSwitchRow(t.fragment, t.fragmentSub, fragment) { setFragment(it) }
                 }
             }
             }
@@ -459,17 +448,6 @@ fun SettingsScreen(
                     FwdChevron(rtl)
                 }
             }
-            PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenIpCheck) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(ic(R.drawable.ic_globe), null, tint = mb.dim, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.ipCheckRow, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                        Text(t.ipCheckRowSub, color = mb.dim, fontSize = 13.sp)
-                    }
-                    FwdChevron(rtl)
-                }
-            }
             PanelCard(Modifier.padding(top = 12.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -536,6 +514,17 @@ fun SettingsScreen(
                             },
                         )
                     }
+                }
+            }
+            PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenIpCheck) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_globe), null, tint = mb.dim, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.ipCheckRow, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(t.ipCheckRowSub, color = mb.dim, fontSize = 13.sp)
+                    }
+                    FwdChevron(rtl)
                 }
             }
             PanelCard(Modifier.padding(top = 12.dp)) {

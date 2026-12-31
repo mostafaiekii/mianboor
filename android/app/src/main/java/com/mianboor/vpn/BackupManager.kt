@@ -113,7 +113,7 @@ object BackupManager {
 
         AppPrefs.save(c, p.optString("server_url"), p.optString("client_token"))
         AppPrefs.setLang(c, p.optString("lang", "en"))
-        AppPrefs.setTheme(c, p.optString("theme", "MIDNIGHT"))
+        AppPrefs.setTheme(c, p.optString("theme", "DARK"))
         AppPrefs.setPingLive(c, p.optBoolean("ping_live", true))
         AppPrefs.setBlockQuic(c, p.optBoolean("block_quic", true))
         AppPrefs.setKillSwitch(c, p.optBoolean("kill_switch", true))

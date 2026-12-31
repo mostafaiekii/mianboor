@@ -756,7 +756,8 @@ fun FreeScreen(
             .onGloballyPositioned { selfCoords = it },
     ) {
         // ── v2.20: پس‌زمینهٔ تونل — مرکزش دقیقاً دکمهٔ پاور؛ حلقه‌ها رو به نور خروج ──
-        TunnelBackdrop(fast = ringOn, focus = tunnelFocus, modifier = Modifier.matchParentSize())
+        // v2.36 — سرعت حرکت با درصد واقعی اتصال بالا می‌رود
+        TunnelBackdrop(fast = ringOn, focus = tunnelFocus, progress = if (busy) connectProgress else 0, modifier = Modifier.matchParentSize())
 
         Column(
             Modifier

@@ -174,8 +174,9 @@ fun HomeScreen(
             .fillMaxSize()
             .onGloballyPositioned { selfCoords = it },
     ) {
-        // پس‌زمینهٔ تونل — حلقه‌ها رو به نور خروج؛ مرکز دقیقاً دکمهٔ اتصال؛ وصل = تندتر
-        TunnelBackdrop(fast = on, focus = tunnelFocus, modifier = Modifier.matchParentSize())
+        // پس‌زمینهٔ تونل — حلقه‌ها رو به نور خروج؛ مرکز دقیقاً دکمهٔ اتصال؛
+        // v2.36 — حین اتصال سرعت با درصد واقعی بالا می‌رود؛ وصل = تندتر
+        TunnelBackdrop(fast = on, focus = tunnelFocus, progress = if (busy) connectProgress else 0, modifier = Modifier.matchParentSize())
 
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
 
@@ -540,47 +541,50 @@ fun HomeScreen(
             }
 
             // ── current server card ──
-            PanelCard(
-                Modifier.padding(top = 20.dp),
-                onClick = onPickServer,
-            ) {
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (server != null) Flag(server.country, 40.dp)
-                    else Box(Modifier.size(40.dp).clip(CircleShape).background(mb.ink.copy(alpha = 0.1f)))
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        // v2.30 — مخفف کشور کنار نام سرور تا کارت اطلاعات اتصال با نشان اصلی هم‌خوان باشد
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(server?.name ?: t.noMatch, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            if (server != null && server.country.isNotBlank() && server.country != "xx") {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    server.country.uppercase(Locale.US),
-                                    color = mb.glow, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(mb.glow.copy(alpha = 0.14f))
-                                        .padding(horizontal = 7.dp, vertical = 2.dp),
-                                )
+            // v2.36 — وقتی وصل است یا سروری انتخاب نیست، این کارت مخفی می‌شود:
+            // نشان اتصال بالای صفحه همه‌چیز را می‌گوید و «سروری پیدا نشد»
+            // فقط صفحه را شلوغ می‌کرد. کاربر پرمیوم سرورِ انتخابی‌اش را در
+            // حالت آماده می‌بیند و با لمس به سرورها می‌رود.
+            if (!on && !busy && server != null) {
+                PanelCard(
+                    Modifier.padding(top = 20.dp),
+                    onClick = onPickServer,
+                ) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Flag(server.country, 40.dp)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            // v2.30 — مخفف کشور کنار نام سرور تا کارت اطلاعات اتصال با نشان اصلی هم‌خوان باشد
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(server.name, color = mb.ink, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (server.country.isNotBlank() && server.country != "xx") {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        server.country.uppercase(Locale.US),
+                                        color = mb.glow, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(mb.glow.copy(alpha = 0.14f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
                             }
-                        }
-                        if (server != null) {
                             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Bars(server.ping)
                                 Spacer(Modifier.width(8.dp))
                                 Text("${server.ping} ms", color = mb.dim, fontSize = 13.sp)
                             }
                         }
+                        FwdChevron(rtl)
                     }
-                    FwdChevron(rtl)
                 }
             }
 
-            // ── v2.9.8: اینترنت رایگان — استخر عمومی + تست واقعی، بدون سرور شخصی ──
+            // ── v2.36 — دکمهٔ طلایی «اینترنت رایگان» — نسخهٔ سبک کارت قبلی ──
+            // دکمهٔ «رایگان» از نوار پایین به همین‌جا منتقل شد؛ پروتکل‌ها شناور
+            // داخل دکمه‌اند و هر ۱۰ ثانیه یک رفلکس نور مورب از روی آن می‌گذرد.
+            // لمس دکمه = صفحهٔ کامل بخش رایگان با پینگ واقعی هر خانه.
             // v2.25: فقط وقتی از پنل مدیر خاموش نشده باشد
-            // v2.29 — طلایی ملایم + رفلکس شیشه‌ای خیلی آرام: هر ۵ ثانیه یک باند
-            // نور مورب که خود سویپش حداقل ۲٫۶ ثانیه طول می‌کشد، بعد تا پایان
-            // چرخه از روی کارت بیرون می‌ماند — نه چشم‌زننده، نه بی‌روح
             if (freeVisible) {
                 val freeShine = rememberInfiniteTransition(label = "freeshine")
                 val freeShineX by freeShine.animateFloat(
@@ -588,25 +592,37 @@ fun HomeScreen(
                     targetValue = 2.8f,
                     animationSpec = infiniteRepeatable(
                         animation = keyframes {
-                            durationMillis = 5000
-                            2.8f at 2600   // سویپ نور — ۲٫۶ ثانیه (حداقلِ ۲ ثانیه رعایت شد)
-                            2.8f at 5000   // بقیهٔ چرخه — نور بیرون از کارت است
+                            durationMillis = 10000
+                            2.8f at 2600   // سویپ نور — حدود ۲٫۶ ثانیه
+                            2.8f at 10000  // بقیهٔ چرخهٔ ۱۰ ثانیه‌ای — نور بیرون از دکمه
                         },
                         repeatMode = RepeatMode.Restart,
                     ),
                     label = "freeshinex",
                 )
+                // شناوری نرم پروتکل‌ها — هر اسم با فاز خودش بالا/پایین می‌آید
+                val bob = rememberInfiniteTransition(label = "freebob")
+                val bobA by bob.animateFloat(
+                    -1f, 1f, infiniteRepeatable(tween(1800, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobA",
+                )
+                val bobB by bob.animateFloat(
+                    1f, -1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobB",
+                )
+                val bobC by bob.animateFloat(
+                    -1f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "bobC",
+                )
+                val bobs = listOf(bobA, bobB, bobC, bobB, bobA)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .padding(top = 10.dp)
+                        .padding(top = 14.dp)
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(mb.gold.copy(alpha = 0.09f))
-                        .border(1.dp, mb.gold.copy(alpha = 0.38f), RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(50))
+                        .background(mb.gold.copy(alpha = 0.10f))
+                        .border(1.dp, mb.gold.copy(alpha = 0.38f), RoundedCornerShape(50))
                         .drawWithContent {
                             drawContent()
-                            // باند نور مورب شیشه‌ای — سویپ خیلی آرام روی کارت
+                            // رفلکس نور مورب — هر ۱۰ ثانیه یک‌بار
                             val w = size.width
                             val h = size.height
                             val x = freeShineX * w
@@ -623,32 +639,31 @@ fun HomeScreen(
                             )
                         }
                         .clickable { onOpenFree() }
-                        .padding(16.dp),
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
                 ) {
-                    Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(mb.gold.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center,
+                    Icon(ic(R.drawable.ic_globe), null, tint = mb.gold, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(t.freeTitle, color = mb.gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.width(10.dp))
+                    // پروتکل‌های شناور — فقط اسم‌ها، کوچک و آرام، بدون شلوغی
+                    Row(
+                        Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        Icon(ic(R.drawable.ic_globe), null, tint = mb.gold, modifier = Modifier.size(20.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(t.freeTitle, color = mb.gold, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                            Spacer(Modifier.width(6.dp))
-                            // v2.20 — نشان «آزمایشی»: این بخش تازه است و در حال آزمایش
+                        val protoNames = listOf("WireGuard", "Lantern", "Psiphon", "Tor", "Shard")
+                        protoNames.forEachIndexed { i, p ->
                             Text(
-                                t.freeBeta,
-                                color = mb.gold, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(mb.gold.copy(alpha = 0.14f))
-                                    .border(1.dp, mb.gold.copy(alpha = 0.4f), RoundedCornerShape(50))
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                p,
+                                color = mb.gold.copy(alpha = if (on) 0.85f else 0.62f),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier.offset(y = (bobs[i % bobs.size] * 1.6f).dp),
                             )
                         }
-                        Text(t.freeSub, color = mb.dim, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp))
                     }
+                    Spacer(Modifier.width(8.dp))
                     FwdChevron(rtl)
                 }
             }

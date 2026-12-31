@@ -41,8 +41,11 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 68
-        versionName = "2.35.0"
+        versionCode = 69
+        // v2.36 — ریست نسخه: «دورهٔ ۳» — از اینجا به بعد نسخه‌های تمیز
+        // 3.0.0 / 3.0.1 / 3.1.0 … شمرده می‌شوند (versionCode مثل قبل پیوسته
+        // بالا می‌رود تا منطق آپدیت‌یاب نشکند)
+        versionName = "3.0.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -83,10 +86,15 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Signed with the stable release key (from CI secrets) when present —
-            // a consistent signature lowers Play Protect flags across updates.
-            // Local builds fall back to the debug key so they stay installable.
+            // v2.36 — R8 روشن: dex حدود ۲۸ مگابایت بود (بدون minify)؛ با minify
+            // + shrinkResources و قوانین محافظه‌کار proguard-rules.pro حجم اپ
+            // به‌طور واقعی کم می‌شود بدون دست‌زدن به ساختار (JNI/سایفون/تپسل
+            // با قوانین keep حفظ شده‌اند). Signed with the stable release key
+            // (from CI secrets) when present — a consistent signature lowers
+            // Play Protect flags across updates. Local builds fall back to
+            // the debug key so they stay installable.
+            isMinifyEnabled = true
+            isShrinkResources = true
             signingConfig = if (mbStoreFile != null)
                 signingConfigs.getByName("mianboorRelease")
             else
@@ -120,6 +128,12 @@ android {
                 "META-INF/LICENSE.md",
                 "META-INF/NOTICE.txt",
                 "META-INF/LICENSE.txt",
+            )
+            // v2.36 — منابع PQ بلااستفادهٔ BouncyCastle (X25519 استفاده نمی‌کندشان):
+            // حدود ۱٫۳ مگابایت خالص داخل APK
+            excludes += listOf(
+                "org/bouncycastle/pqc/**",
+                "META-INF/versions/9/OSGI-INF/MANIFEST.MF",
             )
         }
     }

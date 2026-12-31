@@ -53,7 +53,7 @@ object AppPrefs {
     fun lang(c: Context): String = p(c).getString("lang", "en") ?: "en"
     fun setLang(c: Context, v: String) { ed(c).putString("lang", v).apply() }
 
-    fun theme(c: Context): String = p(c).getString("theme", "MIDNIGHT") ?: "MIDNIGHT"
+    fun theme(c: Context): String = p(c).getString("theme", "DARK") ?: "DARK"
     fun setTheme(c: Context, v: String) { ed(c).putString("theme", v).apply() }
 
     fun pingLive(c: Context): Boolean = p(c).getBoolean("ping_live", true)

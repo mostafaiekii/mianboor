@@ -22,12 +22,13 @@ data class MbColors(
     val light: Boolean = false,
 )
 
+/**
+ * v2.36 — فقط دو تم: تیرهٔ مشکی و روشنِ سفید. تم‌های قدیمی (Midnight/Forest/
+ * Rose/Slate/Sand) حذف شدند؛ نام‌های ذخیره‌شدهٔ قدیمی با themOf مهاجرت می‌شوند.
+ */
 enum class ThemeName(val labelEn: String, val labelFa: String) {
-    MIDNIGHT("Midnight", "نیمه‌شب"),
-    FOREST("Forest", "جنگل"),
-    ROSE("Rose", "رز"),
-    SLATE("Slate", "سنگ"),
-    SAND("Sand", "ماسه"),
+    DARK("Dark", "تیره"),
+    LIGHT("Light", "روشن"),
 }
 
 object MbThemes {
@@ -36,48 +37,39 @@ object MbThemes {
     private val DANGER = Color(0xFFFF6367)
     private val UP = Color(0xFFB191EA)
 
-    val MIDNIGHT = MbColors(
-        night = Color(0xFF080E23), panel = Color(0xFF111932), panelEdge = Color(0xFF232D47),
-        ink = Color(0xFFEEF2F9), dim = Color(0xFFB1BBCE), glow = Color(0xFF49E9B8),
+    /** تیرهٔ مشکی — پس‌زمینهٔ تقریباً کامل مشکی با لهجه‌های همیشگی میانبر. */
+    val DARK = MbColors(
+        night = Color(0xFF060709), panel = Color(0xFF101216), panelEdge = Color(0xFF1F242B),
+        ink = Color(0xFFEEF2F9), dim = Color(0xFFA9B2C3), glow = Color(0xFF49E9B8),
         onGlow = Color(0xFF001C1F), gold = GOLD, danger = DANGER, up = UP,
     )
-    val FOREST = MbColors(
-        night = Color(0xFF001208), panel = Color(0xFF051E12), panelEdge = Color(0xFF183124),
-        ink = Color(0xFFEDF4EE), dim = Color(0xFFADBCAF), glow = Color(0xFF81DD85),
-        onGlow = Color(0xFF001504), gold = GOLD, danger = DANGER, up = UP,
-    )
-    val ROSE = MbColors(
-        night = Color(0xFF1A0815), panel = Color(0xFF281221), panelEdge = Color(0xFF3D2535),
-        ink = Color(0xFFF7EFF4), dim = Color(0xFFC5B0BD), glow = Color(0xFFFFA3AC),
-        onGlow = Color(0xFF260617), gold = GOLD, danger = DANGER, up = UP,
-    )
-    val SLATE = MbColors(
-        night = Color(0xFF0E1217), panel = Color(0xFF191D24), panelEdge = Color(0xFF2C3138),
-        ink = Color(0xFFF0F2F5), dim = Color(0xFFB3B8BF), glow = Color(0xFFB1D092),
-        onGlow = Color(0xFF0D1406), gold = GOLD, danger = DANGER, up = UP,
-    )
-    val SAND = MbColors(
-        night = Color(0xFFF0EBE0), panel = Color(0xFFFAF6EF), panelEdge = Color(0xFFD4CDBF),
-        ink = Color(0xFF2E2515), dim = Color(0xFF6B6253), glow = Color(0xFF04896A),
-        onGlow = Color(0xFFFAF5EA), gold = Color(0xFF946D00), danger = Color(0xFFC92E3B),
+    /** روشن سفید — پس‌زمینهٔ سفید با همان لهجه‌ها؛ حالت روشن واقعی (light=true). */
+    val LIGHT = MbColors(
+        night = Color(0xFFFFFFFF), panel = Color(0xFFF4F5F7), panelEdge = Color(0xFFDCDFE5),
+        ink = Color(0xFF16181D), dim = Color(0xFF5C6470), glow = Color(0xFF04896A),
+        onGlow = Color(0xFFF6FFF9), gold = Color(0xFF946D00), danger = Color(0xFFC92E3B),
         up = Color(0xFF6E519D), light = true,
     )
 
     val ORDER: List<ThemeName> = ThemeName.values().toList()
 
     fun of(name: ThemeName): MbColors = when (name) {
-        ThemeName.MIDNIGHT -> MIDNIGHT
-        ThemeName.FOREST -> FOREST
-        ThemeName.ROSE -> ROSE
-        ThemeName.SLATE -> SLATE
-        ThemeName.SAND -> SAND
+        ThemeName.DARK -> DARK
+        ThemeName.LIGHT -> LIGHT
+    }
+
+    /** مهاجرت نام‌های ذخیره‌شدهٔ قدیمی: تم‌های تیره → DARK، تم روشن → LIGHT. */
+    fun themOf(raw: String): ThemeName = when (raw) {
+        "LIGHT", "SAND" -> ThemeName.LIGHT
+        "DARK" -> ThemeName.DARK
+        else -> ThemeName.DARK      // MIDNIGHT/FOREST/ROSE/SLATE و هر نام ناشناخته
     }
 }
 
 /** Deep frame color behind cards (used for inset chips). */
 val FrameColor = Color(0xFF04050D)
 
-val LocalMb = staticCompositionLocalOf { MbThemes.MIDNIGHT }
+val LocalMb = staticCompositionLocalOf { MbThemes.DARK }
 
 val Vazir = FontFamily(
     Font(R.font.vazirmatn_regular, FontWeight.Normal),
