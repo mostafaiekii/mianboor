@@ -55,6 +55,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.graphics.toArgb
+import androidx.core.view.WindowCompat
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -258,6 +260,18 @@ fun MbApp() {
         mutableStateOf(MbThemes.themOf(AppPrefs.theme(context)))
     }
     val mb = MbThemes.of(themeName)
+
+    // v2.36 — تم روشن: نوار وضعیت هم سفید می‌شود (آیکون تیره) و پس‌زمینه‌اش
+    // رنگ همان تم؛ تم تیره رفتار همیشگی (نوار تیره، آیکون روشن) را دارد.
+    // نکته: decorFits دست نمی‌زنیم — چیدمان فعلی همهٔ صفحات به آن وابسته است.
+    (context as? android.app.Activity)?.window?.let { w ->
+        w.setStatusBarColor(mb.night.toArgb())
+        w.setNavigationBarColor(mb.night.toArgb())
+        WindowCompat.getInsetsController(w, w.decorView).apply {
+            isAppearanceLightStatusBars = mb.light
+            isAppearanceLightNavigationBars = mb.light
+        }
+    }
 
     CompositionLocalProvider(
         LocalMb provides mb,
