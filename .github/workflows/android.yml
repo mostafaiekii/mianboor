@@ -191,9 +191,12 @@ jobs:
           echo "Announcing v$VER (code $CODE) to the server…"
           # یادداشت‌های ریلیز واقعی از خود Release — با announce ذخیره می‌شود تا
           # صفحهٔ سایت و اپ به گیت‌هاب و rate-limit وابسته نباشند
+          # v3.0.0 — برشِ حرف‌به‌حرف (نه بایت‌به‌بایت): «head -c» متن فارسی را وسط
+          # کاراکتر چندبایتی می‌بُرد و جفت‌سوروگت ناقص می‌سازد؛ همان خرابی‌ای که
+          # jq آینهٔ اسنپ‌شات را مرد کرد. jq با [0:1500] مرز یونیکد سالم نگه می‌دارد.
           NOTES=$(curl -sS -m 15 -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/${GITHUB_REPOSITORY}/releases/tags/v${VER}" \
-            | jq -r '.body // ""' | head -c 1500 || true)
+            | jq -jRs '.body // "" | .[0:1500]' || true)
           jq -n --arg v "$VER" --arg c "$CODE" \
             --arg u "https://mianboor.vercel.app/api/client/update/download/$VER/Mianboor-v$VER.apk" \
             --arg n "$NOTES" \

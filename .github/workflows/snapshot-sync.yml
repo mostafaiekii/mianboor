@@ -33,10 +33,36 @@ jobs:
         run: |
           set -e
           curl -sS -m 30 -f "https://mianboor.vercel.app/api/client/snapshot" -o /tmp/snapshot.json
-          jq -e '.ok == true' /tmp/snapshot.json > /dev/null
-          jq '.' /tmp/snapshot.json > public/snapshot.json
-          echo "snapshot bytes: $(wc -c < public/snapshot.json)"
-          echo "configs: $(jq '.configs | length' public/snapshot.json)  notices: $(jq '.notices | length' public/snapshot.json)  tgProxies: $(jq '.tgProxies | length' public/snapshot.json)"
+          # v3.0.0 — jq روی «جفت‌سوروگت ناقص» (باقی‌ماندهٔ برشِ بایتی متن فارسی در
+          # قدم announce قدیمی) با parse error تمام می‌شد و آینهٔ CDN سه بار پشت‌هم
+          # مرد. پایتون استاندارد همان متن را می‌پذیرد؛ اینجا هر رشتهٔ معیوب با
+          # U+FFFD پاک‌سازی و با ensure_ascii (jq-سازگار) نوشته می‌شود.
+          python3 - <<'PY'
+          import json
+          raw = open('/tmp/snapshot.json', encoding='utf-8').read()
+          data = json.loads(raw)
+          def clean(o):
+              if isinstance(o, dict):
+                  return {k: clean(v) for k, v in o.items()}
+              if isinstance(o, list):
+                  return [clean(v) for v in o]
+              if isinstance(o, str):
+                  try:
+                      o.encode('utf-8')
+                  except UnicodeEncodeError:
+                      o = o.encode('utf-16', 'surrogatepass').decode('utf-16', 'replace')
+                  return o
+              return o
+          data = clean(data)
+          if not data.get('ok'):
+              raise SystemExit('snapshot ok flag missing')
+          with open('public/snapshot.json', 'w', encoding='utf-8') as f:
+              json.dump(data, f, ensure_ascii=True)
+          print('snapshot bytes:', len(json.dumps(data, ensure_ascii=True)))
+          print('configs:', len(data.get('configs', [])),
+                ' notices:', len(data.get('notices', [])),
+                ' tgProxies:', len(data.get('tgProxies', [])))
+          PY
 
       - name: Commit refreshed snapshot
         run: |
