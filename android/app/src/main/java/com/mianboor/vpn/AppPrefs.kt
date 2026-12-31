@@ -160,6 +160,27 @@ object AppPrefs {
     fun freeLastWinner(c: Context): String = p(c).getString("free_last_winner", "") ?: ""
     fun setFreeLastWinner(c: Context, v: String) { ed(c).putString("free_last_winner", v.trim()).apply() }
 
+    /**
+     * v3.1 — حافظهٔ پله‌های مردهٔ نردبان رایگان.
+     * هر پله که ترافیک واقعی رد نکند یک شمارش می‌گیرد؛ پله‌ای که ۲ بار پشت‌هم
+     * مرد در نردبان بودجه‌دار (اتصال هوشمند) رد می‌شود تا بودجه روی پله‌های
+     * زنده خرج شود. برنده شدن شمارش را صفر می‌کند.
+     */
+    private const val RUNG_FAILS = "free_rung_fails"
+    fun freeRungFails(c: Context): String = p(c).getString(RUNG_FAILS, "{}") ?: "{}"
+    fun bumpRungFail(c: Context, key: String) {
+        val j = runCatching { JSONObject(freeRungFails(c)) }.getOrDefault(JSONObject())
+        j.put(key, j.optInt(key) + 1)
+        ed(c).putString(RUNG_FAILS, j.toString()).apply()
+    }
+    fun clearRungFail(c: Context, key: String) {
+        val j = runCatching { JSONObject(freeRungFails(c)) }.getOrDefault(JSONObject())
+        if (j.optInt(key) > 0) {
+            j.remove(key)
+            ed(c).putString(RUNG_FAILS, j.toString()).apply()
+        }
+    }
+
     // ── v2.22: شمارندهٔ اتصال موفق رایگان برای تبلیغ — فقط لایهٔ نمایش،
     //    هیچ ربطی به منطق اتصال ندارد؛ عدد پایدار در prefs می‌ماند.
     fun freeConnectCount(c: Context): Int = p(c).getInt("free_connect_count", 0)

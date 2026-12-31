@@ -216,6 +216,9 @@ interface Strings {
     // ── پشتیبانی آنلاین ──
     val supportOnline: String
     val supportSubChat: String
+    // v3.1 — پشتیبانی آنلاین ویژهٔ پرمیوم (روی قفل)
+    val supportPremiumLock: String
+    val supportPremiumLockSub: String
     val chatWith: String
     val aiOnline: String
     val chatWelcome: String
@@ -476,6 +479,8 @@ interface Strings {
     // ── اینترنت رایگان (v2.9.9) — شبکه‌ها + دکمهٔ پاور ──
     val freeTitle: String
     val freeSub: String
+    // v3.1 — دکمهٔ طلایی صفحهٔ اصلی: «پروتکل های رایگان»
+    val freeProtoTitle: String
     // v2.20 — نشان «آزمایشی» روی کارت بخش رایگان
     val freeBeta: String
     // v2.20 — زیرتب‌های تنظیمات (زبان و تم بیرون از تب‌ها هستند)
@@ -772,6 +777,8 @@ object EnStrings : Strings {
 
     override val supportOnline = "Online Support"
     override val supportSubChat = "AI chat · 24/7"
+    override val supportPremiumLock = "Online Support — Premium"
+    override val supportPremiumLockSub = "Go premium to chat with support"
     override val chatWith = "Support Chat"
     override val aiOnline = "AI assistant · online"
     override val chatWelcome = "Hi 👋 I'm the Mianboor assistant. Ask me anything — connection, plans, or your account."
@@ -1036,6 +1043,7 @@ object EnStrings : Strings {
     // ── free internet (v2.9.9) ──
     override val freeTitle = "Free Internet"
     override val freeSub = "No personal server — pick a protocol, hit power"
+    override val freeProtoTitle = "Free Protocols"
     // v2.20
     override val freeBeta = "BETA"
     override val setTabConn = "Connection"
@@ -1332,6 +1340,8 @@ object FaStrings : Strings {
 
     override val supportOnline = "پشتیبانی آنلاین"
     override val supportSubChat = "چت با دستیار هوشمند"
+    override val supportPremiumLock = "پشتیبانی آنلاین — پرمیوم"
+    override val supportPremiumLockSub = "برای گفت‌وگو با پشتیبانی، پرمیوم شو"
     override val chatWith = "چت پشتیبانی"
     override val aiOnline = "دستیار هوشمند · آنلاین"
     override val chatWelcome = "سلام 👋 دستیار میانبرم. هر سوالی داری بپرس — اتصال، پلن‌ها یا حسابت."
@@ -1594,6 +1604,7 @@ object FaStrings : Strings {
     // ── اینترنت رایگان (v2.9.9) ──
     override val freeTitle = "اینترنت رایگان"
     override val freeSub = "بدون سرور شخصی — پروتکل رو انتخاب کن و پاور رو بزن"
+    override val freeProtoTitle = "پروتکل های رایگان"
     // v2.20
     override val freeBeta = "آزمایشی"
     override val setTabConn = "اتصال"

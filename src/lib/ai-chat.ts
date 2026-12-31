@@ -78,6 +78,9 @@ export async function chatCompletion(
 
 const TG = "@member9";
 
+/** v3.1 — چرخش پاسخ عمومی تا کاربر همیشه یک متن ثابت نبیند */
+let generalIdx = 0;
+
 export function supportFallback(messages: ChatMessage[]): string {
   const last = [...messages].reverse().find((m) => m.role === "user");
   const q = (last?.content ?? "").toLowerCase();
@@ -152,8 +155,54 @@ export function supportFallback(messages: ChatMessage[]): string {
     return isFa ? "خواهش می‌کنم! 🙌 اگر چیز دیگه‌ای لازم داشتی در خدمتم." : "You're welcome! 🙌 Ping me anytime.";
   }
 
-  // پاسخ عمومی
-  return isFa
-    ? "این رو دقیق نمی‌دونم، ولی تیم میانبر در تلگرام " + TG + " خیلی سریع جواب می‌ده. دربارهٔ اتصال، سرورها، مصرف، خرید پرمیوم یا دعوت دوستان هم می‌تونی همین‌جا ازم بپرسی 🙂"
-    : "I'm not sure about that one — the Mianbar team on Telegram " + TG + " will help you quickly. You can also ask me here about connecting, servers, usage, Premium, or referrals 🙂";
+  // v3.1 — پوشش بیشترِ سؤال‌های واقعی کاربران
+  if (has("اینستاگرام", "instagram", "insta", "تلگرام وصل", "اپ باز نمیشه", "سایت باز نمیشه", "باز نمیشه", "open sites")) {
+    return isFa
+      ? "اگر «متصل» نشون می‌ده ولی اینستاگرام یا سایت‌ها باز نمی‌شن: یه‌بار قطع کن و دوباره وصل شو (به‌روزرسانی آخر رو هم نصب کن). درست نشد؟ از صفحهٔ «پروتکل‌های رایگان» یه پروتکل دیگه امتحان کن — هر شبکه‌ای با یه مسیر جواب می‌ده. باز حل نشد، اسم اپ و اپراتورت رو همین‌جا بنویس 🙏"
+      : "If it says connected but Instagram/sites don't open: disconnect and reconnect once (and install the latest update). Still stuck? Open the free protocols screen and try another protocol — every network works with a different path. If nothing helps, tell me the app name and your operator here 🙏";
+  }
+  if (has("وایرگارد", "wireguard", "لنترن", "lantern", "تور", "tor ", "سایفون", "psiphon", "پروتکل", "protocol")) {
+    return isFa
+      ? "هر پروتکل روی یه شبکه‌ای جواب می‌ده: اول تازه‌ترین آپدیت رو نصب کن (پروتکل‌ها و مسیرهای اتصال بهتر شدن). بعد از صفحهٔ «پروتکل‌های رایگان» یکی رو بزن — عدد زیر هر کدوم پینگ واقعیه. یکی‌شون وصل نشد؟ بقیه رو امتحان کن؛ اتصال هوشمند هم خودش بهترین مسیر رو پیدا می‌کنه."
+      : "Every protocol works on a different network: first install the latest update (protocols and connect paths improved). Then pick one from the free protocols screen — the number under each is the real ping. If one won't connect, try the others; Smart Connect also picks the best path automatically.";
+  }
+  if (has("قطع میشه", "قطع شدن", "دیسکانکت", "disconnect", "drop", "هر چند دقیقه")) {
+    return isFa
+      ? "قطع‌شدن‌های مکرر معمولاً از شبکهٔ اپراتوره: در تنظیمات «اتصال خودکار» و «تعویض خودکار سرور» رو روشن نگه دار تا اپ خودش سریع برمی‌گردونه. باز زیاد پیش اومد، بگو کی و کجا (وای‌فای یا دیتا) قطع می‌شه."
+      : "Frequent drops are usually the operator's network: keep Auto-Reconnect and Failover ON in Settings so the app restores the tunnel fast. If it keeps happening, tell me when it drops (Wi-Fi or mobile data).";
+  }
+  if (has("کیل سوئیچ", "kill switch", "کیل‌سوئیچ", "نشت", "leak")) {
+    return isFa
+      ? "کیل سوئیچ یعنی وقتی تونل بمیره، هیچ داده‌ای با آی‌پی واقعی بیرون نره — از تنظیمات → اتصال می‌تونی روشن/خاموشش کنی. برای حفظ امنیت روشن پیشنهاد می‌شه."
+      : "Kill Switch means if the tunnel dies, no traffic leaves with your real IP — toggle it in Settings → Connection. Keeping it ON is recommended for privacy.";
+  }
+  if (has("رفاند", "پس دادن", "پس گرفتن", "refund", "پول برگردد", "برگشت پول")) {
+    return isFa
+      ? "درخواست بازگشت وجه رو فقط تیم میانیار در تلگرام " + TG + " بررسی می‌کنن — شمارهٔ سفارش و رسید پرداخت رو بفرست تا سریع رسیدگی بشه."
+      : "Refund requests are handled only by the team on Telegram " + TG + " — send your order number and payment receipt for a quick review.";
+  }
+  if (has("حذف حساب", "دیتا پاک", "delete account", "remove account", "اطلاعاتم")) {
+    return isFa
+      ? "برای حذف حساب و پاک‌شدن کامل داده‌ها، از حساب → شناسهٔ دستگاه شمارهٔ دستگاهت رو کپی کن و به " + TG + " بفرست؛ تیم حذف حساب رو انجام می‌ده. داخل اپ هم دکمهٔ «حذف حساب» همهٔ داده‌های محلی رو پاک می‌کنه."
+      : "To delete your account and wipe all data, copy your device ID from Account → Device ID and send it to " + TG + "; the team will process it. The in-app Delete Account button clears all local data too.";
+  }
+  if (has("اعلان", "نوتیف", "notification", "پیام", "صندوق")) {
+    return isFa
+      ? "اعلان‌ها و پیام‌های تیم از «حساب → صندوق پیام‌ها» خونده می‌شن؛ پیام‌های خوانده‌نشده یه عدد طلایی کنارشون دارن."
+      : "Notices and team messages live in Account → Inbox; unread ones show a gold counter badge.";
+  }
+
+  // پاسخ عمومی — v3.1 سه‌گانه و چرخشی تا کاربر همیشه یک متن ثابت نبیند
+  generalIdx = (generalIdx + 1) % 3;
+  const genericFa = [
+    "این رو دقیق نمی‌دونم، ولی می‌تونی همین‌جا دربارهٔ اتصال، پروتکل‌های رایگان، مصرف، خرید پرمیوم یا دعوت دوستان بپرسی؛ یا در تلگرام " + TG + " تیم سریع جواب می‌ده 🙂",
+    "برای این مورد اطلاعات دقیق ندارم — پیامت رو با یه توضیح کوتاه‌تر بنویس یا از تلگرام " + TG + " کمک بگیر؛ سؤال‌های اتصال و پلن‌ها رو همین‌جا هم جواب می‌دم 🙂",
+    "هنوز روی این سؤال آموزش ندیدم! دربارهٔ اتصال، سرعت، پلن‌ها و حسابت همین‌جا بپرس یا سریع‌ترش: تلگرام " + TG + " 🙂",
+  ];
+  const genericEn = [
+    "I don't know that one precisely — ask me here about connecting, free protocols, usage, Premium or referrals, or reach the team on Telegram " + TG + " 🙂",
+    "Not sure about this one — rephrase briefly or get help on Telegram " + TG + "; I can answer connection and plan questions here too 🙂",
+    "I haven't learned that yet! Ask me about connection, speed, plans or your account here — or faster: Telegram " + TG + " 🙂",
+  ];
+  return isFa ? genericFa[generalIdx] : genericEn[generalIdx];
 }

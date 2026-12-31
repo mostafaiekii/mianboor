@@ -55,8 +55,9 @@ const val FREE_QUOTA_GB = 5
 
 /**
  * پنل حساب — کارت هویت دستگاه (کد دستگاه؛ v2.20: گذرواژه/حذف حساب حذف شد) + کارت پلن + مصرف + کارت «سرور فعلی»
- * با نوار سگمنتی و آمار ۲×۲ + گزینه‌های بیشتر (سوییچ‌های محافظت، صندوق پیام،
- * دعوت دوستان، پشتیبانی، شناسهٔ دستگاه، حریم خصوصی) + کیف پول + دکمهٔ ارتقا.
+ * با نوار سگمنتی و آمار ۲×۲ + صندوق پیام‌ها و پشتیبانی (v3.1 — مستقیماً روی
+ * صفحهٔ حساب، پشتیبانی آنلاین ویژهٔ پرمیوم) + گزینه‌های بیشتر (سوییچ‌های
+ * محافظت، تمدید، دعوت دوستان، شناسهٔ دستگاه، حریم خصوصی) + کیف پول + ارتقا.
  */
 @Composable
 fun AccountScreen(
@@ -328,6 +329,103 @@ fun AccountScreen(
                 }
             }
 
+            // ── v3.1 — صندوق پیام‌ها / پشتیبانی آنلاین / پشتیبانی تلگرام —
+            //   مستقیماً روی صفحهٔ حساب (بیرون از «گزینه‌های بیشتر») تا با یک نگاه
+            //   دیده شوند؛ اعلان و پشتیبانی از بیشتر حذف شدند.
+            // ── صندوق پیام‌ها ──
+            PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenInbox) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_bell), null, tint = mb.dim, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(t.inbox, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            if (unreadCount > 0) {
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "$unreadCount",
+                                    color = mb.night, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(mb.gold)
+                                        .padding(horizontal = 6.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                        Text(t.inboxRowSub, color = mb.dim, fontSize = 13.sp)
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
+            // ── پشتیبانی آنلاین — v3.1 ویژهٔ پرمیوم؛ در حالت همه‌رایگان مخفی،
+            //   برای کاربر غیرپرمیوم با نشان قفل و مسیر ارتقا ──
+            if (!freeAll) {
+                if (premium) {
+                    PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenSupportChat) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(ic(R.drawable.ic_sparkles), null, tint = mb.glow, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    val pulse = rememberInfiniteTransition(label = "supp")
+                                    val alpha by pulse.animateFloat(
+                                        initialValue = 1f,
+                                        targetValue = 0.25f,
+                                        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
+                                        label = "dot",
+                                    )
+                                    Box(
+                                        Modifier
+                                            .size(7.dp)
+                                            .alpha(alpha)
+                                            .clip(CircleShape)
+                                            .background(mb.glow),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(t.supportOnline, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                }
+                                Text(t.supportSubChat, color = mb.dim, fontSize = 13.sp)
+                            }
+                            FwdChevron(rtl)
+                        }
+                    }
+                } else {
+                    // قفل پرمیوم — لمس = مسیر ارتقا
+                    PanelCard(Modifier.padding(top = 12.dp), onClick = onUpgrade) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(ic(R.drawable.ic_crown), null, tint = mb.gold, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(t.supportPremiumLock, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                                Text(t.supportPremiumLockSub, color = mb.dim, fontSize = 13.sp)
+                            }
+                            Text(
+                                t.upgrade,
+                                color = mb.gold, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(mb.gold.copy(alpha = 0.15f))
+                                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // ── support (telegram) ──
+            PanelCard(Modifier.padding(top = 12.dp), onClick = onSupport) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(ic(R.drawable.ic_send), null, tint = mb.dim, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t.support, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                        Text(t.supportSub, color = mb.dim, fontSize = 13.sp)
+                    }
+                    FwdChevron(rtl)
+                }
+            }
+
             // ── تقسیم تونل — همیشه قابل‌مشاهده ──
             PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenSplit) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -359,33 +457,12 @@ fun AccountScreen(
                         Modifier.padding(top = 12.dp))
 
                     // ── صندوق پیام‌ها ──
-                    PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenInbox) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ic(R.drawable.ic_bell), null, tint = mb.dim, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t.inbox, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                    if (unreadCount > 0) {
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            "$unreadCount",
-                                            color = mb.night, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                                            modifier = Modifier
-                                                .clip(CircleShape)
-                                                .background(mb.gold)
-                                                .padding(horizontal = 6.dp, vertical = 1.dp),
-                                        )
-                                    }
-                                }
-                                Text(t.inboxRowSub, color = mb.dim, fontSize = 13.sp)
-                            }
-                            FwdChevron(rtl)
-                        }
-                    }
+                    // v3.1 — اعلان‌ها، پشتیبانی آنلاین و پشتیبانی تلگرام از این بخش
+                    //   حذف شدند؛ الان مستقیماً بالای همین صفحه (روی صفحهٔ حساب) هستند.
 
                     // ── تمدید اشتراک — توضیح‌دهنده ──
-                    PanelCard(Modifier.padding(top = 12.dp)) {
+                    // v3.1 — بازبینی پرمیوم: در حالت همه‌رایگان خرید/تمدید بی‌معناست — مخفی
+                    if (!freeAll) PanelCard(Modifier.padding(top = 12.dp)) {
                         Column {
                             Row(
                                 Modifier.fillMaxWidth().clickable { renewOpen = !renewOpen }.padding(16.dp),
@@ -418,8 +495,8 @@ fun AccountScreen(
                         }
                     }
 
-                    // ── دعوت دوستان (رفرال) ──
-                    PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenReferral) {
+                    // ── دعوت دوستان (رفرال) — v3.1: هدیهٔ پرمیوم دارد؛ در حالت همه‌رایگان مخفی ──
+                    if (!freeAll) PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenReferral) {
                         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                             Icon(ic(R.drawable.ic_users), null, tint = mb.glow, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(12.dp))
@@ -442,48 +519,7 @@ fun AccountScreen(
                         }
                     }
 
-                    // ── پشتیبانی آنلاین — چت هوشمند داخل اپ + نقطهٔ سبز چشمک‌زن ──
-                    PanelCard(Modifier.padding(top = 12.dp), onClick = onOpenSupportChat) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ic(R.drawable.ic_sparkles), null, tint = mb.glow, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    val pulse = rememberInfiniteTransition(label = "supp")
-                                    val alpha by pulse.animateFloat(
-                                        initialValue = 1f,
-                                        targetValue = 0.25f,
-                                        animationSpec = infiniteRepeatable(tween(750), RepeatMode.Reverse),
-                                        label = "dot",
-                                    )
-                                    Box(
-                                        Modifier
-                                            .size(7.dp)
-                                            .alpha(alpha)
-                                            .clip(CircleShape)
-                                            .background(mb.glow),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(t.supportOnline, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                Text(t.supportSubChat, color = mb.dim, fontSize = 13.sp)
-                            }
-                            FwdChevron(rtl)
-                        }
-                    }
-
-                    // ── support (telegram) ──
-                    PanelCard(Modifier.padding(top = 12.dp), onClick = onSupport) {
-                        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(ic(R.drawable.ic_send), null, tint = mb.dim, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(t.support, color = mb.ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                                Text(t.supportSub, color = mb.dim, fontSize = 13.sp)
-                            }
-                            FwdChevron(rtl)
-                        }
-                    }
+                    // ── پشتیبانی آنلاین و پشتیبانی تلگرام — v3.1 منتقل شدند به بالای صفحهٔ حساب ──
 
                     // ── device id ──
                     PanelCard(Modifier.padding(top = 12.dp), onClick = {

@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
+import org.json.JSONObject
 
 /**
  * سرویس تونل میانبر — نسخهٔ ۲:
@@ -263,7 +264,13 @@ class MianboorVpnService : VpnService() {
         val family: List<Rung> = when (protocol) {
             "aether" -> listOf(aether(AetherEngine.Mode.MASQUE_H3_FIREWALL), aether(AetherEngine.Mode.MASQUE_H3_AGGRESSIVE), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL))
             "lan" -> listOf(aether(AetherEngine.Mode.MASQUE_H2_FIREWALL), aether(AetherEngine.Mode.MASQUE_H2_GFW), aether(AetherEngine.Mode.MASQUE_H3_GFW))
-            "wgae" -> listOf(aether(AetherEngine.Mode.WG), aether(AetherEngine.Mode.GOOL), aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
+            // v3.1 — وایرگارد واقعاً وصل نمی‌شد: نردبان قبلی کاملاً UDP بود
+            // (WG → GOOL که وایرگارد داخل وایرگارد است → MASQUE روی H3/QUIC)،
+            // و روی شبکه‌هایی که UDP بین‌المللی را می‌خفنند هر سه پله بی‌سروصدا
+            // می‌مردند و بودجه پیش از رسیدن به پلهٔ TCP سر می‌کشید. حالا
+            // MASQUE روی H2+فرگمنت (TCP خالص) پلهٔ دوم است — UDP مرده باشد
+            // همین پله اتصال را نجات می‌دهد.
+            "wgae" -> listOf(aether(AetherEngine.Mode.WG), aether(AetherEngine.Mode.MASQUE_H2_FIREWALL), aether(AetherEngine.Mode.GOOL))
             "gool" -> listOf(aether(AetherEngine.Mode.GOOL), aether(AetherEngine.Mode.WG), aether(AetherEngine.Mode.MASQUE_H3_FIREWALL))
             "tor" -> listOf(
                 aether(AetherEngine.Mode.TOR),
@@ -283,11 +290,24 @@ class MianboorVpnService : VpnService() {
         )
 
         // حافظهٔ برنده: اگر پله‌ای از همین خانواده قبلاً ترافیک رد کرده، اول بیاید
+        // v3.1 — حافظهٔ مرده‌ها: پله‌ای که ۲ بار پشت‌هم ترافیک واقعی رد نکرد
+        //   («پلهٔ مرده») در نردبانِ بودجه‌دار (اتصال هوشمند) رد می‌شود تا بودجه
+        //   روی پله‌های زنده خرج شود؛ تپ مستقیم روی خانه (بدون بودجه) همچنان
+        //   همهٔ پله‌ها را امتحان می‌کند — تصمیم کاربر مهم‌تر از حافظه است.
         val winner = AppPrefs.freeLastWinner(this)
+        val deadRungs = runCatching {
+            val j = JSONObject(AppPrefs.freeRungFails(this))
+            j.keys().asSequence().filter { j.optInt(it) >= 2 }.toSet()
+        }.getOrDefault(emptySet())
         val ladder = (family + guarantee).let { full ->
-            if (winner.isNotBlank()) {
+            val ordered = if (winner.isNotBlank()) {
                 full.filter { it.key == winner } + full.filter { it.key != winner }
             } else full
+            if (budgetMs > 0L && deadRungs.isNotEmpty()) {
+                val alive = ordered.filter { it.key !in deadRungs }
+                // همهٔ پله‌ها مرده‌اند؟ یعنی شبکهٔ همین الان بد است — از صفر امتحان کن
+                if (alive.isNotEmpty()) alive else ordered
+            } else ordered
         }
         val familyKeys = family.map { it.key }.toHashSet()
 
@@ -296,12 +316,11 @@ class MianboorVpnService : VpnService() {
         // v2.35.1 — ریشهٔ واقعی «وایرگارد/لنترن وصل نمی‌شوند»: سقفِ اپ به‌صورت
         // ددلاینِ کل نردبان اعمال می‌شد و پلهٔ اول (بودجهٔ داخلی ۷۵ ثانیه‌ای‌اش)
         // کل سقف را می‌خورد؛ پله‌های پشتیبان (Gool، Masque، سایفون) هرگز اجرا
-        // نمی‌شدند — «وایرگارد» عملاً فقط یک تلاشِ UDP بود. حالا سقفِ اپ بین
-        // پله‌ها «توزیع» می‌شود: برندهٔ قبلی ۴۰٪، پلهٔ اول خانواده ۳۵٪، بقیهٔ
-        // خانواده ۲۰٪ و هر پلهٔ ضمانت (سایفون/مسیر ضد-DPI) ۲۵٪ — همه با
-        // کفِ حداقلی (خانواده ۹ ثانیه، ضمانت ۱۲ ثانیه). اگر باقی‌ماندهٔ سقف
-        // کمتر از حداقل شد، نردبان صادقانه تمام می‌شود. برای اتصال‌های بدون
-        // سقف (رفتار قدیمی) بودجهٔ داخلی هر پله سر جایش است.
+        // نمی‌شدند. حالا سقفِ اپ بین پله‌ها «توزیع» می‌شود (نسبت‌ها بالا ↙) و
+        // پله‌های مرده از نردبان بودجه‌دار حذف می‌شوند تا بودجه واقعاً به پلهٔ
+        // ضمانت (سایفون/مسیر TCP ضد-DPI) برسد. اگر باقی‌ماندهٔ سقف کمتر از حداقل
+        // شد، نردبان صادقانه تمام می‌شود. برای اتصال‌های بدون سقف (تپ مستقیم)
+        // بودجهٔ داخلی هر پله سر جایش است.
         val ladderDeadline = System.currentTimeMillis() +
             (if (budgetMs > 0L) budgetMs else 270_000L)
         var attempted = false
@@ -316,8 +335,10 @@ class MianboorVpnService : VpnService() {
             kotlin.coroutines.coroutineContext.ensureActive()
             val left = ladderDeadline - System.currentTimeMillis()
             // توزیع سقف اپ بین پله‌ها — نه خوردنِ همهٔ سقف توسط پلهٔ اول:
-            // برندهٔ قبلی ۴۰٪ · پلهٔ اول خانواده ۳۵٪ · بقیهٔ خانواده ۲۰٪ ·
-            // هر پلهٔ ضمانت ۲۵٪ — با کف حداقلی (خانواده ۹s، ضمانت و برنده ۱۲s)
+            // v3.1 — برندهٔ قبلی ۴۰٪ · پلهٔ اول خانواده ۳۰٪ · بقیهٔ خانواده ۱۵٪ ·
+            // هر پلهٔ ضمانت ۲۲٪ — با کف حداقلی (خانواده ۹s، ضمانت ۱۰s، برنده ۱۲s)
+            // سهم ضمانت بلندتر شده تا سایفون/مسیر ضد-DPI واقعاً فرصت اجرا داشته باشند
+            // (قبلاً با سقف ۳۰s، سهمِ ضمانت زیر کف می‌افتاد و هرگز اجرا نمی‌شد).
             val share = if (budgetMs > 0L) {
                 when {
                     rung.key == winner ->
@@ -325,13 +346,13 @@ class MianboorVpnService : VpnService() {
                     rung.key in familyKeys -> {
                         if (!familyFirstUsed) {
                             familyFirstUsed = true
-                            (budgetMs * 0.35).toLong().coerceAtLeast(9_000L)
+                            (budgetMs * 0.30).toLong().coerceAtLeast(9_000L)
                         } else {
-                            (budgetMs * 0.20).toLong().coerceAtLeast(9_000L)
+                            (budgetMs * 0.15).toLong().coerceAtLeast(9_000L)
                         }
                     }
                     else ->
-                        (budgetMs * 0.25).toLong().coerceAtLeast(12_000L)
+                        (budgetMs * 0.22).toLong().coerceAtLeast(10_000L)
                 }
             } else rung.budgetMs
             val budget = minOf(rung.budgetMs, share, left)
@@ -344,6 +365,7 @@ class MianboorVpnService : VpnService() {
             kotlin.coroutines.coroutineContext.ensureActive()
             if (port == null) {
                 FreeEngine.stopAll()
+                AppPrefs.bumpRungFail(this, rung.key)
                 continue
             }
             // قرارداد «هندشیک ≠ وصل» — ترافیک واقعی تا پایان بودجهٔ پله باید رد شود
@@ -352,9 +374,11 @@ class MianboorVpnService : VpnService() {
             kotlin.coroutines.coroutineContext.ensureActive()
             if (ping != null) {
                 AppPrefs.setFreeLastWinner(this, rung.key)
+                AppPrefs.clearRungFail(this, rung.key)
                 return port
             }
             FreeEngine.stopAll()
+            AppPrefs.bumpRungFail(this, rung.key)
         }
         FreeEngine.stopAll()
         return null
@@ -394,17 +418,22 @@ class MianboorVpnService : VpnService() {
         // 2) Bring up the TUN interface first (independent of xray boot — saves
         //    the whole establish() latency out of the critical connect path)
         //    v2.7: حالت پروکسی (proxyMode) — بدون TUN؛ فقط سوکس/HTTP لوکال
+        //
+        //    v3.1 — ریشهٔ واقعی «متصل میشه ولی اینستاگرام/سایت‌ها باز نمیشن» (بخش ۱):
+        //    TUN قبلاً مسیر IPv6 (::/0) را هم می‌ربود؛ همهٔ موتورها با فلگ ۴- فقط
+        //    IPv4 می‌فهمند و خیلی از خروجی‌های رایگان هم IPv6 ندارند — یعنی هر
+        //    جریانی که آدرس IPv6 مقصد داشت داخل تونل می‌مُرد. از این نسخه TUN
+        //    فقط IPv4 را می‌رباید؛ ترافیک IPv6 به شبکهٔ واقعی گوشی برمی‌گردد
+        //    (جایی که IPv6 نبود، اپ فوراً روی IPv4 سقوط می‌کند و وارد تونل می‌شود).
         val proxyOnly = AppPrefs.proxyMode(this)
         if (tun == null && !proxyOnly) {
             val builder = Builder()
                 .setSession("Mianboor")
                 .setMtu(MTU)
                 .addAddress("198.18.0.2", 32)
-                .addAddress("fdfe:dcba:9876::1", 128)
                 .addDnsServer("8.8.8.8")
                 .addDnsServer("1.1.1.1")
                 .addRoute("0.0.0.0", 0)
-                .addRoute("::", 0)
             if (mp != null || socks != null) {
                 // v2.4 حالت پروکسی تلگرام: اول فقط اپ‌های تلگرام وارد TUN می‌شوند —
                 // خود اپ هم چون در لیست نیست خودکار بیرون می‌ماند (ترافیک xray/پل لوپ نمی‌کند).
@@ -454,6 +483,7 @@ class MianboorVpnService : VpnService() {
         // پلهٔ برندهٔ آخرین اتصال (AppPrefs.freeLastWinner) اول امتحان می‌شود
         // تا reconnect سریع باشد.
         var engineMode = false
+        var engineSocksPort = 0
         if (server.protocol in ENGINE_PROTOCOLS) {
             engineMode = true
             engineActive = true
@@ -462,58 +492,64 @@ class MianboorVpnService : VpnService() {
                 "هیچ مسیر واقعی روی این شبکه بالا نیامد",
                 "نردبان کامل امتحان شد — خانهٔ دیگری را انتخاب کن یا اپراتور را عوض کن",
             )
+            // v3.1 — پورت واقعی موتور جدا نگه داشته می‌شود تا اگر زنجیرهٔ فیلتر
+            // (هستهٔ DNS/گاردین) به هر دلیلی ترافیک را پاس نکرد، بتوانیم مستقیم
+            // به خود موتور برگردیم — اتصال مقدم بر فیلتر است.
+            engineSocksPort = port
             // v2.34 — نردبان فقط وقتی برنده است که ترافیک واقعی رد شده باشد؛
             // پس اینجا همان نقطهٔ «تأیید واقعی» است
             VpnState.bumpProgress(70, "عبور ترافیک واقعی")
-            // v2.29 — گاردین در حالت موتور: مشکل واقعی این بود که در این حالت
-            // هستهٔ xray اصلاً بالا نمی‌آید و ترافیک TUN مستقیم به سوکسِ موتور
-            // می‌رود — یعنی قوانین مسدودسازی گاردین هیچ اثری نداشتند (دقیقاً
-            // گزارشِ «با فعال بودن پورن و تبلیغات یوتیوب باز هم باز می‌شوند»).
-            // راه‌حل: یک هستهٔ xray سبکِ «فقط فیلتر» بین tun2socks و موتور:
+            // v2.29 — گاردین در حالت موتور: یک هستهٔ xray سبک بین tun2socks و موتور:
             //   TUN → سوکسِ این هسته (قوانین گاردین اینجا اعمال می‌شود) → سوکسِ موتور
-            // اگر این هسته به هر دلیلی بالا نیاید، اتصال مستقیم به موتور ادامه
-            // پیدا می‌کند — اتصال مقدم بر فیلتر است.
+            //
+            // v3.1 — «متصل ولی هیچ سایتی باز نمیشود» ریشهٔ دوم (بخش ۱): این هسته
+            //   فقط وقتی گاردین روشن بود بالا می‌آمد؛ بدون آن، DNS (UDP/53) مستقیم
+            //   به سوکسِ موتور می‌رفت — Tor اصلاً UDP نمی‌فهمد، سایفون هم قابل اعتماد
+            //   نیست؛ نتیجه: هر نشست موتورداری که TCP-probe را پاس می‌کرد «متصل»
+            //   نشان داده می‌شد ولی هیچ نام‌دامنه‌ای resolve نمی‌شد = اتصالِ دروغین.
+            //   حالا این هسته «بدون شرط» بالای می‌آید: DNS همهٔ نشست‌های موتوردار
+            //   از همین‌جا (رزولورهای در دسترس ایران، مستقیم) جواب می‌گیرد؛ قوانین
+            //   گاردین اگر روشن باشند روی همان هسته اعمال می‌شوند. اگر بالا نیامد،
+            //   مثل قبل مستقیم به موتور ادامه می‌دهیم — اتصال مقدم بر فیلتر است.
             val gset = AppPrefs.guardian(this@MianboorVpnService)
-            if (gset.isNotEmpty()) {
-                val chainOk = runCatching {
-                    var appPort = AppPrefs.socksPort(this@MianboorVpnService)
-                    if (appPort == port || isPortBusy(appPort)) appPort = freeSocksPort(appPort)
-                    // هرگز پورت موتور را اشغال نکن — ورودی و خروجی یکی شود یعنی حلقهٔ بی‌پایان
-                    if (appPort == port) return@runCatching false
-                    val gFile = File(filesDir, "xray-guard.json")
-                    gFile.writeText(
-                        XrayConfigBuilder.buildGuardianChainConfig(
-                            gset,
-                            AppPrefs.blockQuic(this@MianboorVpnService),
-                            appPort,
-                            port,
-                            listenAll = AppPrefs.tetherOn(this@MianboorVpnService) && !proxyOnly,
-                        ),
-                    )
-                    val gbin = File(applicationInfo.nativeLibraryDir, "libxray.so")
-                    if (!gbin.exists()) return@runCatching false
-                    runCatching { xray?.destroy() }
-                    runCatching { File(filesDir, "xray.log").writeText("") }
-                    val gproc = ProcessBuilder(gbin.absolutePath, "run", "-c", gFile.absolutePath)
-                        .redirectErrorStream(true)
-                        .start()
-                    xray = gproc
-                    Thread {
-                        runCatching {
-                            gproc.inputStream.bufferedReader().forEachLine { line ->
-                                runCatching { File(filesDir, "xray.log").appendText(line + "\n") }
-                            }
+            val chainOk = runCatching {
+                var appPort = AppPrefs.socksPort(this@MianboorVpnService)
+                if (appPort == port || isPortBusy(appPort)) appPort = freeSocksPort(appPort)
+                // هرگز پورت موتور را اشغال نکن — ورودی و خروجی یکی شود یعنی حلقهٔ بی‌پایان
+                if (appPort == port) return@runCatching false
+                val gFile = File(filesDir, "xray-guard.json")
+                gFile.writeText(
+                    XrayConfigBuilder.buildGuardianChainConfig(
+                        gset,
+                        AppPrefs.blockQuic(this@MianboorVpnService),
+                        appPort,
+                        port,
+                        listenAll = AppPrefs.tetherOn(this@MianboorVpnService) && !proxyOnly,
+                    ),
+                )
+                val gbin = File(applicationInfo.nativeLibraryDir, "libxray.so")
+                if (!gbin.exists()) return@runCatching false
+                runCatching { xray?.destroy() }
+                runCatching { File(filesDir, "xray.log").writeText("") }
+                val gproc = ProcessBuilder(gbin.absolutePath, "run", "-c", gFile.absolutePath)
+                    .redirectErrorStream(true)
+                    .start()
+                xray = gproc
+                Thread {
+                    runCatching {
+                        gproc.inputStream.bufferedReader().forEachLine { line ->
+                            runCatching { File(filesDir, "xray.log").appendText(line + "\n") }
                         }
-                    }.start()
-                    val up = waitForSocks(appPort, timeoutMs = 6000)
-                    if (up) socksPort = appPort
-                    up
-                }.getOrDefault(false)
-                if (!chainOk) {
-                    runCatching { xray?.destroy() }
-                    xray = null
-                    socksPort = port
-                }
+                    }
+                }.start()
+                val up = waitForSocks(appPort, timeoutMs = 6000)
+                if (up) socksPort = appPort
+                up
+            }.getOrDefault(false)
+            if (!chainOk) {
+                runCatching { xray?.destroy() }
+                xray = null
+                socksPort = port
             }
         } else {
             // نشست موتوردار قبلی (اگر بود) خاموش شود — xray جایگزین می‌شود
@@ -634,18 +670,30 @@ class MianboorVpnService : VpnService() {
         // v2.16.0: موتورهای مستقل قبل از رسیدن به این نقطه در نردبان خودشان
         // تأیید واقعی ترافیک گرفته‌اند — اینجا فقط نگهبانِ probe تکی است.
         if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
-            if (engineMode || sbMode) {
-                throw ConnectFail(
-                    "تونل بالا آمد ولی ترافیک رد نشد",
-                    "این مسیر روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
-                )
-            } else {
-                val healed = bootCore(minimal = true) &&
+            // v3.1 — اگر موتور زنده است ولی زنجیرهٔ فیلتر (هستهٔ DNS/گاردین) ترافیک
+            // را پاس نمی‌کند، یک بار مستقیم روی خود موتور امتحان کن؛ درست بود →
+            // بدون فیلتر ادامه بده (اتصال مقدم بر فیلتر).
+            val engineDirectProbe = engineMode && engineSocksPort > 0 && socksPort != engineSocksPort &&
+                runCatching {
+                    runCatching { xray?.destroy() }
+                    xray = null
+                    socksPort = engineSocksPort
                     RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null
-                if (!healed) throw ConnectFail(
-                    "تونل بالا آمد ولی ترافیک رد نشد",
-                    "سرور پورت باز دارد اما تونل واقعی کار نمی‌کند — " + xrayTail(),
-                )
+                }.getOrDefault(false)
+            if (!engineDirectProbe) {
+                if (engineMode || sbMode) {
+                    throw ConnectFail(
+                        "تونل بالا آمد ولی ترافیک رد نشد",
+                        "این مسیر روی این شبکه جواب نمی‌دهد — خانهٔ دیگری را امتحان کن",
+                    )
+                } else {
+                    val healed = bootCore(minimal = true) &&
+                        RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) != null
+                    if (!healed) throw ConnectFail(
+                        "تونل بالا آمد ولی ترافیک رد نشد",
+                        "سرور پورت باز دارد اما تونل واقعی کار نمی‌کند — " + xrayTail(),
+                    )
+                }
             }
         }
         // v2.34 — اینجا یعنی درخواست واقعی HTTPS از دل تونل جواب گرفته است
@@ -940,7 +988,6 @@ class MianboorVpnService : VpnService() {
         tunnel:
           mtu: $MTU
           ipv4: 198.18.0.1
-          ipv6: 'fc00::1'
           tcp:
             buffer-size: 1024
             keep-alive: 15

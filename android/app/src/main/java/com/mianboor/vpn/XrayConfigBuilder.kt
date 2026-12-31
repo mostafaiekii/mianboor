@@ -674,6 +674,12 @@ object XrayConfigBuilder {
         // همیشه یک سرور سادهٔ پشتیبان آخر لیست هست تا resolve هیچ‌وقت گیر نکند.
         // حالت پروکسی تلگرام: کوئری‌های DNS مستقیم می‌روند (نه از تونل) — پس
         // رزولورهایی می‌خواهیم که در ایران هم جواب بدهند (شکن + گوگل پشتیبان)
+        //
+        // v3.1 — ریشهٔ سوم «متصل ولی سایت‌ها باز نمی‌شوند»: رزولور پیش‌فرض فقط
+        //   plain UDP بود (8.8.8.8) و از دل خروجی رایگان پرسیده می‌شد؛ خیلی از
+        //   خروجی‌های رایگان UDP را رد می‌کنند یا مفقود می‌کنند → resolve معلق.
+        //   پیش‌فرض حالا DoH (TCP+TLS از دل تونل — روی هر خروجی زنده است) + پشتیبانِ
+        //   plain؛ حالت‌های انتخابی کاربر (cf/google/custom) هم پشتیبانِ plain می‌گیرند.
         val dnsServers = if (tgOnly) {
             JSONArray().put("178.22.122.100").put("185.51.200.2").put("8.8.8.8")
         } else when (dnsMode) {
@@ -683,10 +689,10 @@ object XrayConfigBuilder {
                 val arr = JSONArray()
                 val ip = dnsCustom.trim()
                 if (ip.isNotEmpty()) arr.put(ip)
-                arr.put("8.8.8.8").put("1.1.1.1")
+                arr.put("https://1.1.1.1/dns-query").put("8.8.8.8").put("1.1.1.1")
                 arr
             }
-            else -> JSONArray().put("8.8.8.8").put("1.1.1.1")
+            else -> JSONArray().put("https://1.1.1.1/dns-query").put("1.1.1.1").put("8.8.8.8")
         }
         val dns = JSONObject()
             .put("queryStrategy", "UseIPv4")
@@ -694,11 +700,13 @@ object XrayConfigBuilder {
             .put("servers", dnsServers)
 
         val rules = JSONArray()
-            // ۱) هِج DNS: همهٔ کوئری‌های UDP/53 از ماژول DNS محلی جواب می‌گیرند
+            // ۱) هِج DNS: همهٔ کوئری‌های پورت ۵۳ (UDP و TCP) از ماژول DNS محلی جواب می‌گیرند
+            //    v3.1 — TCP هم افزوده شد: کوئری‌هایی که بعد از پاسخِ TC-bit یا سوختنِ UDP
+            //    روی DNS-over-TCP می‌افتند قبلاً از تونل می‌رفتند و به UDP معلق می‌افتند
             .put(
                 JSONObject().put("type", "field")
                     .put("inboundTag", JSONArray(listOf("socks-in")))
-                    .put("port", 53).put("network", "udp")
+                    .put("port", 53).put("network", "tcp,udp")
                     .put("outboundTag", "dns-out")
             )
         if (effBlockQuic) {
@@ -818,11 +826,12 @@ object XrayConfigBuilder {
             .put("disableCache", false)
             .put("servers", dnsServers)
         val rules = JSONArray()
-            // هِج DNS: کوئری‌های UDP/53 از ماژول DNS محلی جواب می‌گیرند
+            // هِج DNS: کوئری‌های پورت ۵۳ (UDP و TCP) از ماژول DNS محلی جواب می‌گیرند
+            // v3.1 — TCP هم افزوده شد (همان دلیلِ کانفیگ اصلی)
             .put(
                 JSONObject().put("type", "field")
                     .put("inboundTag", JSONArray(listOf("socks-in")))
-                    .put("port", 53).put("network", "udp")
+                    .put("port", 53).put("network", "tcp,udp")
                     .put("outboundTag", "dns-out")
             )
         if (blockQuic) {

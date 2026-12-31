@@ -580,7 +580,7 @@ fun HomeScreen(
                 }
             }
 
-            // ── v2.36 — دکمهٔ طلایی «اینترنت رایگان» — نسخهٔ سبک کارت قبلی ──
+            // ── v3.1 — دکمهٔ طلایی «پروتکل های رایگان» — نسخهٔ سبک کارت قبلی ──
             // دکمهٔ «رایگان» از نوار پایین به همین‌جا منتقل شد؛ پروتکل‌ها شناور
             // داخل دکمه‌اند و هر ۱۰ ثانیه یک رفلکس نور مورب از روی آن می‌گذرد.
             // لمس دکمه = صفحهٔ کامل بخش رایگان با پینگ واقعی هر خانه.
@@ -643,7 +643,7 @@ fun HomeScreen(
                 ) {
                     Icon(ic(R.drawable.ic_globe), null, tint = mb.gold, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text(t.freeTitle, color = mb.gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(t.freeProtoTitle, color = mb.gold, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.width(10.dp))
                     // پروتکل‌های شناور — فقط اسم‌ها، کوچک و آرام، بدون شلوغی
                     Row(
@@ -874,11 +874,57 @@ private fun PowerRing(on: Boolean, busy: Boolean, blocked: Boolean = false, prog
                 drawCircle(mb.panelEdge, radius = rOuter, style = Stroke(4.dp.toPx()))
             }
         }
+        // v3.1 — قرص شیشه‌ای خیلی نرم: پایهٔ نیمه‌شفاف به‌جای پنلِ توپر،
+        // لبهٔ بالایی روشن‌تر از پایین، یک هایلایت مایلِ ثابت و یک خطِ لبهٔ
+        // شیشه — ترکیبی که حس «بلورِ نرم» می‌دهد بدون هزینهٔ blur واقعی.
         Box(
             Modifier
                 .size(128.dp)
                 .clip(CircleShape)
-                .background(mb.panel),
+                .background(
+                    Brush.verticalGradient(
+                        0f to mb.panel.copy(alpha = if (mb.light) 0.62f else 0.50f),
+                        0.55f to mb.panel.copy(alpha = if (mb.light) 0.48f else 0.34f),
+                        1f to mb.panel.copy(alpha = if (mb.light) 0.38f else 0.22f),
+                    ),
+                )
+                .drawWithContent {
+                    drawContent()
+                    // هایلایت شیشه — موج نوری ثابت از بالا-راست به پایین-چپ
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (mb.light) 0.50f else 0.22f),
+                                Color.White.copy(alpha = 0.04f),
+                                Color.Transparent,
+                                Color.Transparent,
+                            ),
+                            start = Offset(size.width * 0.12f, 0f),
+                            end = Offset(size.width * 0.72f, size.height),
+                        ),
+                    )
+                    // هستهٔ نور مرکزی — عمقِ شیشه
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (mb.light) 0.28f else 0.10f),
+                                Color.Transparent,
+                            ),
+                            center = Offset(size.width * 0.5f, size.height * 0.34f),
+                            radius = size.width * 0.55f,
+                        ),
+                        radius = size.width * 0.55f,
+                        center = Offset(size.width * 0.5f, size.height * 0.34f),
+                    )
+                }
+                .border(
+                    1.dp,
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = if (mb.light) 0.75f else 0.42f),
+                        1f to Color.White.copy(alpha = if (mb.light) 0.10f else 0.05f),
+                    ),
+                    CircleShape,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             if (!on && busy && progress > 0 && progress < 100) {

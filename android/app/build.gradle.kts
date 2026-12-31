@@ -41,11 +41,11 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 69
+        versionCode = 70
         // v2.36 — ریست نسخه: «دورهٔ ۳» — از اینجا به بعد نسخه‌های تمیز
         // 3.0.0 / 3.0.1 / 3.1.0 … شمرده می‌شوند (versionCode مثل قبل پیوسته
         // بالا می‌رود تا منطق آپدیت‌یاب نشکند)
-        versionName = "3.0.0"
+        versionName = "3.1.0"
 
         ndk {
             abiFilters += "arm64-v8a"

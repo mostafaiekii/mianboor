@@ -1899,18 +1899,20 @@ private fun MbAppInner(
     // v2.35.1 — ریشهٔ «وایرگارد/لنترن وصل نمی‌شوند»: بودجهٔ کوتاهِ قبلی با
     // ددلاینِ تک‌پله‌ای سرویس ترکیب شده بود و فقط پلهٔ اول نردبان اجرا می‌شد.
     // حالا سرویس سقف را بین پله‌ها توزیع می‌کند و بودجهٔ اینجا هم بلندتر شده
-    // تا وایرگارد (اسکن + هندشیک UDP) و لنترن (سه پلهٔ MASQUE) واقعاً شانس
-    // داشته باشند؛ تپ مستقیم روی خانهٔ موتوردار بلندتر از نردبان سریع است.
+    // تا وایرگارد (اسکن + هندشیک UDP) و لنترن واقعاً شانس داشته باشند؛
+    // تپ مستقیم روی خانهٔ موتوردار بلندتر از نردبان سریع است.
+    // v3.1 — نردبان سریع: وایرگارد ۴۵s (اول UDP، بعد مسیر TCP) و بقیهٔ
+    // موتورها ۳۰s؛ با توزیعِ جدیدِ سرویس، پلهٔ ضمانت (سایفون) هم واقعاً اجرا می‌شود.
     fun ladderBudgetMs(p: String): Long = when (p) {
-        "wgae" -> 30_000L
+        "wgae" -> 45_000L
         "tor" -> 30_000L
-        "psiphon", "lan", "gool", "aether" -> 22_000L
+        "psiphon", "lan", "gool", "aether" -> 30_000L
         else -> 10_000L
     }
 
     /** تپ مستقیم روی خانهٔ موتوردار / وصل دوبارهٔ همان کانفیگ. */
     fun directBudgetMs(p: String): Long = when (p) {
-        "wgae" -> 50_000L
+        "wgae" -> 60_000L
         "tor" -> 45_000L
         "psiphon", "lan", "gool", "aether" -> 45_000L
         else -> 0L
@@ -2105,7 +2107,15 @@ private fun MbAppInner(
         }
 
         // ۳) وایرگارد — سریع‌ترین کلاس وقتی UDP زنده است؛ بعد از پینگ‌دارهای تازه
-        out.add(wgEntry)
+        // v3.1 — پلهٔ مرده (۲ بار پشت‌هم شکست) در نردبان هوشمند رد می‌شود؛
+        //   تپ مستقیم روی خانهٔ وایرگارد همچنان کامل امتحان می‌کند
+        val rungDead = { key: String ->
+            runCatching {
+                val j = org.json.JSONObject(AppPrefs.freeRungFails(context))
+                j.optInt(key) >= 2
+            }.getOrDefault(false)
+        }
+        if (!rungDead("ae-wg")) out.add(wgEntry)
 
         // ۴) تا ~۶ کاندید بدون پینگ تازه — سرویس واقعی‌سنجی می‌کند؛ مرد = پلهٔ بعدی
         val used = out.map { it.first.link }.toHashSet()
@@ -2120,7 +2130,7 @@ private fun MbAppInner(
         }
 
         // ۵) سایفون و بقیهٔ موتورها — کندترین کلاس؛ موتور واقعی بدون کانفیگ
-        out.add(
+        if (!rungDead("psiphon")) out.add(
             ConfigItem(
                 key = "free-fast:psiphon",
                 name = "Psiphon",
@@ -2144,7 +2154,12 @@ private fun MbAppInner(
             "aether" to ("aether://v1" to "Masque"),
             "tor" to ("tor://v1" to "Tor"),
         )
+        // v3.1 — اولین پلهٔ زندهٔ هر موتور در نردبان سرویس معیار است؛
+        //   کل پلهٔ موتوردار فقط وقتی رد می‌شود که پلهٔ اولش مرده باشد
+        //   (لنترن → ae-masque-h2-fw، ماسک → ae-masque-h3-fw، تور → ae-tor)
+        val engineFirstRung = mapOf("lan" to "ae-masque-h2-fw", "aether" to "ae-masque-h3-fw", "tor" to "ae-tor")
         for ((proto, marker) in engines) {
+            if (rungDead(engineFirstRung[proto] ?: "")) continue
             val (link, label) = marker
             out.add(
                 ConfigItem(
@@ -3140,7 +3155,9 @@ private fun MbAppInner(
                         onUpgrade = { if (!freeAll) plansReason = "renew" },
                         onSupport = { openTelegram() },
                         onOpenReferral = { screen = Screen.REFERRAL },
-                        onOpenSupportChat = { screen = Screen.SUPPORT },
+                        // v3.1 — چت پشتیبانی ویژهٔ پرمیوم؛ دور زدن UI هم بسته است
+                        // (این مسیر فقط از ردیف پرمیوم‌شدهٔ حساب باز می‌شود، ولی سفت‌کاریِ مضاعف)
+                        onOpenSupportChat = { if (premium) screen = Screen.SUPPORT else plansReason = "renew" },
                         onOpenWallet = {
                             loadWallet()
                             screen = Screen.WALLET

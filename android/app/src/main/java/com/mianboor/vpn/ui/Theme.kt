@@ -23,11 +23,13 @@ data class MbColors(
 )
 
 /**
- * v2.36 — فقط دو تم: تیرهٔ مشکی و روشنِ سفید. تم‌های قدیمی (Midnight/Forest/
- * Rose/Slate/Sand) حذف شدند؛ نام‌های ذخیره‌شدهٔ قدیمی با themOf مهاجرت می‌شوند.
+ * v2.36 — دو تم تیره/روشن. v3.1 — خاکستری هم اضافه شد (بین مشکی و سفید،
+ * محو و آرام). تم‌های قدیمی (Midnight/Forest/Rose/Slate/Sand) حذف شده‌اند؛
+ * نام‌های ذخیره‌شدهٔ قدیمی با themOf مهاجرت می‌شوند.
  */
 enum class ThemeName(val labelEn: String, val labelFa: String) {
     DARK("Dark", "تیره"),
+    GREY("Grey", "خاکستری"),
     LIGHT("Light", "روشن"),
 }
 
@@ -51,10 +53,19 @@ object MbThemes {
         up = Color(0xFF6E519D), light = true,
     )
 
+    /** v3.1 — خاکستری: بین مشکی و سفید؛ پس‌زمینهٔ خاکستریِ نرم با همان لهجه‌ها. */
+    val GREY = MbColors(
+        night = Color(0xFF191A1C), panel = Color(0xFF242628), panelEdge = Color(0xFF36393C),
+        ink = Color(0xFFE9EAEC), dim = Color(0xFF9FA3A8), glow = Color(0xFF3DD6A4),
+        onGlow = Color(0xFF001C14), gold = Color(0xFFE3B14E), danger = Color(0xFFE96870),
+        up = Color(0xFFA391CE), light = false,
+    )
+
     val ORDER: List<ThemeName> = ThemeName.values().toList()
 
     fun of(name: ThemeName): MbColors = when (name) {
         ThemeName.DARK -> DARK
+        ThemeName.GREY -> GREY
         ThemeName.LIGHT -> LIGHT
     }
 
