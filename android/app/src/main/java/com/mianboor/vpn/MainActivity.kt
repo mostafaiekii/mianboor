@@ -2449,15 +2449,6 @@ private fun MbAppInner(
             prevPh = ph
         }
     }
-    // v3.2 — لمس ویجت: وصل اگر وصل نیست، قطع اگر وصل/در حال اتصال است
-    LaunchedEffect(widgetTap.longValue) {
-        if (widgetTap.longValue <= 0L) return@LaunchedEffect
-        kotlinx.coroutines.delay(350) // چند لحظه برای آماده‌شدن UI
-        when (VpnState.phase.value) {
-            Phase.CONNECTED, Phase.CONNECTING, Phase.BLOCKED -> powerTap()
-            else -> freeFastConnect()
-        }
-    }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(2000)
@@ -2653,6 +2644,17 @@ private fun MbAppInner(
             vpnPermission.launch(prepare)
         } else {
             launchVpn(chosen)
+        }
+    }
+
+    // v3.2 — لمس ویجت خانه: وصل اگر وصل نیست، قطع اگر وصل/در حال اتصال است.
+    // اینجا بعد از تعریف powerTap/freeFastConnect است — مرجع جلو در همان scope مجاز نیست.
+    LaunchedEffect(widgetTap.longValue) {
+        if (widgetTap.longValue <= 0L) return@LaunchedEffect
+        kotlinx.coroutines.delay(350) // چند لحظه برای آماده‌شدن UI
+        when (VpnState.phase.value) {
+            Phase.CONNECTED, Phase.CONNECTING, Phase.BLOCKED -> powerTap()
+            else -> freeFastConnect()
         }
     }
 

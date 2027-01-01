@@ -1298,7 +1298,7 @@ private fun PingText(ms: Int, color: Color) {
     var popped by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(
         if (popped) 1f else 1.25f,
-        spring(dampingRatio = Spring.DampingRatioMediumBounce, stiffness = Spring.StiffnessMedium),
+        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "pingPop",
     )
     LaunchedEffect(Unit) { popped = true }
