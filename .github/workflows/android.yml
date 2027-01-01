@@ -181,6 +181,7 @@ jobs:
 
       # v3.2 — تست JVM واقعی منطق اتصال (RaceLogic/WhatsNew) — قبل از انتشار باید سبز باشد
       - name: Unit tests (JVM — pure connect logic)
+        working-directory: android
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Prepare APK artifact
