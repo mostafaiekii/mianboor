@@ -41,11 +41,11 @@ android {
         applicationId = "com.mianboor.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        // v2.36 — ریست نسخه: «دورهٔ ۳» — از اینجا به بعد نسخه‌های تمیز
-        // 3.0.0 / 3.0.1 / 3.1.0 … شمرده می‌شوند (versionCode مثل قبل پیوسته
-        // بالا می‌رود تا منطق آپدیت‌یاب نشکند)
-        versionName = "3.1.0"
+        // v3.2 — نسخهٔ خودکار (ایدهٔ ۳۰): CI برای هر تگِ v*، versionCode را از
+        // تاریخ/ساعت build (yyMMddHH — همیشه صعودی) و versionName را از خود تگ
+        // می‌فرستد؛ محلی/پیش‌فرض همین مقادیر ثابت می‌مانند تا بیلد دستی هم کار کند.
+        versionCode = (project.findProperty("MB_VERSION_CODE") as String?)?.toIntOrNull() ?: 71
+        versionName = (project.findProperty("MB_VERSION_NAME") as String?)?.takeIf { it.isNotBlank() } ?: "3.2.0"
 
         ndk {
             abiFilters += "arm64-v8a"
@@ -187,4 +187,6 @@ dependencies {
     // هیچ وابستگی‌ای به سرویس VPN یا منطق اتصال ندارد.
     implementation("ir.tapsell.plus:tapsell-plus-sdk-android:2.3.3")
 
+    // v3.2 — تست JVM واقعی برای منطق خالص اتصال (RaceLogic و …)
+    testImplementation("junit:junit:4.13.2")
 }

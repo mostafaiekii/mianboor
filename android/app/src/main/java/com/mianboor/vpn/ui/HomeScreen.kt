@@ -316,6 +316,28 @@ fun HomeScreen(
                             color = mb.ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                         )
                     }
+                    // v3.2 — نشان «ترافیک واقعی تایید شد»: فقط وقتی یک درخواست واقعی
+                    // HTTPS از دل تونل جواب گرفته — «وصل» یعنی واقعاً وصل (ایدهٔ ۲۰)
+                    val trafficVerified by com.mianboor.vpn.VpnState.trafficVerified.collectAsState()
+                    if (trafficVerified) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(mb.glow.copy(alpha = 0.14f))
+                                .border(1.dp, mb.glow.copy(alpha = 0.5f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Icon(ic(R.drawable.ic_shield_check), null, tint = mb.glow, modifier = Modifier.size(12.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                t.trafficOk,
+                                color = mb.glow, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                    // v3.2 — زمان نشست: شمارندهٔ زندهٔ واقعی از لحظهٔ اتصال (ایدهٔ ۲۵)
+                    if (on) SessionChip()
                     // کانال رسمی تلگرام — لمس → باز شدن @Mianboor
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -982,6 +1004,41 @@ private fun HomeWarnBanner(text: String, cta: String, onClick: () -> Unit) {
                 .background(mb.gold)
                 .clickable { onClick() }
                 .padding(horizontal = 10.dp, vertical = 5.dp),
+        )
+    }
+}
+
+/**
+ * v3.2 — چیپ «زمان نشست»: شمارندهٔ زندهٔ واقعی از لحظهٔ اتصال
+ * (VpnState.connectedAt که سرویس در لحظهٔ CONNECTED واقعی ست می‌کند).
+ */
+@Composable
+private fun SessionChip() {
+    val connectedAt by com.mianboor.vpn.VpnState.connectedAt.collectAsState()
+    if (connectedAt <= 0L) return
+    val mb = LocalMb.current
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(connectedAt) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val secs = ((now - connectedAt) / 1000L).coerceAtLeast(0L)
+    val h = secs / 3600L
+    val m = (secs % 3600L) / 60L
+    val s = secs % 60L
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(mb.panel)
+            .border(1.dp, mb.panelEdge, RoundedCornerShape(50))
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+    ) {
+        Text(
+            String.format(java.util.Locale.US, "%02d:%02d:%02d", h, m, s),
+            color = mb.dim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
         )
     }
 }

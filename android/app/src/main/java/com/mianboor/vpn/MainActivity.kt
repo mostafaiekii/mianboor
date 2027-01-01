@@ -116,6 +116,8 @@ import com.mianboor.vpn.ui.SplitScreen
 import com.mianboor.vpn.ui.TG_SUPPORT
 import com.mianboor.vpn.ui.ThemeName
 import com.mianboor.vpn.ui.Vazir
+import com.mianboor.vpn.ui.WhatsNew
+import com.mianboor.vpn.ui.WhatsNewSheet
 import com.mianboor.vpn.ui.consumeClicks
 import com.mianboor.vpn.ui.drawableToBitmap
 import com.mianboor.vpn.ui.fmtToman
@@ -146,6 +148,9 @@ private const val SUB_REFRESH_INTERVAL_MS = 6L * 3600_000L
 /** v2.13.1: لمس نوتیف «نسخهٔ جدید» → مستقیم صفحهٔ نسخه باز شود (top-level تا MbAppInner هم ببیند) */
 private val openVersionTick = androidx.compose.runtime.mutableStateOf(0L)
 
+/** v3.2 — تیک لمس ویجت خانه: activity فقط عدد را تازه می‌کند؛ تصمیم داخل UI. */
+private val widgetTap = androidx.compose.runtime.mutableLongStateOf(0L)
+
 // v2.9.7: FragmentActivity — برای BiometricPrompt (قفل اپ)
 class MainActivity : FragmentActivity() {
 
@@ -160,6 +165,7 @@ class MainActivity : FragmentActivity() {
         VpnTimer.rearm(this)
         handleRefDeepLink(intent)
         handleInstallResult(intent)
+        handleWidgetTap(intent)
         if (intent?.getBooleanExtra("open_version", false) == true) {
             openVersionTick.value = System.currentTimeMillis()
         }
@@ -170,8 +176,19 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         handleRefDeepLink(intent)
         handleInstallResult(intent)
+        handleWidgetTap(intent)
         if (intent?.getBooleanExtra("open_version", false) == true) {
             openVersionTick.value = System.currentTimeMillis()
+        }
+    }
+
+    /**
+     * v3.2 — لمس ویجت خانه: فقط یک تیک برای UI می‌فرستد؛ تصمیمِ وصل/قطع با
+     * همان منطق دکمهٔ اصلی داخل MbApp گرفته می‌شود.
+     */
+    private fun handleWidgetTap(intent: Intent?) {
+        if (intent?.getBooleanExtra("widget_connect", false) == true) {
+            widgetTap.value = System.currentTimeMillis()
         }
     }
 
@@ -520,6 +537,8 @@ private fun MbAppInner(
 
     var plansReason by remember { mutableStateOf<String?>(null) }
     var showSetup by remember { mutableStateOf(false) }
+    // v3.2 — شیت «تازه‌ها»: بعد از نصب نسخهٔ جدید، یک بار خلاصهٔ این نسخه
+    var showWhatsNew by remember { mutableStateOf(false) }
     // v2.28 — هشدار صادقانهٔ «حالت پروکسی»: تونل ندارد و مرورگر با آی‌پی ایران می‌ماند
     var proxyModeWarn by remember { mutableStateOf(false) }
     var toastMsg by remember { mutableStateOf<String?>(null) }
@@ -1918,7 +1937,7 @@ private fun MbAppInner(
         else -> 0L
     }
 
-    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false, budgetMs: Long = 0L) {
+    fun launchVpnFree(server: ConfigItem, fragRequired: Boolean = false, budgetMs: Long = 0L, candidates: List<Pair<ConfigItem, Boolean>>? = null) {
         tgActive = false
         VpnState.freeSession.value = true
         freeActiveConfig = server
@@ -1928,6 +1947,21 @@ private fun MbAppInner(
             .putExtra(MianboorVpnService.EXTRA_LINK, server.link)
             .putExtra(MianboorVpnService.EXTRA_NAME, server.name)
             .putExtra(MianboorVpnService.EXTRA_COUNTRY, server.country)
+        // v3.2 — کاندیدهای تست موازی: تا ۳ کاندید برتر هم‌زمان بالا می‌آیند و
+        // سریع‌ترینِ واقعاً‌زنده برنده است (پروب HTTPS از دل هر تونل).
+        if (candidates != null && candidates.size >= 2) {
+            val arr = org.json.JSONArray()
+            candidates.take(3).forEach { (c, frag) ->
+                arr.put(
+                    org.json.JSONObject()
+                        .put("link", c.link)
+                        .put("name", c.name)
+                        .put("country", c.country)
+                        .put("frag", frag),
+                )
+            }
+            intent.putExtra(MianboorVpnService.EXTRA_CANDIDATES, arr.toString())
+        }
         // v2.32.1 — بودجهٔ پله: سرویس با همین سقف خودش را تمام می‌کند
         if (budgetMs > 0L) intent.putExtra(MianboorVpnService.EXTRA_BUDGET_MS, budgetMs)
         if (fragRequired) intent.putExtra(MianboorVpnService.EXTRA_STEALTH, "strict")
@@ -1981,9 +2015,11 @@ private fun MbAppInner(
     var freePreheatJob: kotlinx.coroutines.Job? = null
     fun startFreePreheat() {
         if (freePreheatJob?.isActive == true) return
-        if (VpnState.phase.value != Phase.IDLE) return
         freePreheatJob = scope.launch(Dispatchers.IO) {
-            runCatching {
+            // v3.2 — تازه‌ساز دوره‌ای (ایدهٔ ۹): همیشه وقتی اپ باز است، هر ۵ دقیقه
+            // در حالت IDLE استخر تازه می‌شود و برترها پینگ واقعی می‌گیرند —
+            // دکمهٔ کانکت همیشه از کش گرم شروع می‌کند، نه اسکن از صفر.
+            suspend fun preheatOnce() {
                 val delays = runCatching { JSONObject(AppPrefs.freeDelays(context)) }.getOrDefault(JSONObject())
                 val fresh = System.currentTimeMillis() - 2 * 3_600_000L
                 var freshAlive = 0
@@ -1992,17 +2028,17 @@ private fun MbAppInner(
                     if (a.optLong(0) > 0 && a.optLong(1) >= fresh) freshAlive++
                 }
                 // کش تازه و پر؟ هیچ کاری لازم نیست — دکمهٔ کانکت همان را می‌خواند
-                if (freshAlive >= 3) return@launch
+                if (freshAlive >= 3) return
                 if (!FreeNet.hasPool(context) || FreeNet.cacheAge(context) > 6 * 3_600_000L) {
                     FreeNet.fetch(context)
                 }
                 // کاربر وسط پیش‌گرم کانکت زد؟ بی‌صدا رد شو — نردبان خودش تست می‌کند
-                if (VpnState.phase.value != Phase.IDLE) return@launch
+                if (VpnState.phase.value != Phase.IDLE) return
                 val probeable = setOf("vless", "vmess", "trojan", "ss")
                 val nodes = runCatching {
                     FreeNet.candidates(context, "shard").filter { it.protocol in probeable }
                 }.getOrDefault(emptyList())
-                if (nodes.isEmpty()) return@launch
+                if (nodes.isEmpty()) return
                 // برتر = سریع‌ترین‌های کش قدیمی اول، بعد بی‌پینگ‌ها؛ ۱۰ کاندید، ۷ ثانیه سقف
                 val top = nodes.sortedBy { n ->
                     delays.optJSONArray(linkKeyOf(n.link))?.optLong(0)?.takeIf { it > 0 } ?: Long.MAX_VALUE
@@ -2020,6 +2056,10 @@ private fun MbAppInner(
                     )
                 }
                 AppPrefs.setFreeDelays(context, j.toString())
+            }
+            while (true) {
+                runCatching { preheatOnce() }
+                kotlinx.coroutines.delay(5 * 60_000L)
             }
         }
     }
@@ -2252,11 +2292,46 @@ private fun MbAppInner(
             var connected = false
             var userCancelled = false
             var stepIdx = 0
-            for (step in ladder) {
+            // v3.2 — پله‌های موازی مصرف‌شدهٔ مسابقهٔ اول؛ پلهٔ بعد از آن‌ها ادامه می‌یابد
+            var skipSteps = 0
+            for ((ladderIdx, step) in ladder.withIndex()) {
                 // کاربر بین پله‌ها قطع کرده؟ نردبان تمام — دوباره وصل نکن
                 if (VpnState.fastCancel.value || VpnState.phase.value == Phase.DISCONNECTING) {
                     userCancelled = true
                     break
+                }
+                // v3.2 — تست موازی (ایدهٔ ۱): پله‌های اولِ کانفیگ‌دار (تا ۳ تا)
+                // هم‌زمان بالا می‌آیند؛ سریع‌ترینِ واقعاً‌زنده برنده است. اگر کل
+                // دسته مرد، همان پله‌ها از نردبان حذف می‌شوند — مسابقه خودش
+                // جایگزینِ آن پله‌ها بوده است.
+                val raceBatch = if (ladderIdx == 0) {
+                    ladder.drop(ladderIdx).takeWhile { it.first.protocol !in engineProtos }.take(3)
+                } else emptyList()
+                if (raceBatch.size >= 2) {
+                    val raceBudget = 16_000L
+                    withContext(Dispatchers.Main) {
+                        VpnState.bumpProgress(12, "تست موازی " + raceBatch.size + " مسیر سریع…")
+                        // کاندیدهای مسابقه همگی از استخر shard می‌آیند
+                        AppPrefs.setFreeActiveFamily(context, "shard")
+                        launchVpnFree(raceBatch[0].first, false, raceBudget, candidates = raceBatch)
+                    }
+                    stepIdx++
+                    skipSteps = raceBatch.size - 1
+                    val verdict = awaitFreeConnectStep(raceBudget + 2_000L)
+                    if (verdict == 1) {
+                        connected = true
+                        break
+                    }
+                    if (verdict == -1) {
+                        userCancelled = true
+                        break
+                    }
+                    kotlinx.coroutines.delay(400)
+                    continue
+                }
+                if (skipSteps > 0) {
+                    skipSteps--
+                    continue
                 }
                 val isEngine = step.first.protocol in engineProtos
                 // v2.32.1 — کلید ذخیره = کلید خانهٔ صفحهٔ رایگان ("wgae" → "wireguard"،
@@ -2353,6 +2428,36 @@ private fun MbAppInner(
     // v2.35 — پیش‌گرم رایگان: ورود اپ → پینگ پس‌زمینهٔ پروتکل‌های رایگان تا
     // دکمهٔ کانکت همان لحظه به سریع‌ترین وصل شود
     LaunchedEffect(Unit) { startFreePreheat() }
+
+    // v3.2 — شیت «تازه‌ها» فقط یک بار برای هر نسخه + haptic ملایم گذارهای اتصال
+    LaunchedEffect(Unit) {
+        if (WhatsNew.has(BuildConfig.VERSION_NAME) &&
+            AppPrefs.seenWhatsNew(context) != BuildConfig.VERSION_NAME
+        ) showWhatsNew = true
+    }
+    LaunchedEffect(Unit) {
+        var prevPh: Phase? = null
+        VpnState.phase.collect { ph ->
+            if (ph == Phase.CONNECTED && prevPh != Phase.CONNECTED) buzz(context, 28)
+            if (ph == Phase.BLOCKED && prevPh != Phase.BLOCKED) {
+                buzz(context, 40)
+                kotlinx.coroutines.delay(140)
+                buzz(context, 40)
+            }
+            // v3.2 — ویجت خانه همیشه وضعیت واقعی را نشان بدهد
+            HomeWidgetProvider.pushAll(context)
+            prevPh = ph
+        }
+    }
+    // v3.2 — لمس ویجت: وصل اگر وصل نیست، قطع اگر وصل/در حال اتصال است
+    LaunchedEffect(widgetTap.longValue) {
+        if (widgetTap.longValue <= 0L) return@LaunchedEffect
+        kotlinx.coroutines.delay(350) // چند لحظه برای آماده‌شدن UI
+        when (VpnState.phase.value) {
+            Phase.CONNECTED, Phase.CONNECTING, Phase.BLOCKED -> powerTap()
+            else -> freeFastConnect()
+        }
+    }
     LaunchedEffect(Unit) {
         while (true) {
             kotlinx.coroutines.delay(2000)
@@ -3592,6 +3697,18 @@ private fun MbAppInner(
             onCreateOrder = { plan, via, onResult -> createOrder(plan, via, onResult) },
         )
 
+        // ── v3.2 — شیت «تازه‌ها»: خلاصهٔ کاربرمحور این نسخه، فقط یک بار ──
+        if (showWhatsNew) {
+            WhatsNewSheet(
+                lang = lang,
+                version = BuildConfig.VERSION_NAME,
+                onClose = {
+                    AppPrefs.setSeenWhatsNew(context, BuildConfig.VERSION_NAME)
+                    showWhatsNew = false
+                },
+            )
+        }
+
         // ── setup sheet (rare: when no token was injected at build time) ──
         if (showSetup) {
             SetupSheet(
@@ -4026,6 +4143,27 @@ private fun NavBtn(
 // ---------------------------------------------------------------------------
 // First-time setup sheet (only shown when no token was injected into the APK)
 // ---------------------------------------------------------------------------
+
+/**
+ * v3.2 — لرزش ملایم گذارهای اتصال (وصل شدن / مسدودسازی Kill-Switch).
+ * کوتاه و کم‌دامنه؛ فقط بازخورد لمسی واقعی، هیچ افکت نمایشی‌ای نیست.
+ */
+private fun buzz(context: Context, ms: Long) {
+    runCatching {
+        val v: Vibrator? = if (Build.VERSION.SDK_INT >= 31) {
+            (context.getSystemService(VibratorManager::class.java))?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            context.getSystemService(Vibrator::class.java)
+        }
+        if (Build.VERSION.SDK_INT >= 26) {
+            v?.vibrate(VibrationEffect.createOneShot(ms, VibrationEffect.DEFAULT_AMPLITUDE))
+        } else {
+            @Suppress("DEPRECATION")
+            v?.vibrate(ms)
+        }
+    }
+}
 
 @Composable
 private fun SetupSheet(

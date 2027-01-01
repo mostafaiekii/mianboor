@@ -70,6 +70,14 @@ class MianboorVpnService : VpnService() {
          */
         const val EXTRA_BUDGET_MS = "budget_ms"
 
+        /**
+         * v3.2 — کاندیدهای «تست موازی» (JSON array از {link,name,country,frag}).
+         * فقط پلهٔ اول نردبان سریع رایگان می‌فرستد: تا ۳ کاندید برتر هم‌زمان
+         * بالا می‌آیند، پروب واقعی HTTPS از دل هر تونل می‌رود و سریع‌ترینِ
+         * موفق برنده است — بقیه بلافاصله بسته می‌شوند.
+         */
+        const val EXTRA_CANDIDATES = "candidates"
+
         private const val CHANNEL_ID = "mianboor_vpn"
         private const val NOTIF_ID = 1001
         private const val MTU = 8500
@@ -124,6 +132,9 @@ class MianboorVpnService : VpnService() {
 
     /** v2.9.2: اورراید استلث (فقط از بخش اضطراری) — null یعنی از AppPrefs خوانده شود. */
     private var stealthOverride: String? = null
+
+    /** v3.2: کاندیدهای تست موازی پلهٔ اول نردبان — بعد از اولین مصرف پاک می‌شود. */
+    private var raceCandidates: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -185,6 +196,15 @@ class MianboorVpnService : VpnService() {
                 stopSelf()
             }
             return START_NOT_STICKY
+        }
+
+        // v3.2 — کاندیدهای موازی فقط با خود intent می‌آیند؛ اتصال عادی جدید
+        // (بدون این extra) هر لیست قدیمی را پاک می‌کند تا مسیرهای ترمیم
+        // (Kill Switch / تعویض خودکار) همیشه تک‌لینک و قابل پیش‌بینی باشند.
+        raceCandidates = when {
+            intent?.hasExtra(EXTRA_CANDIDATES) == true -> intent.getStringExtra(EXTRA_CANDIDATES)
+            intent?.hasExtra(EXTRA_LINK) == true -> null
+            else -> raceCandidates
         }
 
         // درخواست اتصال (اولین بار یا تعویض سرور): همه‌چیز از صفر برپا می‌شود
@@ -294,7 +314,10 @@ class MianboorVpnService : VpnService() {
         //   («پلهٔ مرده») در نردبانِ بودجه‌دار (اتصال هوشمند) رد می‌شود تا بودجه
         //   روی پله‌های زنده خرج شود؛ تپ مستقیم روی خانه (بدون بودجه) همچنان
         //   همهٔ پله‌ها را امتحان می‌کند — تصمیم کاربر مهم‌تر از حافظه است.
-        val winner = AppPrefs.freeLastWinner(this)
+        // v3.2 — حافظهٔ برنده جدا برای WiFi/دیتا: پلهٔ زندهٔ یک شبکه لزوماً روی
+        // شبکهٔ دیگر هم زنده نیست؛ اول برندهٔ همین شبکه، بعد برندهٔ سراسری.
+        val net = currentNet()
+        val winner = AppPrefs.freeLastWinnerNet(this, net).ifBlank { AppPrefs.freeLastWinner(this) }
         val deadRungs = runCatching {
             val j = JSONObject(AppPrefs.freeRungFails(this))
             j.keys().asSequence().filter { j.optInt(it) >= 2 }.toSet()
@@ -340,20 +363,11 @@ class MianboorVpnService : VpnService() {
             // سهم ضمانت بلندتر شده تا سایفون/مسیر ضد-DPI واقعاً فرصت اجرا داشته باشند
             // (قبلاً با سقف ۳۰s، سهمِ ضمانت زیر کف می‌افتاد و هرگز اجرا نمی‌شد).
             val share = if (budgetMs > 0L) {
-                when {
-                    rung.key == winner ->
-                        (budgetMs * 0.40).toLong().coerceAtLeast(12_000L)
-                    rung.key in familyKeys -> {
-                        if (!familyFirstUsed) {
-                            familyFirstUsed = true
-                            (budgetMs * 0.30).toLong().coerceAtLeast(9_000L)
-                        } else {
-                            (budgetMs * 0.15).toLong().coerceAtLeast(9_000L)
-                        }
-                    }
-                    else ->
-                        (budgetMs * 0.22).toLong().coerceAtLeast(10_000L)
-                }
+                val inFam = rung.key in familyKeys
+                val firstFam = inFam && !familyFirstUsed
+                if (firstFam) familyFirstUsed = true
+                // همان فرمول v3.1 — حالا در RaceLogic خالص است تا با تست JVM پوشیده شود
+                RaceLogic.shareMs(budgetMs, rung.key == winner, firstFam, inFam, left)
             } else rung.budgetMs
             val budget = minOf(rung.budgetMs, share, left)
             // با بودجهٔ کوتاه فقط پلهٔ جاری حق اجرا دارد؛ بعد از آن بودجه تمام است
@@ -374,6 +388,7 @@ class MianboorVpnService : VpnService() {
             kotlin.coroutines.coroutineContext.ensureActive()
             if (ping != null) {
                 AppPrefs.setFreeLastWinner(this, rung.key)
+                AppPrefs.setFreeLastWinnerNet(this, net, rung.key)
                 AppPrefs.clearRungFail(this, rung.key)
                 return port
             }
@@ -382,6 +397,158 @@ class MianboorVpnService : VpnService() {
         }
         FreeEngine.stopAll()
         return null
+    }
+
+    // ── v3.2 — تست موازی کاندیدها (ایدهٔ ۱: اتصال موازی به‌جای نردبانی) ──────
+
+    /** شبکهٔ جاری — برای حافظهٔ برندهٔ جدا برای WiFi/دیتا. */
+    private fun currentNet(): String = runCatching {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val caps = cm?.getNetworkCapabilities(cm.activeNetwork)
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true) "wifi" else "cell"
+    }.getOrDefault("cell")
+
+    private data class RaceCand(val link: String, val name: String, val country: String, val frag: Boolean)
+
+    private fun parseRaceJson(json: String): List<RaceCand> = runCatching {
+        val arr = JSONArray(json)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val link = o.optString("link").trim()
+            if (link.isBlank()) null
+            else RaceCand(link, o.optString("name", ""), o.optString("country", ""), o.optBoolean("frag"))
+        }
+    }.getOrDefault(emptyList())
+
+    /**
+     * تا ۳ کاندید برتر هم‌زمان بالا می‌آیند (هر کدام هستهٔ xray خودش روی پورت
+     * سوکسِ جدا) و پروب واقعی HTTPS از دل هر تونل موازی می‌رود. بعد از اولین
+     * موفقیت، ۱٫۵ ثانیه فرصت هست تا کاندید تندتری هم جواب بدهد؛ برنده =
+     * کمترین پینگ واقعی. بازنده‌ها بلافاصله بسته می‌شوند و فقط هستهٔ برنده
+     * زنده می‌ماند — بقیهٔ خط لوله (خروجی/TUN) بدون تغییر از پورت برنده ادامه
+     * می‌دهد. اگر هیچ‌کدام ترافیک رد نکردند null — نردبان اپ ادامه می‌دهد.
+     */
+    private suspend fun runCandidatesRace(json: String, fallbackName: String, budgetMs: Long): Pair<ParsedServer, Int>? {
+        val probeable = parseRaceJson(json)
+            .distinctBy { it.link }
+            .mapNotNull { c ->
+                XrayConfigBuilder.parseLink(c.link, c.name.ifBlank { fallbackName }, c.country)
+                    ?.takeIf {
+                        it.protocol !in ENGINE_PROTOCOLS &&
+                            it.protocol != "mtproto" &&
+                            !SingBox.isSingBoxProtocol(it.protocol)
+                    }
+                    ?.let { it to c }
+            }
+            .take(3)
+        // با یک کاندید مسابقه معنا ندارد — مسیر عادی تک‌کانفیگ ادامه می‌دهد
+        if (probeable.size < 2) return null
+        val bin = File(applicationInfo.nativeLibraryDir, "libxray.so")
+        if (!bin.exists()) return null
+
+        val totalBudget = if (budgetMs > 0L) budgetMs else 18_000L
+        val deadline = System.currentTimeMillis() + totalBudget
+        VpnState.bumpProgress(18, "تست موازی " + probeable.size + " مسیر…")
+
+        class Slot(val ps: ParsedServer, val frag: Boolean, val port: Int, val log: File) {
+            var proc: Process? = null
+        }
+
+        val slots = ArrayList<Slot>(probeable.size)
+        var next = AppPrefs.socksPort(this) + 1
+        for ((ps, c) in probeable) {
+            val port = freeSocksPort(next)
+            next = port + 1
+            slots.add(Slot(ps, c.frag, port, File(filesDir, "xray-race-" + port + ".log")))
+        }
+
+        val stealth = stealthOverride ?: AppPrefs.stealth(this)
+        val confDir = filesDir
+        var best: Slot? = null
+        var bestMs = Long.MAX_VALUE
+        try {
+            val results = java.util.concurrent.ConcurrentLinkedQueue<Pair<Slot, Long>>()
+            val jobs = slots.map { s ->
+                scope.launch(Dispatchers.IO) {
+                    // بوت هستهٔ این کاندید — مثل bootCore ولی روی پورت اسلات
+                    val booted = runCatching {
+                        val conf = File(confDir, "xray-race-" + s.port + ".json")
+                        conf.writeText(
+                            XrayConfigBuilder.buildConfigJson(
+                                s.ps,
+                                AppPrefs.blockQuic(this@MianboorVpnService),
+                                stealth,
+                                fragment = s.frag || AppPrefs.fragment(this@MianboorVpnService),
+                                AppPrefs.dnsMode(this@MianboorVpnService),
+                                AppPrefs.dnsCustom(this@MianboorVpnService),
+                                null,
+                                false,
+                                mux = AppPrefs.mux(this@MianboorVpnService),
+                                guardian = AppPrefs.guardian(this@MianboorVpnService),
+                                blockIr = AppPrefs.blockIr(this@MianboorVpnService),
+                                socksPort = s.port,
+                                listenAll = false,
+                                withHttpInbound = false,
+                                minimal = false,
+                            ),
+                        )
+                        val p = ProcessBuilder(bin.absolutePath, "run", "-c", conf.absolutePath)
+                            .redirectErrorStream(true)
+                            .start()
+                        s.proc = p
+                        Thread {
+                            runCatching {
+                                p.inputStream.bufferedReader().forEachLine { line ->
+                                    runCatching { s.log.appendText(line + "\n") }
+                                }
+                            }
+                        }.apply { isDaemon = true }.start()
+                        waitForSocks(s.port, timeoutMs = 6000)
+                    }.getOrDefault(false)
+                    if (!booted) return@launch
+
+                    // پروب واقعی از دل همین تونل — همان قرارداد «هندشیک ≠ وصل»
+                    val left = deadline - System.currentTimeMillis()
+                    if (left < 3_000L) return@launch
+                    val ms = runCatching {
+                        RealPing.probeThroughSocks(s.port, timeoutMs = left.toInt())
+                    }.getOrNull()
+                    if (ms != null && ms > 0) results.add(s to ms)
+                }
+            }
+            // صبر تا پایان بودجه یا پنجرهٔ بخشش بعد از اولین موفقیت
+            var firstOkAt = 0L
+            while (true) {
+                kotlin.coroutines.coroutineContext.ensureActive()
+                val now = System.currentTimeMillis()
+                if (now >= deadline) break
+                if (firstOkAt > 0 && RaceLogic.shouldWaitMore(firstOkAt, now, 1_500L) == false) break
+                if (jobs.all { it.isCompleted } && results.isEmpty()) break
+                var r = results.poll()
+                while (r != null) {
+                    if (r.second < bestMs) { best = r.first; bestMs = r.second; if (firstOkAt == 0L) firstOkAt = now }
+                    r = results.poll()
+                }
+                delay(100)
+            }
+        } catch (t: Throwable) {
+            // لغو کاربر وسط مسابقه — همهٔ اسلات‌ها بسته و خطا به بالا می‌رود
+            slots.forEach { s -> runCatching { s.proc?.destroy() } }
+            throw t
+        }
+
+        if (best == null) {
+            // هیچ‌کدام ترافیک واقعی رد نکرد — صادقانه ببازیم تا نردبان ادامه یابد
+            slots.forEach { s -> runCatching { s.proc?.destroy() } }
+            return null
+        }
+        // بازنده‌ها بلافاصله خاموش — فقط هستهٔ برنده زنده می‌ماند
+        slots.forEach { s -> if (s !== best) runCatching { s.proc?.destroy() } }
+        val w = best!!
+        xray = w.proc
+        runCatching { File(filesDir, "xray.log").writeText(w.log.readText()) }
+        VpnState.bumpProgress(35, "سریع‌ترین مسیر انتخاب شد — " + bestMs + "ms")
+        return w.ps to w.port
     }
 
     private suspend fun establishTunnel(link: String, name: String, country: String, budgetMs: Long = 0L) {
@@ -397,7 +564,7 @@ class MianboorVpnService : VpnService() {
         //    نکته: tgSocks/tgMtproto پروپرتی mutable هستند — برای smart cast اول در local val می‌گیریم
         val mp = tgMtproto
         val socks = tgSocks
-        val server = when {
+        var server = when {
             mp != null -> {
                 if (!MtProxyBridge.isRunning() && !MtProxyBridge.start(mp)) {
                     throw ConnectFail("پل پروکسی تلگرام راه نیفتاد")
@@ -474,6 +641,29 @@ class MianboorVpnService : VpnService() {
             socksPort = freeSocksPort(socksPort)
         }
 
+        // v3.2 — تست موازی: تا ۳ کاندید برتر هم‌زمان، پروب واقعی از دل هر تونل،
+        // برنده = کمترین پینگ واقعی. فقط مسیر «کانفیگ» (بدون موتور مستقل/
+        // sing-box/پروکسی تلگرام). extra فقط یک‌بار مصرف می‌شود تا ترمیم‌های
+        // بعدی (Kill Switch / تعویض خودکار) تک‌لینک و قابل پیش‌بینی بمانند.
+        val raceJson = raceCandidates
+        raceCandidates = null
+        var raced = false
+        if (raceJson != null && mp == null && socks == null && !proxyOnly) {
+            // هستهٔ نشست قبلی (هر چه بود) قبل از مسابقه خاموش — پورت‌های اسلات‌ها
+            // جدا هستند ولی خروج قبلی نباید زنده بماند (لِک حافظه/پورت)
+            FreeEngine.stopAll()
+            runCatching { xray?.destroy() }
+            xray = null
+            runCatching { singbox?.destroy() }
+            singbox = null
+            val r = runCandidatesRace(raceJson, name, budgetMs)
+            if (r != null) {
+                server = r.first
+                socksPort = r.second
+                raced = true
+            }
+        }
+
         // v2.16.0 — نردبان واقعی حمل‌ها (بازسازی بر اساس معماری مرجع).
         //
         // هر خانهٔ موتوردار یک نردبان اختصاصی از «پله‌ها» می‌گیرد؛ هر پله تا
@@ -499,6 +689,7 @@ class MianboorVpnService : VpnService() {
             // v2.34 — نردبان فقط وقتی برنده است که ترافیک واقعی رد شده باشد؛
             // پس اینجا همان نقطهٔ «تأیید واقعی» است
             VpnState.bumpProgress(70, "عبور ترافیک واقعی")
+            VpnState.trafficVerified.value = true
             // v2.29 — گاردین در حالت موتور: یک هستهٔ xray سبک بین tun2socks و موتور:
             //   TUN → سوکسِ این هسته (قوانین گاردین اینجا اعمال می‌شود) → سوکسِ موتور
             //
@@ -652,7 +843,7 @@ class MianboorVpnService : VpnService() {
         //    اتصال دیگر هیچ‌وقت به‌خاطر تنظیمات جانبی شکست نمی‌خورد.
         //    v2.14.0: حالت موتور — از این مسیر رد می‌شود (موتور خودش بالا آمده)
         //    v2.33.0: حالت sing-box هم — هستهٔ خودش بالاست
-        if (!engineMode && !sbMode && !bootCore(minimal = false) && !bootCore(minimal = true)) {
+        if (!raced && !engineMode && !sbMode && !bootCore(minimal = false) && !bootCore(minimal = true)) {
             val dead = xray?.isAlive != true
             throw ConnectFail(
                 if (dead) "هستهٔ اتصال راه نیفتاد"
@@ -660,7 +851,7 @@ class MianboorVpnService : VpnService() {
                 xrayTail(),
             )
         }
-        VpnState.bumpProgress(35, "هسته بالا آمد")
+        if (!raced) VpnState.bumpProgress(35, "هسته بالا آمد")
         kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.9.6 — تأیید واقعی تونل (قرارداد ویتوری): «پینگ داد» یعنی «وصل هم می‌شود».
@@ -669,7 +860,7 @@ class MianboorVpnService : VpnService() {
         // (فقط حالت عادی — حالت پروکسی تلگرام قرارداد خودش را دارد)
         // v2.16.0: موتورهای مستقل قبل از رسیدن به این نقطه در نردبان خودشان
         // تأیید واقعی ترافیک گرفته‌اند — اینجا فقط نگهبانِ probe تکی است.
-        if (socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
+        if (!raced && socks == null && RealPing.probeThroughSocks(socksPort, timeoutMs = 6500) == null) {
             // v3.1 — اگر موتور زنده است ولی زنجیرهٔ فیلتر (هستهٔ DNS/گاردین) ترافیک
             // را پاس نمی‌کند، یک بار مستقیم روی خود موتور امتحان کن؛ درست بود →
             // بدون فیلتر ادامه بده (اتصال مقدم بر فیلتر).
@@ -698,6 +889,7 @@ class MianboorVpnService : VpnService() {
         }
         // v2.34 — اینجا یعنی درخواست واقعی HTTPS از دل تونل جواب گرفته است
         VpnState.bumpProgress(70, "عبور ترافیک واقعی")
+        VpnState.trafficVerified.value = true
         kotlin.coroutines.coroutineContext.ensureActive() // v2.32.1 — قطع/اتصال جدید فوراً این مسیر را تمام می‌کند
 
         // v2.28 — تأیید خروجی واقعی تونل: «وصل» یعنی ترافیک از خروج خارجی رد
@@ -801,6 +993,10 @@ class MianboorVpnService : VpnService() {
         statsJob?.cancel()
         statsJob = scope.launch {
             var retries = 0
+            // v3.2 — پایش کیفیت واقعی: هر ۳۰ تیک (۳۰ ثانیه) یک پروب واقعی از دل
+            // سوکس نشست؛ دو شکست متوالی = مسیر ناسالم → تعویض بی‌صدا.
+            var probeTick = 0
+            var qualityFails = 0
             val proxyOnly = AppPrefs.proxyMode(this@MianboorVpnService)
             while (isActive) {
                 // v2.14.0: موتورهای مستقل — زنده‌بودنشان خودش چک می‌شود؛
@@ -849,6 +1045,47 @@ class MianboorVpnService : VpnService() {
                         VpnState.phase.value = Phase.IDLE
                         stopSelf()
                         break
+                    }
+                }
+                // v3.2 — سوییچ بی‌صدا بر اساس کیفیت واقعی (ایدهٔ ۱۰): کاربر هنوز
+                // «وصل» می‌بیند ولی ما پشت‌صحنه اگر پروب واقعی ۲ بار پشت‌هم مرد،
+                // همان مسیر Kill-Switch را بی‌سروصدا اجرا می‌کنیم (اول همین لینک،
+                // بعد جایگزین از کش). فقط با failover روشن و فقط در نشست کامل.
+                if (VpnState.phase.value == Phase.CONNECTED && !proxyOnly && tgSocks == null &&
+                    AppPrefs.failover(this@MianboorVpnService)
+                ) {
+                    probeTick++
+                    if (probeTick >= 30) {
+                        probeTick = 0
+                        val sp = VpnState.socksPort.value
+                        if (sp > 0) {
+                            val ok = runCatching {
+                                RealPing.probeThroughSocks(sp, timeoutMs = 5000) != null
+                            }.getOrDefault(false)
+                            qualityFails = RaceLogic.nextFailStreak(qualityFails, ok)
+                            if (RaceLogic.shouldHeal(qualityFails)) {
+                                qualityFails = 0
+                                VpnState.coverMsg.value = "تعویض به مسیر سالم…"
+                                VpnState.phase.value = Phase.CONNECTING
+                                val healed = runCatching {
+                                    establishTunnel(currentLink ?: "", currentName, currentCountry)
+                                }
+                                if (healed.isFailure) {
+                                    runCatching { fullShutdown() }
+                                    if (AppPrefs.killSwitch(this@MianboorVpnService)) {
+                                        // TUN باز می‌ماند — همان قرارداد Kill Switch
+                                        VpnState.phase.value = Phase.BLOCKED
+                                        updateNotification(getString(R.string.notif_blocked))
+                                        continue
+                                    }
+                                    VpnState.errorMessage.value = "اتصال قطع شد؛ دوباره تلاش کن"
+                                    VpnState.phase.value = Phase.IDLE
+                                    stopSelf()
+                                    break
+                                }
+                                continue
+                            }
+                        }
                     }
                 }
                 val st = TProxyService.stats()

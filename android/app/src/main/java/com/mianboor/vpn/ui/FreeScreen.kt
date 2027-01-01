@@ -6,11 +6,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -829,6 +832,10 @@ fun FreeScreen(
             }
             cell.key to line
         }.filterValues { it != null }.mapValues { it.value!! }
+        // v3.2 — عدد زندهٔ تأیید تونل هر خانه برای count-up + pop (ایدهٔ ۱۶)
+        val tileAliveMs = FREE_TILES.associate { cell ->
+            cell.key to (tilePings[cell.key]?.ms ?: 0L)
+        }.filterValues { it > 0 }
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             Column(
                 Modifier
@@ -864,7 +871,7 @@ fun FreeScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = 6.dp, start = 16.dp, bottom = 4.dp),
                 )
-                FreeProtoRow(FREE_ROW1, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                FreeProtoRow(FREE_ROW1, cellKey, mb, subs = tileSubs, aliveMs = tileAliveMs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
                 Box(
@@ -874,7 +881,7 @@ fun FreeScreen(
                         .height(1.dp)
                         .background(mb.panelEdge),
                 )
-                FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, enabled = !busy) { picked ->
+                FreeProtoRow(FREE_ROW2, cellKey, mb, subs = tileSubs, aliveMs = tileAliveMs, enabled = !busy) { picked ->
                     pickTile(picked)
                 }
             }
@@ -993,6 +1000,7 @@ private fun FreeProtoRow(
     selected: String,
     mb: MbColors,
     subs: Map<String, Pair<String, Color>> = emptyMap(),
+    aliveMs: Map<String, Long> = emptyMap(),
     enabled: Boolean,
     onPick: (FreeCell) -> Unit,
 ) {
@@ -1058,14 +1066,20 @@ private fun FreeProtoRow(
                     // v2.24 — زیرنویس پینگ زندهٔ واقعی (فقط نتایج حقیقی)
                     subs[cell.key]?.let { (txt, col) ->
                         Spacer(Modifier.height(3.dp))
-                        Text(
-                            txt,
-                            color = col,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                        )
+                        // v3.2 — عدد سبز با count-up + pop زنده‌شدن (ایدهٔ ۱۶)
+                        val alive = aliveMs[cell.key] ?: 0L
+                        if (alive > 0 && txt.endsWith("ms")) {
+                            PingText(alive.toInt(), col)
+                        } else {
+                            Text(
+                                txt,
+                                color = col,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
@@ -1271,4 +1285,30 @@ private fun FreePowerRing(on: Boolean, busy: Boolean, progress: Int = 0, onTap: 
             }
         }
     }
+}
+
+/**
+ * v3.2 — عدد پینگ زنده با count-up نرم + pop سبز وقتی خانه تازه زنده می‌شود
+ * (ایدهٔ ۱۶): عدد از مقدار قبلی به مقدار واقعی توییل می‌شود؛ اولین زنده‌شدن
+ * با یک فشار بونسی کوچک دیده می‌شود — فقط برای نتایج واقعی تونل.
+ */
+@Composable
+private fun PingText(ms: Int, color: Color) {
+    val shown by animateIntAsState(ms, tween(450), label = "pingCount")
+    var popped by remember { mutableStateOf(false) }
+    val scale by animateFloatAsState(
+        if (popped) 1f else 1.25f,
+        spring(dampingRatio = Spring.DampingRatioMediumBounce, stiffness = Spring.StiffnessMedium),
+        label = "pingPop",
+    )
+    LaunchedEffect(Unit) { popped = true }
+    Text(
+        "${shown}ms",
+        color = color,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.SemiBold,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = Modifier.scale(scale),
+    )
 }

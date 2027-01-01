@@ -32,32 +32,78 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # v3.2 — کش Gradle (ایدهٔ ۳۱): بیلد چند دقیقه سریع‌تر، هیچ تغییر رفتاری ندارد
+      - name: Cache Gradle
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/*.gradle.kts', 'android/settings.gradle.kts', 'android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # v3.2 — نسخهٔ خودکار (ایدهٔ ۳۰): روی تگ v* → versionName = خود تگ،
+      # versionCode = تاریخ/ساعت build با UTC (yyMMddHH — همیشه صعودی و زیر
+      # سقف ۲۱۰۰۰۰۰۰۰۰). بیلد شاخه/دستی → مقادیر پیش‌فرض gradle دست‌نخورده.
+      - name: Compute auto version (tag → name, date → code)
+        run: |
+          if [ -n "${GITHUB_REF_NAME:-}" ] && [[ "$GITHUB_REF_NAME" == v* ]]; then
+            VER="${GITHUB_REF_NAME#v}"
+            CODE=$(date -u +%y%m%d%H)
+            echo "MB_VERSION_NAME=$VER" >> "$GITHUB_ENV"
+            echo "MB_VERSION_CODE=$CODE" >> "$GITHUB_ENV"
+            echo "Auto version: v$VER (code $CODE)"
+          else
+            echo "Not a v* tag — gradle defaults keep their values"
+          fi
+
+      # v3.2 — کش هسته‌های native: xray پین‌شده و hev هر run دانلود/ساخت نمی‌شوند
+      - name: Restore native core cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/mbcache
+          key: cores-xray-v26.11.9-hev-1
+
       - name: Build hev-socks5-tunnel (native TUN -> SOCKS5 bridge)
         run: |
-          NDK_DIR=$(ls -d ${ANDROID_HOME}/ndk/* | head -1)
-          echo "Using NDK: ${NDK_DIR}"
-          mkdir -p /tmp/hevbuild
-          cd /tmp/hevbuild
-          git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel jni
-          ${NDK_DIR}/ndk-build \
-            APP_ABI=arm64-v8a APP_PLATFORM=android-26 \
-            APP_CFLAGS="-O3 -DPKGNAME=com/mianboor/vpn -DCLSNAME=TProxyService"
-          mkdir -p "${GITHUB_WORKSPACE}/android/app/src/main/jniLibs/arm64-v8a"
-          cp libs/arm64-v8a/libhev-socks5-tunnel.so \
-             "${GITHUB_WORKSPACE}/android/app/src/main/jniLibs/arm64-v8a/"
-          file libs/arm64-v8a/libhev-socks5-tunnel.so
+          mkdir -p /tmp/mbcache
+          OUT="${GITHUB_WORKSPACE}/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$OUT"
+          if [ -f /tmp/mbcache/libhev-socks5-tunnel.so ]; then
+            cp /tmp/mbcache/libhev-socks5-tunnel.so "$OUT/"
+            echo "hev restored from cache"
+          else
+            NDK_DIR=$(ls -d ${ANDROID_HOME}/ndk/* | head -1)
+            echo "Using NDK: ${NDK_DIR}"
+            mkdir -p /tmp/hevbuild
+            cd /tmp/hevbuild
+            git clone --recursive --depth 1 https://github.com/heiher/hev-socks5-tunnel jni
+            ${NDK_DIR}/ndk-build \
+              APP_ABI=arm64-v8a APP_PLATFORM=android-26 \
+              APP_CFLAGS="-O3 -DPKGNAME=com/mianboor/vpn -DCLSNAME=TProxyService"
+            cp libs/arm64-v8a/libhev-socks5-tunnel.so /tmp/mbcache/
+            cp libs/arm64-v8a/libhev-socks5-tunnel.so "$OUT/"
+          fi
+          file "$OUT/libhev-socks5-tunnel.so"
 
       - name: Download Xray core (Android arm64)
         run: |
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          # v2.34 — نسخهٔ پین‌شده: 26.12.22 ساختار vnext/servers و allowInsecure را
-          # حذف کرده و کانفیگ‌های اپ دیگر بوت نمی‌شوند؛ v26.11.9 آخرین نسخهٔ سازگار است
-          curl -sSL -o /tmp/xray.zip \
-            https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-arm64-v8a.zip
-          unzip -o /tmp/xray.zip -d /tmp/xraybin
-          cp /tmp/xraybin/xray android/app/src/main/jniLibs/arm64-v8a/libxray.so
-          file android/app/src/main/jniLibs/arm64-v8a/libxray.so
-
+          mkdir -p /tmp/mbcache
+          OUT="${GITHUB_WORKSPACE}/android/app/src/main/jniLibs/arm64-v8a"
+          mkdir -p "$OUT"
+          if [ -f /tmp/mbcache/libxray.so ]; then
+            cp /tmp/mbcache/libxray.so "$OUT/libxray.so"
+            echo "xray restored from cache"
+          else
+            # v2.34 — نسخهٔ پین‌شده: 26.12.22 ساختار vnext/servers و allowInsecure را
+            # حذف کرده و کانفیگ‌های اپ دیگر بوت نمی‌شوند؛ v26.11.9 آخرین نسخهٔ سازگار است
+            curl -sSL -o /tmp/xray.zip \
+              https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-android-arm64-v8a.zip
+            unzip -o /tmp/xray.zip -d /tmp/xraybin
+            cp /tmp/xraybin/xray "$OUT/libxray.so"
+            cp "$OUT/libxray.so" /tmp/mbcache/libxray.so
+          fi
+          file "$OUT/libxray.so"
 
       # v2.28 — اسنپ‌شات عمومی داخل APK باندل می‌شود: آخرین پناهِ «ایران بدون VPN»
       # (وقتی دامنهٔ سرور فیلتر است و آینه‌های jsDelivr هم جواب نمی‌دهند، اپ از
@@ -129,7 +175,13 @@ jobs:
             -PMB_STORE_FILE="$GITHUB_WORKSPACE/android/keystore/release.jks" \
             -PMB_STORE_PASSWORD="$MB_STORE_PASSWORD" \
             -PMB_KEY_ALIAS="$MB_KEY_ALIAS" \
-            -PMB_KEY_PASSWORD="$MB_KEY_PASSWORD"
+            -PMB_KEY_PASSWORD="$MB_KEY_PASSWORD" \
+            -PMB_VERSION_CODE="${MB_VERSION_CODE:-}" \
+            -PMB_VERSION_NAME="${MB_VERSION_NAME:-}"
+
+      # v3.2 — تست JVM واقعی منطق اتصال (RaceLogic/WhatsNew) — قبل از انتشار باید سبز باشد
+      - name: Unit tests (JVM — pure connect logic)
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Prepare APK artifact
         run: |
@@ -186,7 +238,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER="${GITHUB_REF_NAME#v}"
-          CODE=$(grep -oP 'versionCode\s*=\s*\K\d+' android/app/build.gradle.kts | head -1)
+          # v3.2 — versionCode از محاسبهٔ خودکار؛ فقط برای بیلد دستی fallback به grep
+          CODE="${MB_VERSION_CODE:-$(grep -oP 'versionCode\s*=\s*\K[0-9]+' android/app/build.gradle.kts | head -1)}"
           KEY="${ADMIN_KEY:-}"
           echo "Announcing v$VER (code $CODE) to the server…"
           # یادداشت‌های ریلیز واقعی از خود Release — با announce ذخیره می‌شود تا

@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- v2.7: دکمهٔ غیرفعال‌کردن بهینه‌سازی باتری -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -125,6 +126,18 @@
             <intent-filter>
                 <action android:name="com.mianboor.vpn.INSTALL_RESULT" />
             </intent-filter>
+        </receiver>
+
+        <!-- v3.2 — ویجت خانه: نقطهٔ وضعیت + دکمهٔ وصل/قطع بدون باز کردن اپ -->
+        <receiver
+            android:name=".HomeWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
         </receiver>
     </application>
 

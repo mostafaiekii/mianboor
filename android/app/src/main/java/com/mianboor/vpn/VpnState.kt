@@ -72,6 +72,13 @@ object VpnState {
     /** v2.34 — برچسب مرحلهٔ واقعی پیشرفت (متن کوتاه زیر درصد). */
     val connectStage = MutableStateFlow("")
 
+    /**
+     * v3.2 — نشان «ترافیک واقعی تایید شد». سرویس فقط وقتی ست می‌کند که یک
+     * درخواست HTTPS واقعی از دل تونل جواب گرفته باشد (پروب واقعی، نه listener).
+     * با هر اتصال جدید صفر می‌شود تا نشان همیشه نتیجهٔ همین نشست باشد.
+     */
+    val trafficVerified = MutableStateFlow(false)
+
     /** v2.34 — افزایش یک‌طرفهٔ درصد: عدد فقط تا رسیدن به ۱۰۰ بالا می‌رود. */
     fun bumpProgress(v: Int, stage: String = "") {
         if (v > connectProgress.value) {
@@ -86,6 +93,7 @@ object VpnState {
     fun resetProgress() {
         connectProgress.value = 0
         connectStage.value = ""
+        trafficVerified.value = false
     }
 
     fun reset() {
@@ -100,6 +108,7 @@ object VpnState {
         protocolName.value = ""
         connectProgress.value = 0
         connectStage.value = ""
+        trafficVerified.value = false
     }
 }
 

@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -147,7 +148,20 @@ fun SheetScaffold(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
-            .background(mb.panel)
+            // v3.2 — شیشهٔ نرم روی شیت‌ها (ایدهٔ ۱۴): پنل نیمه‌شفاف + موج نور ثابت
+            .background(mb.panel.copy(alpha = 0.965f))
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    androidx.compose.ui.graphics.Brush.linearGradient(
+                        listOf(
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.055f),
+                            androidx.compose.ui.graphics.Color.Transparent,
+                            androidx.compose.ui.graphics.Color.White.copy(alpha = 0.03f),
+                        ),
+                    ),
+                )
+            }
             .border(1.dp, mb.glow.copy(alpha = 0.3f), RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
     ) {

@@ -10,4 +10,6 @@
     <string name="widget_connected">متصل</string>
     <string name="widget_disconnected">وصل نیست</string>
     <string name="widget_connect">اتصال</string>
+    <string name="widget_disconnect">قطع</string>
+    <string name="widget_connecting">در حال اتصال</string>
 </resources>

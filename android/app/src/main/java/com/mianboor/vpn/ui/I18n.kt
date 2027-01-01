@@ -24,6 +24,11 @@ interface Strings {
     val tabPremium: String
     // v2.8: پنل حساب — مطابق دمو
     val verified: String
+    // v3.2 — نشان ترافیک واقعی + شیت تازه‌ها
+    val trafficOk: String
+    val whatsNewTitle: String
+    val whatsNewOk: String
+    val sessionLabel: String
     val setPass: String
     val passPlaceholder: String
     val passSaved: String
@@ -567,6 +572,10 @@ object EnStrings : Strings {
     override val tabFree = "Free"
     override val tabPremium = "Premium"
     override val verified = "Verified"
+    override val trafficOk = "Real traffic verified"
+    override val whatsNewTitle = "What's new in this version"
+    override val whatsNewOk = "Great, let's start"
+    override val sessionLabel = "Session"
     override val setPass = "App lock password"
     override val passPlaceholder = "New lock password (4+ digits)"
     override val passSaved = "Password saved"
@@ -1130,6 +1139,10 @@ object FaStrings : Strings {
     override val tabFree = "رایگان"
     override val tabPremium = "پرمیوم"
     override val verified = "تایید شده"
+    override val trafficOk = "ترافیک واقعی تایید شد"
+    override val whatsNewTitle = "تازه‌ها در این نسخه"
+    override val whatsNewOk = "عالی، شروع کنیم"
+    override val sessionLabel = "زمان نشست"
     override val setPass = "گذرواژهٔ قفل اپ"
     override val passPlaceholder = "گذرواژهٔ جدید قفل اپ (۴+ رقم)"
     override val passSaved = "گذرواژه ذخیره شد"

@@ -5,8 +5,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -49,6 +51,27 @@ fun TunnelBackdrop(
     val glowTarget = if (fast) 0.34f else 0.13f + (progress.coerceIn(0, 100) / 100f) * 0.12f
     val glowA by animateFloatAsState(glowTarget, tween(1200), label = "tunnelGlowA")
     val glowR by animateFloatAsState(if (fast) 0.34f else 0.20f, tween(1600), label = "tunnelGlowR")
+    // v3.2 — سرعت تونل با «ترافیک واقعی» هم نفس می‌کشد (ایدهٔ ۱۵): دلتای واقعی
+    // بایت‌های تونل (VpnState، هر ثانیه از سرویس) → ضریب ۰ تا ۱ روی سرعت رانش.
+    // وقتی کاربر واقعاً داده دانلود/آپلود می‌کند، حلقه‌ها تندتر به سمت نور می‌روند.
+    val txBytes by com.mianboor.vpn.VpnState.txBytes.collectAsState()
+    val rxBytes by com.mianboor.vpn.VpnState.rxBytes.collectAsState()
+    var lastBytes by remember { mutableFloatStateOf(0f) }
+    var trafficLevel by remember { mutableFloatStateOf(0f) }
+    var firstStats by remember { mutableStateOf(true) }
+    LaunchedEffect(txBytes, rxBytes) {
+        val total = (txBytes + rxBytes).toFloat()
+        if (firstStats) {
+            // اولین خواندن پس از ورود صفحه = مبنا؛ دلتا محاسبه نمی‌شود تا پرش نبیند
+            firstStats = false
+            lastBytes = total
+        }
+        val delta = (total - lastBytes).coerceAtLeast(0f)
+        lastBytes = total
+        // ~۱٫۵ MB/s = سقفِ حس حرکت — نرمال‌سازی نرم (بدون عدد نمایشی)
+        val target = (delta / 1_500_000f).coerceIn(0f, 1f)
+        trafficLevel = trafficLevel * 0.55f + target * 0.45f
+    }
     // فاز رانش — با حلقهٔ فریم به‌روز می‌شود؛ خواندنش داخل Canvas فقط «نقاشی» را
     // دوباره اجرا می‌کند، نه recompose کل صفحه
     var phase by remember { mutableFloatStateOf(0f) }
@@ -58,7 +81,8 @@ fun TunnelBackdrop(
             withFrameNanos { now ->
                 if (last != 0L) {
                     val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
-                    phase = (phase + dt * 0.15f * speed) % 1f
+                    // v3.2 — ترافیک واقعی تا ~×۱٫۸ روی سرعت رانش اثر می‌گذارد
+                    phase = (phase + dt * 0.15f * speed * (1f + trafficLevel * 0.8f)) % 1f
                 }
                 last = now
             }

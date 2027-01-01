@@ -161,6 +161,25 @@ object AppPrefs {
     fun setFreeLastWinner(c: Context, v: String) { ed(c).putString("free_last_winner", v.trim()).apply() }
 
     /**
+     * v3.2 — حافظهٔ برندهٔ نردبان جدا برای وای‌فای و دیتای موبایل: پله‌ای که
+     * روی WiFi زنده است لزوماً روی شبکهٔ اپراتور هم زنده نیست (و برعکس).
+     * کلید = "wifi" / "cell". اتصال اول مثل همیشه از حافظهٔ سراسری شروع می‌کند.
+     */
+    fun freeLastWinnerNet(c: Context, net: String): String =
+        p(c).getString("free_lw_" + net, "") ?: ""
+
+    fun setFreeLastWinnerNet(c: Context, net: String, v: String) {
+        ed(c).putString("free_lw_" + net, v.trim()).apply()
+    }
+
+    /**
+     * v3.2 — آخرین نسخه‌ای که شیت «تازه‌ها» برایش نشان داده شده؛ با ذخیرهٔ
+     * همین مقدار بعد از بستن شیت، دفعهٔ بعد نمایش تکرار نمی‌شود.
+     */
+    fun seenWhatsNew(c: Context): String = p(c).getString("seen_whats_new", "") ?: ""
+    fun setSeenWhatsNew(c: Context, v: String) { ed(c).putString("seen_whats_new", v.trim()).apply() }
+
+    /**
      * v3.1 — حافظهٔ پله‌های مردهٔ نردبان رایگان.
      * هر پله که ترافیک واقعی رد نکند یک شمارش می‌گیرد؛ پله‌ای که ۲ بار پشت‌هم
      * مرد در نردبان بودجه‌دار (اتصال هوشمند) رد می‌شود تا بودجه روی پله‌های
